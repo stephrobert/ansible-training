@@ -121,8 +121,10 @@ def test_resolution_croisee_des_noeuds(host, adresses_reelles):
     système : c'est le seul verdict qui compte, et il reste vrai si l'apprenant
     passe par autre chose que /etc/hosts.
 
-    Le nœud lui-même est exclu : cloud-init pose `127.0.0.1 <nom>.lab.lab
-    <nom>.lab` sur chaque machine, et cette ligne gagne pour son propre nom.
+    Le nœud lui-même est exclu : cloud-init pose `127.0.0.1 <nom>.lab
+    <nom>.lab` sur chaque machine (127.0.1.1 sur Debian et Ubuntu ; mesuré
+    avec dsoxlab 0.11.5, avant laquelle le nom portait `.lab.lab`), et cette
+    ligne gagne pour son propre nom.
     C'est l'état livré par l'image, pas le travail de l'apprenant.
     """
     moi = host.backend.hostname
