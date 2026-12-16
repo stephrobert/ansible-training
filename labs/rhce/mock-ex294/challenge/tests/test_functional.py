@@ -848,19 +848,12 @@ def run_complet():
 
     Le PLAY RECAP est le seul endroit où l'on peut lire `rescued` et `ignored`.
     Un seul run suffit pour les deux assertions de la tâche 13 : on le partage.
+
+    Le code de retour se juge dans le test, pas ici : un `assert` dans une
+    fixture compte comme une panne de préparation, et dsoxlab affiche alors
+    « non évalué » au lieu d'un échec.
     """
-    res = _lancer_solution()
-    assert res.returncode == 0, message(
-        en="The playbook must end in success: a rescue that catches an error "
-        "yields a zero return code.\n"
-        f"--- stdout ---\n{res.stdout[-3000:]}\n"
-        f"--- stderr ---\n{res.stderr[-2000:]}",
-        fr="Le playbook doit se terminer en succès : un rescue qui rattrape une "
-        "erreur rend un rc nul.\n"
-        f"--- stdout ---\n{res.stdout[-3000:]}\n"
-        f"--- stderr ---\n{res.stderr[-2000:]}",
-    )
-    return res.stdout
+    return _lancer_solution()
 
 
 def test_13_le_rescue_a_vraiment_rattrape_un_echec(run_complet):
@@ -879,7 +872,17 @@ def test_13_le_rescue_a_vraiment_rattrape_un_echec(run_complet):
 
     `failed=0` prouve le dernier tiers de l'énoncé : le play a continué.
     """
-    recap = _recap_de(run_complet, "db1.lab")
+    assert run_complet.returncode == 0, message(
+        en="The playbook must end in success: a rescue that catches an error "
+        "yields a zero return code.\n"
+        f"--- stdout ---\n{run_complet.stdout[-3000:]}\n"
+        f"--- stderr ---\n{run_complet.stderr[-2000:]}",
+        fr="Le playbook doit se terminer en succès : un rescue qui rattrape une "
+        "erreur rend un rc nul.\n"
+        f"--- stdout ---\n{run_complet.stdout[-3000:]}\n"
+        f"--- stderr ---\n{run_complet.stderr[-2000:]}",
+    )
+    recap = _recap_de(run_complet.stdout, "db1.lab")
     assert recap.get("rescued", 0) >= 1, message(
         en="No rescue fired on db1 (rescued="
         f"{recap.get('rescued', 0)}).\n"
