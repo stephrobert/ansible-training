@@ -89,9 +89,9 @@ In `tasks:`, add 3 tasks:
 2. **Start + enable nginx**: `ansible.builtin.systemd` with `name: nginx`, `state: started`, `enabled: true`.
 3. **Modify `nginx.conf`**: `ansible.builtin.lineinfile` with:
    - `path: /etc/nginx/nginx.conf`
-   - `regexp: '^\\s*server_tokens\\s+'`
+   - `regexp: '^\s*server_tokens\s+'`
    - `line: '    server_tokens off;'`
-   - `insertafter: '^http\\s*\\{'` (the directive lives in the `http` block)
+   - `insertafter: '^http\s*\{'` (the directive lives in the `http` block)
    - **`notify: Reload nginx`** ← the magic
 
 In `handlers:`, add:
