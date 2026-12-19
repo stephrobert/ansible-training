@@ -22,6 +22,7 @@ labs démo) avant les tests, pour que les labs passent indépendamment de
 l'ordre. Cf. RECOMMANDATIONS — option (2).
 """
 
+import json
 import os
 import re
 import subprocess
@@ -711,32 +712,83 @@ def _golden_is_usable(fqdn: str, mem: str) -> bool:
     return False
 
 
-def _wait_ssh(fqdns: list[str], timeout: int = 240) -> None:
+def _wait_ssh(fqdns: list[str], timeout: int = 240) -> list[str]:
     """Attend que chaque VM ait FINI de démarrer après un reset/reboot.
+
+    Rend la liste des FQDN qui ne sont **pas** revenus dans le délai, vide quand
+    tout répond. L'ancienne version sortait de sa boucle à l'échéance sans rien
+    dire : `snapshot_base` figeait alors une VM bloquée dans le shell UEFI comme
+    une VM prête (mesuré le 2026-12-19, quatre VM injoignables après un rebase
+    qui annonçait « golden vérifiés »).
 
     Attendre que SSH réponde ne suffit pas : sshd ouvre bien avant que les
     services managés (firewalld, chronyd…) soient prêts, et un setup.yaml joué
     trop tôt lève (« INVALID_ZONE: Zone block is not available » quand firewalld
-    n'a pas fini de charger ses zones). On attend donc `systemctl
-    is-system-running` = `running`/`degraded` (boot terminé), pas juste le port.
+    n'a pas fini de charger ses zones). On attend donc la fin de cloud-init, puis
+    `systemctl is-system-running` = `running`/`degraded` (boot terminé). Figer
+    un disque pendant que cloud-init travaille encore peut casser le démarrage
+    suivant.
     """
     cfg = _dsoxlab_ssh_config()
     if cfg is None:
-        time.sleep(25)
-        return
+        # Sans ssh_config, la sonde ne peut rien regarder : ce n'est pas un
+        # succès. Tous les hôtes sont rendus comme absents.
+        return list(fqdns)
+    absents: list[str] = []
     for fqdn in fqdns:
         deadline = time.monotonic() + timeout
+        pret = False
         while time.monotonic() < deadline:
             probe = subprocess.run(
                 ["ssh", "-F", str(cfg), "-o", "ConnectTimeout=6",
                  "-o", "BatchMode=yes", fqdn,
-                 "systemctl is-system-running 2>/dev/null || true"],
+                 ("cloud-init status --wait >/dev/null 2>&1; "
+                  "systemctl is-system-running 2>/dev/null || true")],
+                stdin=subprocess.DEVNULL,
                 capture_output=True, text=True,
                 check=False,
             )
             if probe.stdout.strip() in ("running", "degraded"):
+                pret = True
                 break
             time.sleep(5)
+        if not pret:
+            absents.append(fqdn)
+    return absents
+
+
+def _adosse_a(disk: str) -> str | None:
+    """Fichier de base (backing file) d'un disque qcow2, ou None."""
+    res = subprocess.run(
+        ["sudo", "qemu-img", "info", "-U", "--output=json", disk],
+        capture_output=True, text=True, check=False,
+    )
+    if res.returncode != 0:
+        return None
+    infos = json.loads(res.stdout or "{}")
+    return infos.get("full-backing-filename") or infos.get("backing-filename")
+
+
+def _arreter_proprement(fqdn: str, delai: int = 120) -> None:
+    """Arrête la VM par ACPI et attend « shut off ». Lève si elle résiste.
+
+    Un `virsh destroy` coupe le courant : cloud-init ou une écriture en cours
+    s'arrêtent net, et c'est ce disque-là qui devient la base de tous les labs.
+    """
+    _run(["sudo", "virsh", "shutdown", fqdn])
+    echeance = time.monotonic() + delai
+    while time.monotonic() < echeance:
+        etat = subprocess.run(
+            ["sudo", "virsh", "domstate", fqdn],
+            capture_output=True, text=True, check=False,
+        )
+        if etat.returncode == 0 and etat.stdout.strip() == "shut off":
+            return
+        time.sleep(2)
+    raise IsolationEteinte(
+        f"{fqdn} ne s'est pas arrêtée proprement après {delai}s. "
+        "La base n'a pas été remplacée."
+    )
 
 
 def snapshot_base(fqdns: list[str]) -> None:
@@ -746,22 +798,50 @@ def snapshot_base(fqdns: list[str]) -> None:
     2. Boot complet (services prêts), puis on FIGE l'état mémoire (`virsh save`)
        ET le disque post-boot (`<vol>.qcow2.postboot`) : le reset se fera par
        `virsh restore` (quelques secondes, sans reboot) au lieu d'un boot complet.
-    Idempotent (la base n'est créée qu'une fois ; l'overlay est toujours remis à
-    neuf pour que l'état figé parte propre).
+    Idempotent : un disque qui est déjà l'overlay de sa base la garde ; l'overlay
+    est toujours remis à neuf pour que l'état figé parte propre.
+
+    Chaque attente lève `IsolationEteinte` en nommant les VM qui ne sont pas
+    revenues : rien n'est figé tant qu'une VM n'a pas fini de démarrer.
     """
     for fqdn in fqdns:
-        subprocess.run(["sudo", "virsh", "destroy", fqdn], capture_output=True, check=False)
+        etat = _run(["sudo", "virsh", "domstate", fqdn]).stdout.strip()
+        if etat == "shut off":
+            _run(["sudo", "virsh", "start", fqdn])
+        elif etat != "running":
+            raise IsolationEteinte(
+                f"{fqdn} est dans l'état « {etat} » : il faut une VM démarrée "
+                "pour figer sa base."
+            )
+    absents = _wait_ssh(fqdns)
+    if absents:
+        raise IsolationEteinte(
+            "démarrage inachevé (cloud-init/SSH) avant le gel : "
+            f"{', '.join(absents)}. La base n'a pas été remplacée."
+        )
+    for fqdn in fqdns:
+        _arreter_proprement(fqdn)
+    for fqdn in fqdns:
         for disk in _domain_disks(fqdn):
             base = _base_path(disk)
-            if not Path(base).exists():
-                _run(["sudo", "mv", disk, base])
+            # La base existante ne se garde que si le disque en est DÉJÀ
+            # l'overlay (rebase répété). Un `dsoxlab destroy` laisse les
+            # `.base.qcow2`, que Terraform ne connaît pas : après un nouveau
+            # provision, la réutiliser poserait une base périmée sous un
+            # disque neuf. Le disque frais devient alors la base.
+            if _adosse_a(disk) != base:
+                _run(["sudo", "mv", "-f", disk, base])
             tmp = disk + ".new"
             _run(["sudo", "qemu-img", "create", "-f", "qcow2", "-F", "qcow2",
                   "-b", base, tmp])
             _run(["sudo", "mv", tmp, disk])
         _run(["sudo", "virsh", "pool-refresh", "default"])
         _run(["sudo", "virsh", "start", fqdn])
-    _wait_ssh(fqdns)
+    absents = _wait_ssh(fqdns)
+    if absents:
+        raise IsolationEteinte(
+            f"démarrage non terminé sur la nouvelle base : {', '.join(absents)}"
+        )
     # Fige mémoire + disque post-boot COHÉRENTS (tous les disques inscriptibles,
     # pas seulement vda : db1 a aussi vdb). Le .postboot est copié pendant que la
     # VM est « saved » (disque quiescent), donc cohérent avec le .mem.save.
@@ -772,6 +852,9 @@ def snapshot_base(fqdns: list[str]) -> None:
         for disk in _domain_disks(fqdn):
             _run(["sudo", "cp", disk, disk + ".postboot"])
         _run(["sudo", "virsh", "start", fqdn])
+    absents = _wait_ssh(fqdns)
+    if absents:
+        raise IsolationEteinte(f"VM non revenues après le gel : {', '.join(absents)}")
 
 
 class IsolationEteinte(RuntimeError):
@@ -843,7 +926,8 @@ def snapshot_reset(fqdns: list[str]) -> list[str]:
         _run(["sudo", "virsh", "pool-refresh", "default"])
         _run(["sudo", "virsh", "start", fqdn])
     if reset_any:
-        _wait_ssh(fqdns)
+        absents = _wait_ssh([f for f in fqdns if f not in manques])
+        manques.extend(absents)
         _resync_clocks(fqdns)
     return manques
 
@@ -1060,7 +1144,8 @@ def _apply_lab_state(request):
             raise IsolationEteinte(
                 f"{_lab_key(lab_root)} : isolation impossible sur "
                 f"{', '.join(manques)}.\n"
-                "Leur base de snapshot manque — joue `mise run rebase` après le "
+                "Leur base de snapshot manque, ou la VM n'a pas répondu après "
+                "sa restauration — joue `mise run rebase` après le "
                 "dernier `dsoxlab provision`, ou pose "
                 "DSOXLAB_SNAPSHOT_ISOLATION=0 pour l'assumer explicitement.\n"
                 "Sans isolation, chaque lab note l'état laissé par son "

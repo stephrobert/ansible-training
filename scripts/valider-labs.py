@@ -230,7 +230,8 @@ def _ramener_a_la_base(lab: Path) -> list[str]:
     bilan = json.loads(lignes[-1])
     if bilan["manques"]:
         raise IsolationEteinte(
-            f"pas de base figée pour {', '.join(bilan['manques'])} : "
+            f"isolation impossible pour {', '.join(bilan['manques'])} "
+            "(base absente ou VM muette après restauration) : "
             "`mise run rebase` après le dernier `dsoxlab provision`"
         )
     return list(bilan["hotes"])

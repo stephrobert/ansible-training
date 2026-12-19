@@ -26,23 +26,19 @@ ok()  { echo -e "\033[0;32m[OK]\033[0m $*"; }
 
 log "Basing des VM du meta.yml : boot complet puis gel mémoire, comptez quelques minutes."
 
-python3 - <<'PY'
-import sys
-sys.path.insert(0, ".")
-import conftest as c
+# Le conftest importe pytest : seul le Python de l'outil dsoxlab l'a. Le
+# `python3` de mise ne l'a pas, et `mise run rebase` sortait en
+# ModuleNotFoundError. Même choix que `_python_dsoxlab()` de valider-labs.py.
+PYTHON=""
+if DSOXLAB="$(command -v dsoxlab)"; then
+  CANDIDAT="$(dirname "$(readlink -f "${DSOXLAB}")")/python"
+  [[ -x "${CANDIDAT}" ]] && PYTHON="${CANDIDAT}"
+fi
+if [[ -z "${PYTHON}" ]]; then
+  echo "dsoxlab introuvable dans le PATH : son Python porte pytest, requis ici." >&2
+  exit 1
+fi
 
-fqdns = c._meta_vm_fqdns()
-if not fqdns:
-    sys.exit("meta.yml ne déclare aucun hôte : rien à rebaser.")
-print(f"  hôtes : {', '.join(fqdns)}")
-c.snapshot_base(fqdns)
-
-# Vérifie ce qu'on vient d'écrire plutôt que de l'annoncer : un golden dont
-# l'UUID ne correspond pas au domaine est exactement le défaut qu'on répare.
-mauvais = [f for f in fqdns if not c._golden_is_usable(f, c._mem_save_path(f))]
-if mauvais:
-    sys.exit(f"golden toujours périmé pour : {', '.join(mauvais)}")
-print("  golden vérifiés : UUID cohérents avec les domaines")
-PY
+"${PYTHON}" scripts/rebase_vms.py
 
 ok "VM rebasées : le reset par lab repart en mode rapide."

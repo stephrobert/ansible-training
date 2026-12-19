@@ -104,7 +104,10 @@ def test_le_message_dit_le_geste_de_reprise() -> None:
     """Nommer le problème sans dire quoi faire déplace la charge sur le lecteur."""
     source = (RACINE / "conftest.py").read_text(encoding="utf-8")
 
-    debut = source.index("raise IsolationEteinte(")
+    # Le message qui compte est celui qui suit le reset d'un lab : d'autres
+    # `raise IsolationEteinte(` le précèdent (gel des VM, arrêt propre).
+    appel = source.index("manques = snapshot_reset(")
+    debut = source.index("raise IsolationEteinte(", appel)
     message = source[debut:debut + 700]
 
     assert "mise run rebase" in message, "le geste qui recrée les bases"

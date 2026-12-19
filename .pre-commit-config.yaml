@@ -99,6 +99,16 @@ repos:
         pass_filenames: false
         always_run: true
 
+      # Le gel des VM (`mise run rebase`) ne fige plus une VM à moitié
+      # démarrée, ne la coupe plus brutalement, et passe par le Python de
+      # dsoxlab, le seul qui a pytest.
+      - id: isolation-gel
+        name: le gel des VM attend un démarrage complet et arrête proprement
+        entry: uv run --no-project --with pytest pytest tests/test_isolation_gel.py -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Le validateur des deux sens (0 avant le travail, 100 après la référence)
       # écrit le relevé que le site affiche. Ses règles se tiennent sans jouer
       # un seul lab : les commandes sont remplacées par des doublures.
