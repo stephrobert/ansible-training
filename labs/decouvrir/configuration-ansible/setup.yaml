@@ -18,7 +18,7 @@
     # référence) ferait passer les tests sans que personne n'ait rien écrit.
     - name: Reset le livrable local de l'apprenant (ansible.cfg du lab)
       ansible.builtin.file:
-        path: "{{ inventory_dir | dirname }}/labs/decouvrir/configuration-ansible/ansible.cfg"
+        path: "{{ playbook_dir }}/ansible.cfg"
         state: absent
       delegate_to: localhost
       become: false

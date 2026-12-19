@@ -109,6 +109,15 @@ repos:
         pass_filenames: false
         always_run: true
 
+      # Sous dsoxlab, inventory_dir est le dossier temporaire d'ansible-runner :
+      # un fichier local du lab se désigne par playbook_dir.
+      - id: chemins-locaux-des-playbooks
+        name: un setup ou un cleanup ne vise pas un fichier local par inventory_dir
+        entry: uv run --no-project --with pytest pytest tests/test_chemins_locaux_des_playbooks.py -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Le validateur des deux sens (0 avant le travail, 100 après la référence)
       # écrit le relevé que le site affiche. Ses règles se tiennent sans jouer
       # un seul lab : les commandes sont remplacées par des doublures.
