@@ -1,8 +1,20 @@
 {
-  "genere_le": "2026-10-30 17:44:56",
-  "ansible-core": "ansible [core 2.21.5]",
-  "dsoxlab": "dsoxlab 0.5.5",
+  "genere_le": "2026-12-19 23:04:46",
+  "ansible-core": "ansible [core 2.18.18]",
+  "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
+    "decouvrir-configuration-ansible": {
+      "id": "decouvrir-configuration-ansible",
+      "chemin": "decouvrir/configuration-ansible",
+      "verdict": "VALIDE",
+      "score_avant": 0,
+      "score_apres": 100,
+      "tests": "14/14",
+      "duree_s": 25.9,
+      "traces": [],
+      "pourquoi": "",
+      "date": "2026-12-19"
+    },
     "ecrire-code-boucles-loop": {
       "id": "ecrire-code-boucles-loop",
       "chemin": "ecrire-code/boucles-loop",
@@ -10,10 +22,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 28.3,
+      "duree_s": 25.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-10-30"
+      "date": "2026-12-19"
     },
     "troubleshooting-idempotence-perfs": {
       "id": "troubleshooting-idempotence-perfs",
