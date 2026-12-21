@@ -16,10 +16,10 @@ Your mission:
    on a list without sub-lists.
 2. Migrate the port mapping: a dict does **not** iterate directly. Convert it
    to a list of pairs and reach both the key and the value.
-3. Keep the console readable while you are in there: label each iteration by
-   what it actually does.
+3. Keep the console readable: for the port mapping, print only the service name
+   on each iteration, with a `label`.
 4. Get `ansible-lint` to pass without errors. It will tell you nothing about the
-   `with_*`: checking that none is left is up to you.
+   `with_*`, but `dsoxlab check` rejects a `solution.yml` that still has some.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/ (in French)
