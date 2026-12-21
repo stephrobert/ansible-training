@@ -1,22 +1,24 @@
 # Dépendances Python du lab Ansible
 # Installées via mise/pipx en environnements isolés (cf. la roadmap §12.7)
 #
-# Ces versions sont alignées sur le RHCE EX294 RHEL 9/10 (mi-2026).
+# Ce fichier recopie mise.toml, qui fait foi : une version changée ici seule
+# n'installe rien. Chaîne éprouvée le 2026-12-21 : ansible-core 2.21.7,
+# ansible-lint 26.11.1.
 # Chaque outil est installé dans son propre environnement isolé via pipx
 # pour éviter les conflits avec les autres labs Python du poste.
 
-ansible-core>=2.19.14,<2.20
+ansible-core==2.21.7
 
 # libvirt-python s'installe DANS l'environnement d'ansible-core (mise.toml :
 # uvx_args), pas à côté : le plugin d'inventaire community.libvirt.libvirt
 # l'importe depuis l'interpréteur du contrôleur. Il se compile, donc libvirt-dev
 # et pkg-config doivent venir de la distribution.
 libvirt-python>=12.8.0
-ansible-navigator>=26.9.0
-ansible-lint>=26.11.0
-molecule>=26.9.0
+ansible-navigator>=25,<26
+ansible-lint==26.11.1
+molecule>=26,<27
 molecule-plugins[docker,libvirt]
-yamllint>=1.38.0
+yamllint>=1.35,<1.36
 
 # Tests des challenges (pattern repris de l'ancien lab ansible-training)
 # pytest + testinfra valident chaque solution de challenge.

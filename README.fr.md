@@ -48,7 +48,7 @@ git clone https://github.com/stephrobert/ansible-training.git
 cd ansible-training
 
 # 3. La chaîne Ansible, aux versions de l'examen
-mise install                   # ansible-core 2.18, ansible-lint, molecule, yamllint
+mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, molecule, yamllint
 
 # 4. Les 4 VMs, préparées (~5 min)
 mise run provision
@@ -102,9 +102,9 @@ détectés). `mise run setup-hosts` et `mise run setup-ssh` rendent les noms du 
 résolvables et configurent SSH pour utiliser la clé du dépôt.
 
 **Pourquoi `mise` en plus de `dsoxlab`** : la version d'`ansible-core` fait
-partie de l'exercice. Un playbook qui passe en 2.18 peut échouer en 2.19, et
-l'EX294 se passe sur une version précise. `mise` la pin, avec la chaîne de lint
-qui va avec. `dsoxlab`, lui, ne pilote que les labs.
+partie de l'exercice : un playbook qui passe sur une version peut échouer sur la
+suivante. `mise` la pin, ansible-core 2.21.7, avec la chaîne de lint qui va
+avec. `dsoxlab`, lui, ne pilote que les labs.
 
 ### Rester à jour
 
