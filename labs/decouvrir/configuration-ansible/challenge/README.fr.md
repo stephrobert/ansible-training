@@ -12,11 +12,11 @@ travaillez depuis **control-node.lab** et archivez la preuve sur `db1.lab`.
 Votre mission :
 
 1. Écrire un **`ansible.cfg` projet** qui monte le parallélisme à
-   **`forks = 20`**, bascule la sortie sur le **callback `yaml`** et active
+   **`forks = 20`**, affiche les résultats en **YAML** et active
    **`profile_tasks`** pour que les tâches lentes se dénoncent elles-mêmes.
 2. Vérifier ce qui est **réellement actif** avec
-   `ansible-config dump --only-changed --type all`, et comprendre pourquoi votre fichier
-   ne gagne que si le run démarre depuis son répertoire.
+   `ansible-config dump --only-changed --type all`, et vous assurer que c'est **votre**
+   fichier qui est lu, et pas celui de la racine du dépôt.
 3. Archiver la preuve : déposer ce dump sur `db1.lab` dans
    `/tmp/lab03a-config.txt`, propriétaire `root`, mode `0644`.
 4. Garder la capture honnête : une commande qui ne fait que lire ne doit jamais
@@ -58,13 +58,15 @@ ansible-playbook challenge/solution.yml
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/decouvrir/configuration-ansible/challenge/tests/
+dsoxlab check decouvrir-configuration-ansible
 ```
 
-Le test pytest valide :
+Les tests vérifient :
 
 - `/tmp/lab03a-config.txt` existe sur `db1.lab` avec mode `0644`, owner `root`.
 - ≥3 lignes non vides dans le contenu.
+- Le contenu déposé prouve que l'`ansible.cfg` du lab a été lu : `CONFIG_FILE` le désigne, et `forks`, `result_format` et les callbacks en viennent.
+- Un second passage du playbook ne change rien.
 - L'`ansible.cfg` du lab contient bien `forks = 20`, `callback_result_format = yaml`, `callbacks_enabled = ansible.posix.profile_tasks`.
 
 ### 🧹 Reset
@@ -77,4 +79,4 @@ dsoxlab clean decouvrir-configuration-ansible
 
 - **`ansible-config init --disabled > ansible.cfg`** : génère un fichier de config exhaustif documenté.
 - **Variables d'env** : `ANSIBLE_FORKS=50` surcharge sans toucher au fichier.
-- **`ansible-lint`** ne vérifie pas le contenu d'`ansible.cfg`. Pour valider la syntaxe : `ansible-config view`.
+- **`ansible-lint`** ne vérifie pas le contenu d'`ansible.cfg`. Pour le contrôler : `ansible-config validate --type all`.

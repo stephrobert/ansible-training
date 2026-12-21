@@ -13,11 +13,11 @@ You work from **control-node.lab** and keep your evidence on `db1.lab`.
 Your mission:
 
 1. Write a **project `ansible.cfg`** that raises parallelism to **`forks = 20`**,
-   switches output to the **`yaml` callback** and enables **`profile_tasks`** so
+   prints results as **YAML** and enables **`profile_tasks`** so
    the slow tasks name themselves.
 2. Check what is **really active** with `ansible-config dump --only-changed --type all`,
-   and understand why your file only wins when the run starts from its
-   directory.
+   and make sure that **your** file is the one being read, not the one at the
+   repo root.
 3. Archive the proof: drop that dump on `db1.lab` as `/tmp/lab03a-config.txt`,
    owner `root`, mode `0644`.
 4. Keep the capture honest: a command that only reads must never report
@@ -59,13 +59,15 @@ ansible-playbook challenge/solution.yml
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/decouvrir/configuration-ansible/challenge/tests/
+dsoxlab check decouvrir-configuration-ansible
 ```
 
-The pytest test validates:
+The tests check:
 
 - `/tmp/lab03a-config.txt` exists on `db1.lab` with mode `0644`, owner `root`.
 - ≥3 non-empty lines in the content.
+- The dropped content proves that the lab's `ansible.cfg` was read: `CONFIG_FILE` points to it, and `forks`, `result_format` and the callbacks come from it.
+- A second run of the playbook changes nothing.
 - The lab's `ansible.cfg` does contain `forks = 20`, `callback_result_format = yaml`, `callbacks_enabled = ansible.posix.profile_tasks`.
 
 ### 🧹 Reset
@@ -78,4 +80,4 @@ dsoxlab clean decouvrir-configuration-ansible
 
 - **`ansible-config init --disabled > ansible.cfg`**: generates an exhaustive documented config file.
 - **Env variables**: `ANSIBLE_FORKS=50` overrides without touching the file.
-- **`ansible-lint`** does not check the content of `ansible.cfg`. To validate the syntax: `ansible-config view`.
+- **`ansible-lint`** does not check the content of `ansible.cfg`. To check it: `ansible-config validate --type all`.
