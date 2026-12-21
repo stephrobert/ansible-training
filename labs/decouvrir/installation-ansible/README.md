@@ -1,16 +1,9 @@
 # Lab 02 — Installing Ansible (checking your control node)
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
-> ```
->
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> Every lab in this repo is **self-contained**. This one is done **entirely on
+> your workstation**: no VM and no server to prepare. If Ansible is not
+> installed yet, the "Preparation" section below tells you how to do it.
 
 ## 🧠 Recap
 
