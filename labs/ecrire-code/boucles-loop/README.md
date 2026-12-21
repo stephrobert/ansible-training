@@ -18,7 +18,7 @@
 
 `loop:` is the modern directive (Ansible 2.5+) to repeat a task over a **list**
 or a **dict** (via `dict2items`). It replaces the old `with_items:`,
-`with_dict:`, `with_*` forms (lab 21). `loop_control:` lets you adjust the display
+`with_dict:`, `with_*` forms (lab 22). `loop_control:` lets you adjust the display
 (`label`), the pause (`pause`), the index (`index_var`), and the loop variable
 (`loop_var`). It is the basis of any playbook that creates several resources:
 users, packages, services, files.
@@ -29,16 +29,17 @@ By the end of this lab, you will know how to:
 
 1. **Loop** over a simple list and a list of dicts.
 2. **Use** `loop_control: label:` to make the console output readable.
-3. **Loop** over a dict via `dict2items`.
-4. **Retrieve** the index with `loop_control: index_var:`.
-5. **Diagnose** a case where `item` is ambiguous (nested loop).
+3. **Create** or **remove** a resource depending on a flag in the list.
+4. **Summarize** a list with `selectattr`, `map`, `sort` and `join`.
+5. **Loop** over a dict via `dict2items`.
+6. **Retrieve** the index with `loop_control: index_var:`.
+7. **Diagnose** a case where `item` is ambiguous (nested loop).
 
 ## 🔧 Preparation
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /tmp/loop-*.txt; userdel -rf alice 2>/dev/null; userdel -rf bob 2>/dev/null; userdel -rf charlie 2>/dev/null; true"
+ansible db1.lab -m ansible.builtin.ping
 ```
 
 ## 📚 Exercise 1 — Simple loop over a list of strings
@@ -71,50 +72,126 @@ ansible-playbook labs/ecrire-code/boucles-loop/lab.yml
 `[item=pomme]`, `[item=banane]`, `[item=cerise]`: for this simple structure,
 it is readable. On dicts, you will need `loop_control: label:`.
 
-## 📚 Exercise 2 — List of dicts + `loop_control: label:`
+## 📚 Exercise 2 — List of dicts, `label` and `when`
+
+Each list element can carry several fields. Here `nom` is the group name and
+`actif` says whether the group is still in use. Replace the contents of
+`lab.yml`:
 
 ```yaml
-- name: Creer 3 users
+---
+- name: Keep the groups up to date
   hosts: db1.lab
   become: true
   vars:
-    users:
-      - { name: alice, shell: /bin/bash, enabled: true }
-      - { name: bob, shell: /bin/zsh, enabled: false }
-      - { name: charlie, shell: /bin/bash, enabled: true }
+    groupes:
+      - { nom: atelier_compta, gid: 4101, actif: true }
+      - { nom: atelier_stages, gid: 4102, actif: true }
+      - { nom: atelier_ventes, gid: 4103, actif: false }
   tasks:
-    - name: Creer les users actifs
-      ansible.builtin.user:
-        name: "{{ item.name }}"
-        shell: "{{ item.shell }}"
+    - name: Create the groups
+      ansible.builtin.group:
+        name: "{{ item.nom }}"
+        gid: "{{ item.gid }}"
         state: present
-      loop: "{{ users }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: item.enabled
+      loop: "{{ groupes }}"
 ```
 
-**Run it**:
+**Run** the playbook, as in exercise 1. The three groups are created, and each line prints
+the whole dict:
+
+```text
+changed: [db1.lab] => (item={'nom': 'atelier_compta', 'gid': 4101, 'actif': True})
+```
+
+**Your turn.** Add two settings to the task, at the same level as `loop:`:
+
+1. a `loop_control:` with a `label:` that prints only the group name;
+2. a `when:` that keeps only the groups whose `actif` is true.
+
+Before running it again, answer this: will the `atelier_ventes` group disappear
+from db1.lab?
+
+```text
+ok: [db1.lab] => (item=atelier_compta)
+ok: [db1.lab] => (item=atelier_stages)
+skipping: [db1.lab] => (item=atelier_ventes)
+```
+
+Check on the machine:
 
 ```bash
-ansible-playbook labs/ecrire-code/boucles-loop/lab.yml
+ansible db1.lab -m ansible.builtin.command -a "getent group atelier_ventes"
 ```
 
-🔍 **Observation**:
+🔍 **Observation**: the `atelier_ventes` group is **still there**. With `when:`,
+Ansible skips the element: it creates nothing, but removes nothing either.
 
-- **3 iterations**, **2 changed** (alice, charlie), **1 skipped** (bob, `enabled: false`).
-- The output shows `[item=alice]` instead of `[item={'name': 'alice', 'shell': '/bin/bash', ...}]`.
+## 📚 Exercise 3 — Remove what is no longer active
 
-**Without `loop_control: label:`** the output is unreadable:
+To remove a group, you need a task that asks for its absence.
 
+**Your turn.** Add a second task to `lab.yml`. It walks the same list and uses
+the same module, with two differences:
+
+- `state: absent` (`gid:` is no longer needed);
+- a reversed condition: `when: not item.actif`.
+
+Run it again. The second task must give:
+
+```text
+skipping: [db1.lab] => (item=atelier_compta)
+skipping: [db1.lab] => (item=atelier_stages)
+changed: [db1.lab] => (item=atelier_ventes)
 ```
-[item={'name': 'alice', 'shell': '/bin/bash', 'enabled': True}]
-[item={'name': 'bob', 'shell': '/bin/zsh', 'enabled': False}]
+
+The `getent` command from exercise 2 now fails: the group no longer exists. Run
+the playbook once more: nothing changes any more.
+
+🔍 **Observation**: the list decides everything. To remove another group, you
+set its `actif` to `false`, without touching the tasks. Never write the name of
+the group to remove in the task: you would have to edit it at every departure.
+
+## 📚 Exercise 4 — Summarize a list with filters
+
+A filter transforms a value. Filters are chained with `|`, each one receiving
+the result of the previous one. Here `prenom` is a first name. Replace the
+contents of `lab.yml`:
+
+```yaml
+---
+- name: Summarize a list
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    equipe:
+      - { prenom: zoe, present: true }
+      - { prenom: marc, present: false }
+      - { prenom: lea, present: true }
+  tasks:
+    - name: Show the summary
+      ansible.builtin.debug:
+        msg: "{{ equipe | selectattr('present') | list }}"
 ```
 
-→ **Always** put a `label:` in loops over dicts.
+Run it: two elements remain, `zoe` and `lea`, with all their fields.
 
-## 📚 Exercise 3 — Loop over a dict with `dict2items`
+**Your turn.** Add the filters one by one, and run it again each time:
+
+| Filter to append | What it does | Result |
+| --- | --- | --- |
+| `selectattr('present')` | keeps the elements where `present` is true | two dicts |
+| `map(attribute='prenom')` | keeps only the `prenom` field | `zoe`, `lea` |
+| `sort` | sorts | `lea`, `zoe` |
+| `join(' + ')` | assembles a single string | `lea + zoe` |
+
+Put each filter in place of the final `| list`, which is no longer useful once
+`sort` or `join` ends the chain.
+
+🔍 **Observation**: `rejectattr('present')` does the opposite of `selectattr`. Try it:
+only `marc` remains.
+
+## 📚 Exercise 5 — Loop over a dict with `dict2items`
 
 `loop:` wants a **list**. To loop over a **dict**, you use the
 `dict2items` filter which converts `{a: 1, b: 2}` into `[{key: a, value: 1}, {key: b, value: 2}]`.
@@ -140,9 +217,12 @@ ansible-playbook labs/ecrire-code/boucles-loop/lab.yml
 ```
 
 🔍 **Observation**: `item.key` = `nginx/redis/postgresql`, `item.value` = `80/6379/5432`.
-The `label:` shows `[item=nginx=80]`: readable.
+The `label:` shows `(item=nginx=80)`.
 
-## 📚 Exercise 4 — `index_var` and `pause`
+**Your turn.** Remove `| dict2items` and run it again. Ansible rejects the dict
+and says so in its message: `it requires a list`. Put the filter back.
+
+## 📚 Exercise 6 — `index_var` and `pause`
 
 ```yaml
 - name: Demo index_var et pause
@@ -170,7 +250,10 @@ The `label:` shows `[item=nginx=80]`: readable.
 - **`pause: 1`** = wait of 1 second **between each iteration**. Useful for
   rate-limited API calls, or long operations to spread out.
 
-## 📚 Exercise 5 — Nested loop and `loop_var`
+**Your turn.** The index starts at 0. Change the `label:` to show `1/5`, `2/5`,
+up to `5/5`.
+
+## 📚 Exercise 7 — Nested loop and `loop_var`
 
 A task carries only **one** `loop:`. To walk « every user, and for each user
 every file », you must either turn the double loop into a single one, or hand
@@ -180,7 +263,7 @@ Block`.
 
 **Idiomatic form: the `subelements` filter.** It builds a single list of
 `[user, file]` pairs. Inside the loop, `item.0` is the user and `item.1` the
-file:
+file. Before running it, count how many iterations the loop will do:
 
 ```yaml
 - name: Demo nested loop with subelements
@@ -225,51 +308,71 @@ Then, in `lab.yml`, the outer task:
         label: "{{ user_item.name }}"
 ```
 
-🔍 **Observation**: with `subelements`, a single loop is enough and `item` is
+🔍 **Observation**: with `subelements`, there are three iterations. A single loop is enough and `item` is
 never ambiguous. With `include_tasks`, `loop_var: user_item` renames the outer
 loop's `item` and `loop_var: file_item` renames the inner one. Without these
 renamings, Ansible warns that the loop variable `item` is already in use, and
 the inner loop shadows the outer one.
 
-## 📚 Exercise 6 — The trap: `loop` with a string (not a list)
+## 📚 Exercise 8 — The trap: `loop` rejects a string
+
+`loop:` only accepts a **list**. A variable that holds a single name is often
+written as a plain string:
 
 ```yaml
-- name: Piege loop sur string
+---
+- name: Loop over a string
+  hosts: db1.lab
+  gather_facts: false
   vars:
-    not_a_list: "abc"
-  ansible.builtin.debug:
-    msg: "Item : {{ item }}"
-  loop: "{{ not_a_list }}"
+    paquets: "abc"
+  tasks:
+    - name: Show each package
+      ansible.builtin.debug:
+        msg: "Package: {{ item }}"
+      loop: "{{ paquets }}"
 ```
 
-🔍 **Observation**: Ansible iterates **character by character**! Output:
+Run it: the task fails, and the message says what `loop` received.
 
-```
-[item=a]
-[item=b]
-[item=c]
+```text
+fatal: [db1.lab]: FAILED! => {"msg": "Invalid data passed to 'loop', it requires a list, got this instead: abc. Hint: If you passed a list/dict of just one element, try adding wantlist=True to your lookup invocation or use q/query instead of lookup."}
 ```
 
-A **string is iterable** in Python, but this is generally not what you want.
+With a more recent Ansible version, the text changes
+(``The `loop` value must resolve to a 'list', not 'str'``), but the cause is the same.
 
-**Solutions**:
+**Your turn.** First fix the data: write `paquets: ["abc"]`. The loop does one
+iteration.
+
+If you do not control the variable, accept both forms in the loop:
 
 ```yaml
-# Forcer une liste a 1 element
-loop: "{{ [not_a_list] }}"
+loop: "{{ [paquets] | flatten }}"
+```
 
-# Ou tester si c est deja une liste
-loop: "{{ not_a_list if not_a_list is sequence and not_a_list is not string else [not_a_list] }}"
+🔍 **Observation**: `[paquets]` puts the value in a list. If it was already a
+list, `flatten` removes the extra level. Try it with `"abc"`, then with
+`["abc", "def"]`: one iteration, then two.
+
+## 🧹 Clean up the exercises
+
+```bash
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/loop-*.txt"
+ansible db1.lab -b -m ansible.builtin.group -a "name=atelier_compta state=absent"
+ansible db1.lab -b -m ansible.builtin.group -a "name=atelier_stages state=absent"
 ```
 
 ## 🔍 Observations to note
 
-- **`loop:`** replaces all the legacy `with_*` (since Ansible 2.5).
+- **`loop:`** is the recommended form since Ansible 2.5, in place of the older `with_*`.
 - **`loop_control: label:`** is **mandatory in practice** on loops over dicts.
+- **`when:`** skips an element, it removes nothing: to remove, you need a `state: absent` task.
+- **`selectattr`**, **`map`**, **`sort`** and **`join`** build a summary from the list.
 - **`dict2items`** converts a dict into a `[{key, value}]` list to loop over.
 - **`index_var:`** + **`pause:`** = useful options for pacing and identification.
 - **`subelements`** flattens a double loop into a single one; **`loop_var:`** tells the two levels of a looped `include_tasks` apart.
-- **`loop:` over a string** iterates character by character: a frequent trap.
+- **`loop:`** rejects a string or a dict: it needs a list.
 
 ## 🤔 Reflection questions
 
@@ -277,9 +380,8 @@ loop: "{{ not_a_list if not_a_list is sequence and not_a_list is not string else
    list of dicts `{name, content}`. How do you articulate `loop:`, `template:`,
    and `loop_control:`?
 
-2. `loop:` accepts a string and iterates character by character. How do you **force**
-   `loop:` to always treat its value as **a single iteration** (whether it is a
-   string or a 1-element list)?
+2. A colleague writes `paquets: nginx` instead of `paquets: [nginx]`. Would you
+   rather fix the data, or accept both forms in the loop? Why?
 
 3. You loop over 100 packages with `package:` + `loop:`. It is slow. Why
    is `package: name: [...]` (without loop) much faster?
@@ -298,7 +400,7 @@ See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra valida
 - **Flatten pattern**: `loop: "{{ [list1, list2] | flatten }}"` to merge
   several lists into a single loop.
 - **`subelements`**: loop over **sub-elements** of a list of dicts,
-  equivalent of the SQL `JOIN`. See lab 21 (with-deprecated) for the migration from
+  equivalent of the SQL `JOIN`. See lab 22 (with-deprecated) for the migration from
   `with_subelements`.
 
 ## 🔍 Linting with `ansible-lint`

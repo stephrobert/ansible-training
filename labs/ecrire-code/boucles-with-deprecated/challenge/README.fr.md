@@ -3,25 +3,24 @@
 ## La situation
 
 Vous reprenez un dépôt auquel personne n'a touché depuis des années. Il
-marche. Il fait aussi échouer la barrière de lint de la CI dès son premier
-fichier : du `with_items` partout, un `with_dict` sur la table des ports, un
-`with_subelements` que personne n'ose lire à voix haute. La syntaxe est
-dépréciée, pas cassée, et c'est exactement pour ça qu'elle est encore là. Elle
-continuera de marcher jusqu'à la version qui la supprime, et cette version
-n'est pas loin.
+marche. Mais il y a du `with_items` partout, un `with_dict` sur la table des
+ports, et un `with_subelements` que personne n'ose lire à voix haute. Cette
+syntaxe reste valide, et aucun outil ne vous obligera à la changer. L'équipe,
+elle, écrit tout le reste avec `loop:` et veut une seule forme de boucle dans
+ses playbooks.
 
 Vous modernisez les itérations sur `db1.lab`, depuis **control-node.lab**.
 
 Votre mission :
 
 1. Réécrire l'itération sur liste simple avec **`loop:`**, le remplacement
-   moderne au un pour un.
+   direct sur une liste sans sous-liste.
 2. Migrer la table des ports : un dict ne s'itère **pas** directement. Le
    convertir en liste de paires et atteindre la clé comme la valeur.
 3. En profiter pour garder la console lisible : étiqueter chaque itération par
    ce qu'elle fait réellement.
-4. Atteindre zéro dépréciation sur `ansible-lint`, et découvrir laquelle de ces
-   réécritures le linter peut faire à votre place.
+4. Faire passer `ansible-lint` sans erreur. Il ne vous dira rien des `with_*` :
+   c'est à vous de vérifier qu'il n'en reste pas.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/
@@ -87,8 +86,8 @@ dernier débloque.
 
 **Pièges supplémentaires** :
 
-> - **`with_items`** est **déprécié** depuis Ansible 2.5 mais fonctionne
->   encore. À l'EX294, utilisez **`loop:`** (lab 21).
+> - **`with_items`** reste valide, mais la documentation d'Ansible recommande
+>   **`loop:`** dans la plupart des cas (lab 21).
 > - **`with_dict`** convertit un dict en liste de dicts `{key, value}`.
 >   Migration vers `loop:` : `dict | dict2items` puis `item.key` /
 >   `item.value`.
@@ -113,7 +112,7 @@ ansible db1.lab -m ansible.builtin.command -a "cat /tmp/withdict-nginx.txt"
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/boucles-with-deprecated/challenge/tests/
+dsoxlab check ecrire-code-boucles-with-deprecated
 ```
 
 ### 🧹 Reset
@@ -124,11 +123,11 @@ dsoxlab clean ecrire-code-boucles-with-deprecated
 
 ### 💡 Pour aller plus loin
 
-- **`with_items` → `loop`** (1-to-1) ; **`with_dict` → `loop: dict | dict2items`** ;
+- **`with_items` → `loop`** (avec `flatten(levels=1)` si la liste contient des listes) ; **`with_dict` → `loop: dict | dict2items`** ;
   **`with_subelements` → `subelements` filter**. La doc Ansible liste toutes
   les conversions [ici](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_loops.html#migrating-from-with-x-to-loop).
 - **`loop_control: index_var: i`** : exposer l'index courant.
-- **Lint** : `ansible-lint` signale `with_items` comme `deprecation`.
+- **Lint** : `ansible-lint` contrôle le reste du playbook, pas la forme des boucles.
 
    ```bash
    ansible-lint labs/ecrire-code/boucles-with-deprecated/challenge/solution.yml

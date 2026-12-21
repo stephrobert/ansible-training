@@ -1,7 +1,7 @@
 ---
 id: ecrire-code-boucles-with-deprecated
 title: "Legacy with_* loops: migrating to loop"
-description: "Recognise with_items, with_dict and with_subelements, migrate them to loop plus Jinja2 filters and automate it with ansible-lint --fix."
+description: "Recognise with_items, with_dict and with_subelements, migrate them to loop plus Jinja2 filters and check that the items stay the same."
 section: ecrire-code
 level: l2
 difficulty: intermediate

@@ -2,25 +2,24 @@
 
 ## The situation
 
-You take over a repo nobody has touched in years. It works. It also fails the
-CI lint gate on its very first file: `with_items` everywhere, a `with_dict` on
-the ports mapping, a `with_subelements` nobody dares read out loud. The syntax
-is deprecated, not broken, which is exactly why it is still there. It will keep
-working right until the release that removes it, and that release is not far
-off.
+You take over a repo nobody has touched in years. It works. But there is
+`with_items` everywhere, a `with_dict` on the ports mapping, and a
+`with_subelements` nobody dares read out loud. This syntax is still valid, and no
+tool will force you to change it. The team, however, writes everything else with
+`loop:` and wants a single loop form in its playbooks.
 
 You modernise the iterations on `db1.lab`, from **control-node.lab**.
 
 Your mission:
 
-1. Rewrite the simple list iteration with **`loop:`**, the modern one-to-one
-   replacement.
+1. Rewrite the simple list iteration with **`loop:`**, the direct replacement
+   on a list without sub-lists.
 2. Migrate the port mapping: a dict does **not** iterate directly. Convert it
    to a list of pairs and reach both the key and the value.
 3. Keep the console readable while you are in there: label each iteration by
    what it actually does.
-4. Reach zero deprecation on `ansible-lint`, and find out which of these
-   rewrites the linter can perform for you.
+4. Get `ansible-lint` to pass without errors. It will tell you nothing about the
+   `with_*`: checking that none is left is up to you.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/ (in French)
@@ -86,8 +85,8 @@ right direction, the last one unblocks you.
 
 **Additional traps**:
 
-> - **`with_items`** is **deprecated** since Ansible 2.5 but still
->   works. On the EX294, use **`loop:`** (lab 21).
+> - **`with_items`** is still valid, but the Ansible documentation recommends
+>   **`loop:`** for most use cases (lab 21).
 > - **`with_dict`** converts a dict into a list of dicts `{key, value}`.
 >   Migration to `loop:`: `dict | dict2items` then `item.key` /
 >   `item.value`.
@@ -112,7 +111,7 @@ ansible db1.lab -m ansible.builtin.command -a "cat /tmp/withdict-nginx.txt"
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/ecrire-code/boucles-with-deprecated/challenge/tests/
+dsoxlab check ecrire-code-boucles-with-deprecated
 ```
 
 ### 🧹 Reset
@@ -123,11 +122,11 @@ dsoxlab clean ecrire-code-boucles-with-deprecated
 
 ### 💡 Going further
 
-- **`with_items` → `loop`** (1-to-1); **`with_dict` → `loop: dict | dict2items`**;
+- **`with_items` → `loop`** (with `flatten(levels=1)` if the list contains lists); **`with_dict` → `loop: dict | dict2items`**;
   **`with_subelements` → `subelements` filter**. The Ansible docs list all
   the conversions [here](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_loops.html#migrating-from-with-x-to-loop).
 - **`loop_control: index_var: i`**: expose the current index.
-- **Lint**: `ansible-lint` flags `with_items` as `deprecation`.
+- **Lint**: `ansible-lint` checks the rest of the playbook, not the loop form.
 
    ```bash
    ansible-lint labs/ecrire-code/boucles-with-deprecated/challenge/solution.yml

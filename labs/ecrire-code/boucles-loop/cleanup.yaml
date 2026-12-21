@@ -21,7 +21,18 @@
         - chal_charlie
       failed_when: false
 
-    - name: Remove the loop result file
-      ansible.builtin.file:
-        path: /tmp/loop-result.txt
+    - name: Remove the groups created by the course exercises
+      ansible.builtin.group:
+        name: "{{ item }}"
         state: absent
+      loop:
+        - atelier_compta
+        - atelier_stages
+        - atelier_ventes
+      failed_when: false
+
+    - name: Remove the loop result file and the exercise files
+      ansible.builtin.shell: |
+        rm -f /tmp/loop-*.txt
+      changed_when: false
+      failed_when: false

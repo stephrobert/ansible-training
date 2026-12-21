@@ -17,10 +17,11 @@
 🔗 [**Boucles legacy Ansible : with_items, with_dict, migration vers loop:**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/)
 
 Avant Ansible 2.5, on utilisait `with_items:`, `with_dict:`, `with_subelements:`,
-`with_fileglob:`, `with_nested:`, etc. Depuis 2.5, **`loop:`** couplé à des **filtres
-Jinja2** (`dict2items`, `subelements`, `product`) couvre tous les cas. Les `with_*`
-**continuent de fonctionner** mais sont considérés **legacy** par Ansible et la
-RHCE 2026. Ce lab montre les **équivalences** pour migrer un code existant.
+`with_fileglob:`, `with_nested:`, etc. Depuis 2.5, **`loop:`** associé à des **filtres
+Jinja2** (`dict2items`, `subelements`, `product`) est la forme recommandée pour la
+plupart des cas. Les `with_*` ne sont **pas dépréciés** : la documentation d'Ansible
+annonce qu'ils restent valides. Vous les croiserez dans beaucoup de playbooks
+existants. Ce lab montre comment les lire et les convertir.
 
 ## 🎯 Objectifs
 
@@ -29,7 +30,7 @@ RHCE 2026. Ce lab montre les **équivalences** pour migrer un code existant.
 1. **Reconnaître** les principales formes `with_items`, `with_dict`, `with_subelements`,
    `with_fileglob`, `with_nested`.
 2. **Migrer** chaque forme vers son équivalent `loop:` + filtre Jinja2.
-3. **Utiliser** `ansible-lint --fix` pour automatiser la migration sur du code existant.
+3. **Dire** ce qu'`ansible-lint --fix` corrige, et pourquoi il ne fait pas la migration.
 4. **Diagnostiquer** les rares cas où la migration change la sémantique.
 5. **Appliquer** la table de correspondance sur un code legacy fourni.
 
@@ -37,8 +38,8 @@ RHCE 2026. Ce lab montre les **équivalences** pour migrer un code existant.
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /tmp/withloop-*.txt /tmp/legacy-*.txt"
+ansible db1.lab -m ansible.builtin.ping
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
 ```
 
 ## 📚 Exercice 1 — `with_items` → `loop:` (le plus simple)
@@ -70,8 +71,22 @@ ansible db1.lab -b -m shell -a "rm -f /tmp/withloop-*.txt /tmp/legacy-*.txt"
 ansible-playbook labs/ecrire-code/boucles-with-deprecated/lab.yml
 ```
 
-🔍 **Observation** : les **deux formes** produisent **les mêmes fichiers**.
-Comportement strictement équivalent. La différence est purement syntaxique.
+🔍 **Observation** : sur une liste simple, les **deux formes** produisent les
+mêmes fichiers.
+
+**Une différence à connaître** : `with_items` ouvre les listes placées dans la
+liste, `loop` non. Remplacez les deux listes par `[[pomme, banane], [cerise]]`
+et mettez `ansible.builtin.debug` avec `msg: "{{ item }}"` à la place de `copy`.
+Avant de lancer, prévoyez le nombre de tours de chaque tâche.
+
+- `with_items` : trois tours, `pomme`, `banane`, `cerise`.
+- `loop` : deux tours, `['pomme', 'banane']` puis `['cerise']`.
+
+Pour retrouver le résultat de `with_items`, ajoutez `flatten(levels=1)` :
+
+```yaml
+loop: "{{ [['pomme', 'banane'], ['cerise']] | flatten(levels=1) }}"
+```
 
 ## 📚 Exercice 2 — `with_dict` → `loop: + dict2items`
 
@@ -97,6 +112,13 @@ une **liste** donc on passe par `dict2items` qui produit
 
 ## 📚 Exercice 3 — `with_fileglob` → `loop: + query('fileglob')`
 
+Créez d'abord un fichier à copier. Ansible cherche `files/` à côté du playbook :
+
+```bash
+mkdir labs/ecrire-code/boucles-with-deprecated/files
+touch labs/ecrire-code/boucles-with-deprecated/files/app.conf
+```
+
 ```yaml
 - name: with_fileglob legacy
   ansible.builtin.copy:
@@ -114,7 +136,10 @@ une **liste** donc on passe par `dict2items` qui produit
 
 🔍 **Observation** : `with_fileglob:` est remplacé par **`query('fileglob', ...)`**
 qui retourne une liste de chemins. **`query`** est préféré à **`lookup`** ici parce
-qu'il retourne **toujours une liste** (même vide), idéal pour `loop:`.
+qu'il retourne **toujours une liste** (même vide), ce que `loop:` exige.
+
+C'est un cas où la conversion n'apporte rien : la documentation d'Ansible conseille de
+garder `with_fileglob:`, plus lisible.
 
 ## 📚 Exercice 4 — `with_subelements` → `loop: + subelements`
 
@@ -153,8 +178,9 @@ qu'il retourne **toujours une liste** (même vide), idéal pour `loop:`.
 ]
 ```
 
-Pattern essentiel pour : **users + leurs clés SSH**, **services + leurs ports**,
-**fichiers + leurs templates**.
+Les tours et `item.1` sont les mêmes dans les deux formes. **`item.0` diffère** :
+`with_subelements` en retire la clé parcourue (ici `ssh_keys`), le filtre
+`subelements` la garde. Affichez `item.0` dans les deux tâches pour le voir.
 
 ## 📚 Exercice 5 — `with_nested` → `loop: + product | list`
 
@@ -176,76 +202,93 @@ Pattern essentiel pour : **users + leurs clés SSH**, **services + leurs ports**
 🔍 **Observation** : `product` (filtre Jinja2) produit le **produit cartésien** —
 toutes les combinaisons. Pratique pour : **users × hosts**, **services × environments**.
 
-## 📚 Exercice 6 — Migration automatique avec `ansible-lint`
+## 📚 Exercice 6 — Ce que fait `ansible-lint`, et ce qu'il ne fait pas
 
-Sur du code legacy existant, **`ansible-lint --fix`** peut migrer automatiquement
-la plupart des `with_*`.
+`ansible-lint` va-t-il signaler vos `with_*` et les convertir ? Vérifiez-le sur
+une copie :
 
 ```bash
-# Reperer les with_* dans le repo
-grep -rn "with_items\|with_dict\|with_fileglob\|with_subelements\|with_nested" labs/
-
-# Tester sans modifier
-ansible-lint labs/ecrire-code/boucles-with-deprecated/lab.yml --offline
-
-# Migration automatique (modifie le fichier)
-ansible-lint --fix labs/ecrire-code/boucles-with-deprecated/lab.yml
+cd labs/ecrire-code/boucles-with-deprecated
+cp lab.yml copie.yml
+ansible-lint copie.yml
+ansible-lint --fix copie.yml
+diff lab.yml copie.yml
+rm copie.yml
+cd $ANSIBLE_TRAINING
 ```
 
-🔍 **Observation** : `ansible-lint --fix` détecte la rule **`use-loop`** et propose
-la migration. Sur des cas simples (`with_items`, `with_dict`), la migration est
-exacte. Sur `with_subelements` ou `with_nested`, la migration peut nécessiter une
-relecture humaine.
+🔍 **Observation** : aucun message ne parle de `with_items` ni de `with_dict`, et
+`--fix` les laisse tels quels. `ansible-lint` n'a pas de règle sur ce sujet.
+Il peut signaler ou corriger autre chose dans votre fichier, par exemple un
+module écrit sans son nom complet ou des espaces.
 
-**Toujours** :
+La migration se fait donc à la main :
 
-- **Backup** avant `--fix` (commit git intermédiaire).
-- **Tests** après pour vérifier l'équivalence sémantique.
+1. trouvez les `with_*` : `grep -rn "with_" labs/ecrire-code/` ;
+2. convertissez une tâche à la fois ;
+3. relancez le playbook et comparez les éléments parcourus avant et après.
 
-## 📚 Exercice 7 — Le piège : `with_random_choice` n'a pas d'équivalent direct
+## 📚 Exercice 7 — Le piège : `with_random_choice`
 
-`with_random_choice:` retourne **un** élément aléatoire d'une liste, **pas** une
-itération sur la liste.
+`with_random_choice:` tire **un** élément au hasard dans une liste. Il ne
+parcourt pas la liste :
 
 ```yaml
-# Legacy : retourne UN element aleatoire
 - name: with_random_choice legacy
   ansible.builtin.debug:
     msg: "Item : {{ item }}"
-  with_random_choice: [a, b, c, d]
-  # Itere une seule fois sur un element au hasard
-
-# Moderne : utiliser le filtre random + boucle a 1 element
-- name: loop avec random
-  ansible.builtin.debug:
-    msg: "Item : {{ item }}"
-  loop: "{{ ['a', 'b', 'c', 'd'] | random | list }}"
+  with_random_choice: [nginx, redis, mariadb]
 ```
 
-🔍 **Observation** : la migration nécessite de comprendre **l'intention** du `with_random_choice` (1 itération sur 1 élément aléatoire) — pas d'équivalent
-syntaxiquement direct, on enveloppe dans une liste.
+Le filtre `random` fait le même tirage. Aucune boucle n'est nécessaire :
+
+```yaml
+- name: Filtre random
+  ansible.builtin.debug:
+    msg: "Item : {{ ['nginx', 'redis', 'mariadb'] | random }}"
+```
+
+**À vous.** Un collègue propose
+`loop: "{{ ['nginx', 'redis', 'mariadb'] | random | list }}"`. Essayez sa version.
+
+🔍 **Observation** : la boucle affiche les **lettres** du mot tiré, `n`, `g`,
+`i`, `n`, `x`. `random` rend une chaîne, et `list` la découpe. Pour garder une
+boucle, mettez le tirage entre crochets :
+
+```yaml
+loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
+```
+
+## 🧹 Nettoyer les exercices
+
+```bash
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
+rm labs/ecrire-code/boucles-with-deprecated/files/app.conf
+rmdir labs/ecrire-code/boucles-with-deprecated/files
+```
 
 ## 🔍 Observations à noter
 
-- **`loop:` remplace tous les `with_*`** depuis Ansible 2.5.
+- **`loop:`** est recommandé dans la plupart des cas depuis Ansible 2.5. Les `with_*` restent valides.
+- **`with_items:`** ouvre un niveau de liste → **`loop: + flatten(levels=1)`** si la liste en contient d'autres.
 - **`with_dict:`** → **`loop: + dict2items`**.
-- **`with_fileglob:`** → **`loop: + query('fileglob', ...)`**.
+- **`with_fileglob:`** : à garder, ou **`loop: + query('fileglob', ...)`**.
 - **`with_subelements:`** → **`loop: + subelements`** (filtre Jinja2).
 - **`with_nested:`** → **`loop: + product | list`**.
-- **`ansible-lint --fix`** automatise la migration sur les cas simples.
-- **Pas de migration directe** pour `with_random_choice`, `with_first_found`, etc.
+- **`with_random_choice:`** → filtre **`random`**, sans boucle.
+- **`ansible-lint`** ne signale pas les `with_*` et ne les convertit pas.
 
 ## 🤔 Questions de réflexion
 
-1. Pourquoi Ansible n'a-t-il **pas déprécié** les `with_*` (juste "legacy") ? Quel
-   serait le coût d'un retrait pur et simple ?
+1. Pourquoi Ansible garde-t-il les `with_*` ? Quel serait le coût d'un retrait
+   pour les playbooks existants ?
 
 2. La forme `with_items: "{{ packages }}"` (avec interpolation) marche depuis
    longtemps. La forme `loop: "{{ packages }}"` aussi. Quelle est la **différence
    technique** entre les deux ? (indice : voir le concept de `lookup` plugin).
 
-3. Vous reprenez un playbook avec 50 `with_*`. Vous lancez `ansible-lint --fix`.
-   Quels sont les **3 contrôles à faire** avant de commit ?
+3. Vous reprenez un playbook avec 50 `with_*`. Lesquels convertissez-vous en
+   premier ? Comment vérifiez-vous que rien n'a changé ?
 
 ## 🚀 Challenge final
 
@@ -253,16 +296,12 @@ Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+test
 
 ## 💡 Pour aller plus loin
 
-- **Performance** : aucune différence mesurable entre `with_*` et `loop:` —
-  l'argument "loop est plus rapide" est faux. La vraie différence est sémantique
-  et standardisation.
-- **Migration de code legacy** : combiner `ansible-lint --fix` + tests fonctionnels
-  + Molecule. Pour un repo de 100 rôles, prévoir 1-2 jours de validation.
-- **`use_loop` rule** : règle ansible-lint qui détecte les `with_*` (sauf
-  `with_first_found` et `with_random_choice` qui sont conservés pour leur sémantique
-  particulière).
-- **RHCE 2026** : préférer `loop:` sur tout nouveau code. Les `with_*` ne sont **pas
-  pénalisés** sur l'examen mais le **style attendu** est `loop:`.
+- **`with_first_found`** : ce n'est pas une boucle sur tous les éléments, il s'arrête
+  au premier fichier trouvé. Cherchez `first_found` dans la documentation avant
+  de le convertir.
+- **Code existant** : convertissez quand vous modifiez déjà la tâche. Un
+  playbook qui fonctionne avec des `with_*` n'a pas besoin d'être réécrit en
+  urgence.
 
 ## 🔍 Linter avec `ansible-lint`
 
