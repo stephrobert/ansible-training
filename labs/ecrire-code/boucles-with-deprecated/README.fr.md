@@ -32,7 +32,7 @@ existants. Ce lab montre comment les lire et les convertir.
 2. **Migrer** chaque forme vers son équivalent `loop:` + filtre Jinja2.
 3. **Dire** ce qu'`ansible-lint --fix` corrige, et pourquoi il ne fait pas la migration.
 4. **Diagnostiquer** les rares cas où la migration change la sémantique.
-5. **Appliquer** la table de correspondance sur un code legacy fourni.
+5. **Vérifier** que les éléments parcourus restent les mêmes après la conversion.
 
 ## 🔧 Préparation
 
@@ -167,18 +167,20 @@ touch labs/ecrire-code/boucles-with-deprecated/files/app.conf
 Ajoutez ces deux tâches au **premier** play, celui de l'exercice 1 :
 
 ```yaml
-- name: with_fileglob legacy
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/tmp/legacy-glob-{{ item | basename }}"
-  with_fileglob:
-    - "files/*.conf"
+    - name: Copier avec with_fileglob
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/tmp/legacy-glob-{{ item | basename }}"
+        mode: "0644"
+      with_fileglob:
+        - "files/*.conf"
 
-- name: loop + query fileglob moderne
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/tmp/loop-glob-{{ item | basename }}"
-  loop: "{{ query('fileglob', 'files/*.conf') }}"
+    - name: Copier avec loop et query
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/tmp/loop-glob-{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ query('fileglob', 'files/*.conf') }}"
 ```
 
 🔍 **Observation** : `with_fileglob:` est remplacé par **`query('fileglob', ...)`**
@@ -247,29 +249,67 @@ Les tours et `item.1` sont les mêmes dans les deux formes. **`item.0` diffère*
 `with_subelements` en retire la clé parcourue (ici `ssh_keys`), le filtre
 `subelements` la garde. Affichez `item.0` dans les deux tâches pour le voir.
 
-## 📚 Exercice 5 — `with_nested` → `loop: + product | list`
+## 📚 Exercice 5 — Vérifier que les éléments sont les mêmes
+
+Compter les tours ne suffit pas : il faut comparer les **éléments**. `register`
+garde le résultat d'une tâche. Pour une boucle, `results` contient une entrée par
+tour, et chaque entrée garde son élément sous la clé `item`.
+
+Dans le second play, ajoutez `register: ancien` à la tâche `with_subelements` et
+`register: nouveau` à la tâche `loop`, au même niveau que `ansible.builtin.debug:`.
+Ajoutez ensuite cette tâche à la fin du fichier et remplacez `???` :
+
+```yaml
+    - name: Comparer les éléments parcourus
+      ansible.builtin.debug:
+        msg: "{{ avant == apres }}"
+      vars:
+        avant: "{{ ancien.results | map(attribute='item') | list }}"
+        apres: "???"
+```
+
+Avant de lancer, prévoyez le résultat : `true` ou `false` ? Relisez la fin de
+l'exercice 4 pour répondre.
+
+**Réponse**, à lire après votre essai :
+
+```yaml
+        apres: "{{ nouveau.results | map(attribute='item') | list }}"
+```
+
+Le résultat est `false` : `item.0` n'a pas le même contenu dans les deux formes.
+
+**À vous.** La tâche n'emploie que `item.0.name` et `item.1`. Comparez seulement
+les clés SSH : remplacez `'item'` par `'item.1'` dans les deux lignes, puis
+relancez. Le résultat devient `true`.
+
+🔍 **Observation** : la migration est bonne si les valeurs **employées par la
+tâche** sont les mêmes, dans le même ordre. Si la tâche avait lu
+`item.0.ssh_keys`, elle aurait changé de comportement.
+
+## 📚 Exercice 6 — `with_nested` → `loop: + product | list`
 
 Ajoutez ces deux tâches à la fin de `lab.yml` :
 
 ```yaml
-- name: with_nested legacy
-  ansible.builtin.debug:
-    msg: "{{ item.0 }} et {{ item.1 }}"
-  with_nested:
-    - [a, b]
-    - [1, 2]
-  # Iterations : (a,1), (a,2), (b,1), (b,2)
+    - name: Combinaisons avec with_nested
+      ansible.builtin.debug:
+        msg: "{{ item.0 }} et {{ item.1 }}"
+      with_nested:
+        - [a, b]
+        - [1, 2]
+      # Iterations : (a,1), (a,2), (b,1), (b,2)
 
-- name: loop + product moderne
-  ansible.builtin.debug:
-    msg: "{{ item.0 }} et {{ item.1 }}"
-  loop: "{{ ['a', 'b'] | product([1, 2]) | list }}"
+    - name: Combinaisons avec loop et product
+      ansible.builtin.debug:
+        msg: "{{ item.0 }} et {{ item.1 }}"
+      loop: "{{ ['a', 'b'] | product([1, 2]) | list }}"
 ```
 
 🔍 **Observation** : `product` (filtre Jinja2) produit le **produit cartésien** —
 toutes les combinaisons. Pratique pour : **users × hosts**, **services × environments**.
 
-## 📚 Exercice 6 — Ce que fait `ansible-lint`, et ce qu'il ne fait pas
+## 📚 Exercice 7 — Ce que fait `ansible-lint`, et ce qu'il ne fait pas
 
 `ansible-lint` va-t-il signaler vos `with_*` et les convertir ? Vérifiez-le sur
 une copie :
@@ -295,24 +335,24 @@ La migration se fait donc à la main :
 2. convertissez une tâche à la fois ;
 3. relancez le playbook et comparez les éléments parcourus avant et après.
 
-## 📚 Exercice 7 — Le piège : `with_random_choice`
+## 📚 Exercice 8 — Le piège : `with_random_choice`
 
 `with_random_choice:` tire **un** élément au hasard dans une liste. Il ne
 parcourt pas la liste :
 
 ```yaml
-- name: with_random_choice legacy
-  ansible.builtin.debug:
-    msg: "Item : {{ item }}"
-  with_random_choice: [nginx, redis, mariadb]
+    - name: Tirage avec with_random_choice
+      ansible.builtin.debug:
+        msg: "Item : {{ item }}"
+      with_random_choice: [nginx, redis, mariadb]
 ```
 
 Le filtre `random` fait le même tirage. Aucune boucle n'est nécessaire :
 
 ```yaml
-- name: Filtre random
-  ansible.builtin.debug:
-    msg: "Item : {{ ['nginx', 'redis', 'mariadb'] | random }}"
+    - name: Tirage avec le filtre random
+      ansible.builtin.debug:
+        msg: "Item : {{ ['nginx', 'redis', 'mariadb'] | random }}"
 ```
 
 **À vous.** Un collègue propose
@@ -323,7 +363,7 @@ Le filtre `random` fait le même tirage. Aucune boucle n'est nécessaire :
 boucle, mettez le tirage entre crochets :
 
 ```yaml
-loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
+      loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
 ```
 
 ## 🧹 Nettoyer les exercices
@@ -360,7 +400,7 @@ rmdir labs/ecrire-code/boucles-with-deprecated/files
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) pour la validation pytest+testinfra.
 
 ## 💡 Pour aller plus loin
 

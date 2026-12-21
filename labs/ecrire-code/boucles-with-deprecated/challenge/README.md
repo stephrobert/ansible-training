@@ -70,14 +70,14 @@ right direction, the last one unblocks you.
         - banana
         - cherry
 
-    - name: Itération sur dict via dict2items
+    - name: Itération sur la table des ports
       ansible.builtin.copy:
         dest: ???
         content: ???
         mode: "0644"
       loop: ???
       loop_control:
-        label: "{{ item.key }}"
+        label: ???
 ```
 
 > ⚠️ **Quote the `name:`** when it ends with `loop:` (otherwise YAML reads
@@ -87,9 +87,8 @@ right direction, the last one unblocks you.
 
 > - **`with_items`** is still valid, but the Ansible documentation recommends
 >   **`loop:`** for most use cases (lab 21).
-> - **`with_dict`** converts a dict into a list of dicts `{key, value}`.
->   Migration to `loop:`: `dict | dict2items` then `item.key` /
->   `item.value`.
+> - **`with_dict`** walks a dictionary, `loop:` needs a list: go back to
+>   exercise 2 of the course.
 > - **`with_subelements`**: to iterate over a sub-list of each dict.
 >   Migration to `loop:`: `subelements()` filter.
 > - **No double-loop**: `loop:` accepts only one dimension. For 2
@@ -122,7 +121,7 @@ dsoxlab clean ecrire-code-boucles-with-deprecated
 
 ### 💡 Going further
 
-- **`with_items` → `loop`** (with `flatten(levels=1)` if the list contains lists); **`with_dict` → `loop: dict | dict2items`**;
+- **`with_items` → `loop`** (with `flatten(levels=1)` if the list contains lists);
   **`with_subelements` → `subelements` filter**. The Ansible docs list all
   the conversions [here](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_loops.html#migrating-from-with-x-to-loop).
 - **`loop_control: index_var: i`**: expose the current index.

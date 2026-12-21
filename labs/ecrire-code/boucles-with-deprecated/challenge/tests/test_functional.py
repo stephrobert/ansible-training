@@ -6,6 +6,8 @@ pas exister en deux versions, son nom étant imposé par le contrat, il suit le
 modèle de `hints.yaml` et porte ses deux langues avec `message(en=, fr=)`.
 """
 
+import re
+
 import pytest
 import yaml
 
@@ -100,18 +102,24 @@ def test_boucles_ecrites_avec_loop():
     )
 
 
+def _etiquette_utile(tache):
+    """Un label qui n'affiche pas l'élément entier."""
+    label = str((tache.get("loop_control") or {}).get("label") or "")
+    return re.sub(r"\W", "", label) not in ("", "item")
+
+
 def test_boucle_des_ports_etiquetee():
-    etiquettes = [
-        t for t in _taches()
-        if "loop" in t and (t.get("loop_control") or {}).get("label")
-    ]
-    assert etiquettes, message(
-        en="No loop sets a label. Without it, the console prints the whole "
-           "pair on each iteration: add loop_control with label to the port "
-           "mapping task.",
-        fr="Aucune boucle ne définit de label. Sans lui, la console affiche la "
-           "paire entière à chaque tour : ajoutez loop_control avec label à la "
-           "tâche de la table des ports.",
+    # La boucle des fruits se reconnaît à ses fichiers : un label posé sur elle
+    # ne répond pas à la demande.
+    autres = [t for t in _taches() if "loop" in t and "withitems-" not in str(t)]
+    assert any(_etiquette_utile(t) for t in autres), message(
+        en="The port mapping loop has no label that prints only the service "
+           "name. Without it, the console prints the whole pair on each "
+           "iteration: add loop_control with label to that task.",
+        fr="La boucle de la table des ports n'a pas de label qui affiche "
+           "seulement le nom du service. Sans lui, la console affiche la paire "
+           "entière à chaque tour : ajoutez loop_control avec label à cette "
+           "tâche.",
     )
 
 

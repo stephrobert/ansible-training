@@ -32,7 +32,7 @@ By the end of this lab, you will know how to:
 2. **Migrate** each form to its `loop:` + Jinja2 filter equivalent.
 3. **Tell** what `ansible-lint --fix` fixes, and why it does not do the migration.
 4. **Diagnose** the rare cases where the migration changes the semantics.
-5. **Apply** the mapping table to a provided legacy code.
+5. **Check** that the items walked stay the same after the conversion.
 
 ## 🔧 Preparation
 
@@ -166,18 +166,20 @@ touch labs/ecrire-code/boucles-with-deprecated/files/app.conf
 Add these two tasks to the **first** play, the one from exercise 1:
 
 ```yaml
-- name: with_fileglob legacy
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/tmp/legacy-glob-{{ item | basename }}"
-  with_fileglob:
-    - "files/*.conf"
+    - name: Copy with with_fileglob
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/tmp/legacy-glob-{{ item | basename }}"
+        mode: "0644"
+      with_fileglob:
+        - "files/*.conf"
 
-- name: loop + query fileglob moderne
-  ansible.builtin.copy:
-    src: "{{ item }}"
-    dest: "/tmp/loop-glob-{{ item | basename }}"
-  loop: "{{ query('fileglob', 'files/*.conf') }}"
+    - name: Copy with loop and query
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/tmp/loop-glob-{{ item | basename }}"
+        mode: "0644"
+      loop: "{{ query('fileglob', 'files/*.conf') }}"
 ```
 
 🔍 **Observation**: `with_fileglob:` is replaced by **`query('fileglob', ...)`**
@@ -246,29 +248,67 @@ The iterations and `item.1` are the same in both forms. **`item.0` differs**:
 `with_subelements` removes the walked key from it (here `ssh_keys`), the
 `subelements` filter keeps it. Print `item.0` in both tasks to see it.
 
-## 📚 Exercise 5 — `with_nested` → `loop: + product | list`
+## 📚 Exercise 5 — Check that the items are the same
+
+Counting the iterations is not enough: you must compare the **items**. `register`
+keeps the result of a task. For a loop, `results` holds one entry per iteration,
+and each entry keeps its item under the `item` key.
+
+In the second play, add `register: old` to the `with_subelements` task and
+`register: new` to the `loop` task, at the same level as `ansible.builtin.debug:`.
+Then add this task at the end of the file and replace `???`:
+
+```yaml
+    - name: Compare the items walked
+      ansible.builtin.debug:
+        msg: "{{ before == after }}"
+      vars:
+        before: "{{ old.results | map(attribute='item') | list }}"
+        after: "???"
+```
+
+Before you run it, predict the result: `true` or `false`? Read the end of
+exercise 4 again to answer.
+
+**Answer**, to read after your attempt:
+
+```yaml
+        after: "{{ new.results | map(attribute='item') | list }}"
+```
+
+The result is `false`: `item.0` does not hold the same content in the two forms.
+
+**Your turn.** The task only uses `item.0.name` and `item.1`. Compare the SSH keys
+only: replace `'item'` with `'item.1'` in both lines, then run it again. The
+result becomes `true`.
+
+🔍 **Observation**: the migration is right if the values **used by the task** are
+the same, in the same order. If the task had read `item.0.ssh_keys`, its
+behaviour would have changed.
+
+## 📚 Exercise 6 — `with_nested` → `loop: + product | list`
 
 Add these two tasks at the end of `lab.yml`:
 
 ```yaml
-- name: with_nested legacy
-  ansible.builtin.debug:
-    msg: "{{ item.0 }} et {{ item.1 }}"
-  with_nested:
-    - [a, b]
-    - [1, 2]
-  # Iterations : (a,1), (a,2), (b,1), (b,2)
+    - name: Combinations with with_nested
+      ansible.builtin.debug:
+        msg: "{{ item.0 }} et {{ item.1 }}"
+      with_nested:
+        - [a, b]
+        - [1, 2]
+      # Iterations : (a,1), (a,2), (b,1), (b,2)
 
-- name: loop + product moderne
-  ansible.builtin.debug:
-    msg: "{{ item.0 }} et {{ item.1 }}"
-  loop: "{{ ['a', 'b'] | product([1, 2]) | list }}"
+    - name: Combinations with loop and product
+      ansible.builtin.debug:
+        msg: "{{ item.0 }} et {{ item.1 }}"
+      loop: "{{ ['a', 'b'] | product([1, 2]) | list }}"
 ```
 
 🔍 **Observation**: `product` (Jinja2 filter) produces the **cartesian product**:
 all the combinations. Handy for: **users × hosts**, **services × environments**.
 
-## 📚 Exercise 6 — What `ansible-lint` does, and what it does not
+## 📚 Exercise 7 — What `ansible-lint` does, and what it does not
 
 Will `ansible-lint` report your `with_*` and convert them? Check it on a copy:
 
@@ -293,24 +333,24 @@ So the migration is done by hand:
 2. convert one task at a time;
 3. run the playbook again and compare the items walked before and after.
 
-## 📚 Exercise 7 — The trap: `with_random_choice`
+## 📚 Exercise 8 — The trap: `with_random_choice`
 
 `with_random_choice:` picks **one** random element from a list. It does not walk
 the list:
 
 ```yaml
-- name: with_random_choice legacy
-  ansible.builtin.debug:
-    msg: "Item: {{ item }}"
-  with_random_choice: [nginx, redis, mariadb]
+    - name: Pick with with_random_choice
+      ansible.builtin.debug:
+        msg: "Item: {{ item }}"
+      with_random_choice: [nginx, redis, mariadb]
 ```
 
 The `random` filter makes the same pick. No loop is needed:
 
 ```yaml
-- name: Random filter
-  ansible.builtin.debug:
-    msg: "Item: {{ ['nginx', 'redis', 'mariadb'] | random }}"
+    - name: Pick with the random filter
+      ansible.builtin.debug:
+        msg: "Item: {{ ['nginx', 'redis', 'mariadb'] | random }}"
 ```
 
 **Your turn.** A colleague suggests
@@ -321,7 +361,7 @@ The `random` filter makes the same pick. No loop is needed:
 loop, put the pick between brackets:
 
 ```yaml
-loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
+      loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
 ```
 
 ## 🧹 Clean up the exercises
