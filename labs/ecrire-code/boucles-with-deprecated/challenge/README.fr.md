@@ -3,11 +3,10 @@
 ## La situation
 
 Vous reprenez un dépôt auquel personne n'a touché depuis des années. Il
-marche. Mais il y a du `with_items` partout, un `with_dict` sur la table des
-ports, et un `with_subelements` que personne n'ose lire à voix haute. Cette
-syntaxe reste valide, et aucun outil ne vous obligera à la changer. L'équipe,
-elle, écrit tout le reste avec `loop:` et veut une seule forme de boucle dans
-ses playbooks.
+marche. Mais il y a du `with_items` partout et un `with_dict` sur la table
+des ports. Cette syntaxe reste valide, et aucun outil ne vous obligera à la
+changer. L'équipe, elle, écrit tout le reste avec `loop:` et veut une seule
+forme de boucle dans ses playbooks.
 
 Vous modernisez les itérations sur `db1.lab`, depuis **control-node.lab**.
 
@@ -19,8 +18,11 @@ Votre mission :
    convertir en liste de paires et atteindre la clé comme la valeur.
 3. Garder la console lisible : pour la table des ports, n'afficher que le nom
    du service à chaque tour, avec un `label`.
-4. Faire passer `ansible-lint` sans erreur. Il ne vous dira rien des `with_*`,
-   mais `dsoxlab check` refuse un `solution.yml` qui en contient encore.
+4. Ne laisser aucun `with_*` dans `solution.yml`. `ansible-lint` ne vous
+   signalera rien sur ce point, mais `dsoxlab check` refuse une solution qui
+   en contient encore.
+5. Rejouer le playbook sans rien changer : le second passage affiche
+   `changed=0`.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/
@@ -87,19 +89,19 @@ dernier débloque.
 **Pièges supplémentaires** :
 
 > - **`with_items`** reste valide, mais la documentation d'Ansible recommande
->   **`loop:`** dans la plupart des cas (lab 21).
+>   **`loop:`** dans la plupart des cas (lab `ecrire-code-boucles-loop`).
 > - **`with_dict`** parcourt un dictionnaire, `loop:` veut une liste : revoyez
 >   l'exercice 2 du cours.
-> - **`with_subelements`** : pour itérer sur une sous-liste de chaque dict.
->   Migration vers `loop:` : `subelements()` filter.
-> - **Pas de double-loop** : `loop:` n'accepte qu'une dimension. Pour 2
->   dimensions, utiliser `subelements` ou `product` filter.
 
 ### 🚀 Lancement
 
 ```bash
 ansible-playbook labs/ecrire-code/boucles-with-deprecated/challenge/solution.yml
 ```
+
+Relancez la même commande : le `PLAY RECAP` doit afficher `changed=0`.
+`dsoxlab check` rejoue le playbook et refuse une solution qui change encore
+quelque chose au second passage.
 
 🔍 Vérifiez :
 

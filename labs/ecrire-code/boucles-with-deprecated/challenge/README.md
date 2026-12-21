@@ -3,10 +3,9 @@
 ## The situation
 
 You take over a repo nobody has touched in years. It works. But there is
-`with_items` everywhere, a `with_dict` on the ports mapping, and a
-`with_subelements` nobody dares read out loud. This syntax is still valid, and no
-tool will force you to change it. The team, however, writes everything else with
-`loop:` and wants a single loop form in its playbooks.
+`with_items` everywhere and a `with_dict` on the ports mapping. This syntax is
+still valid, and no tool will force you to change it. The team, however, writes
+everything else with `loop:` and wants a single loop form in its playbooks.
 
 You modernise the iterations on `db1.lab`, from **control-node.lab**.
 
@@ -18,8 +17,10 @@ Your mission:
    to a list of pairs and reach both the key and the value.
 3. Keep the console readable: for the port mapping, print only the service name
    on each iteration, with a `label`.
-4. Get `ansible-lint` to pass without errors. It will tell you nothing about the
-   `with_*`, but `dsoxlab check` rejects a `solution.yml` that still has some.
+4. Leave no `with_*` in `solution.yml`. `ansible-lint` will tell you nothing
+   about it, but `dsoxlab check` rejects a solution that still has some.
+5. Run the playbook again without changing anything: the second run shows
+   `changed=0`.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/ (in French)
@@ -86,19 +87,19 @@ right direction, the last one unblocks you.
 **Additional traps**:
 
 > - **`with_items`** is still valid, but the Ansible documentation recommends
->   **`loop:`** for most use cases (lab 21).
+>   **`loop:`** for most use cases (lab `ecrire-code-boucles-loop`).
 > - **`with_dict`** walks a dictionary, `loop:` needs a list: go back to
 >   exercise 2 of the course.
-> - **`with_subelements`**: to iterate over a sub-list of each dict.
->   Migration to `loop:`: `subelements()` filter.
-> - **No double-loop**: `loop:` accepts only one dimension. For 2
->   dimensions, use the `subelements` or `product` filter.
 
 ### 🚀 Launch
 
 ```bash
 ansible-playbook labs/ecrire-code/boucles-with-deprecated/challenge/solution.yml
 ```
+
+Run the same command again: the `PLAY RECAP` must show `changed=0`.
+`dsoxlab check` runs the playbook again and rejects a solution that still
+changes something on the second run.
 
 🔍 Check:
 
