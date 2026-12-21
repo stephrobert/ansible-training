@@ -39,30 +39,34 @@ existants. Ce lab montre comment les lire et les convertir.
 ```bash
 cd $ANSIBLE_TRAINING
 ansible db1.lab -m ansible.builtin.ping
-ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -rf /tmp/legacy-* /tmp/loop-*"
 ```
 
 ## 📚 Exercice 1 — `with_items` → `loop:` (le plus simple)
 
+Créez le fichier `labs/ecrire-code/boucles-with-deprecated/lab.yml` avec ce
+contenu. Il servira à tous les exercices :
+
 ```yaml
 ---
-- name: Demo migration with_items
+- name: Comparer with et loop
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Forme legacy with_items
-      ansible.builtin.copy:
-        dest: "/tmp/legacy-{{ item }}.txt"
-        content: "{{ item }}\n"
-        mode: "0644"
-      with_items: [pomme, banane, cerise]
+    - name: Ancienne forme with_items
+      ansible.builtin.file:
+        path: "/tmp/legacy-{{ item }}"
+        state: directory
+        mode: "0755"
+      with_items: [journaux, sauvegardes, rapports]
 
     - name: Forme moderne loop
-      ansible.builtin.copy:
-        dest: "/tmp/loop-{{ item }}.txt"
-        content: "{{ item }}\n"
-        mode: "0644"
-      loop: [pomme, banane, cerise]
+      ansible.builtin.file:
+        path: "/tmp/loop-{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [journaux, sauvegardes, rapports]
 ```
 
 **Lancez** :
@@ -71,44 +75,85 @@ ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
 ansible-playbook labs/ecrire-code/boucles-with-deprecated/lab.yml
 ```
 
-🔍 **Observation** : sur une liste simple, les **deux formes** produisent les
-mêmes fichiers.
+🔍 **Observation** : sur une liste simple, les **deux formes** font les mêmes
+tours, et chacune crée trois dossiers.
 
 **Une différence à connaître** : `with_items` ouvre les listes placées dans la
-liste, `loop` non. Remplacez les deux listes par `[[pomme, banane], [cerise]]`
-et mettez `ansible.builtin.debug` avec `msg: "{{ item }}"` à la place de `copy`.
-Avant de lancer, prévoyez le nombre de tours de chaque tâche.
-
-- `with_items` : trois tours, `pomme`, `banane`, `cerise`.
-- `loop` : deux tours, `['pomme', 'banane']` puis `['cerise']`.
-
-Pour retrouver le résultat de `with_items`, ajoutez `flatten(levels=1)` :
+liste, `loop` non. Ajoutez ces deux tâches à la fin du fichier :
 
 ```yaml
-loop: "{{ [['pomme', 'banane'], ['cerise']] | flatten(levels=1) }}"
+    - name: Listes dans une liste avec with_items
+      ansible.builtin.debug:
+        msg: "{{ item }}"
+      with_items: [[lundi, mardi], [samedi]]
+
+    - name: Listes dans une liste avec loop
+      ansible.builtin.debug:
+        msg: "{{ item }}"
+      loop: [[lundi, mardi], [samedi]]
+```
+
+Avant de lancer, prévoyez le nombre de tours de chaque tâche.
+
+- `with_items` : trois tours, `lundi`, `mardi`, `samedi`.
+- `loop` : deux tours, `['lundi', 'mardi']` puis `['samedi']`.
+
+Pour retrouver le résultat de `with_items`, remplacez la ligne `loop:` de la
+dernière tâche :
+
+```yaml
+      loop: "{{ [['lundi', 'mardi'], ['samedi']] | flatten(levels=1) }}"
 ```
 
 ## 📚 Exercice 2 — `with_dict` → `loop: + dict2items`
 
-```yaml
-- name: with_dict legacy
-  ansible.builtin.copy:
-    dest: "/tmp/legacy-port-{{ item.key }}.txt"
-    content: "{{ item.key }} -> {{ item.value }}\n"
-  with_dict:
-    nginx: 80
-    redis: 6379
+Ajoutez cette tâche à la fin de `lab.yml` :
 
-- name: loop + dict2items moderne
-  ansible.builtin.copy:
-    dest: "/tmp/loop-port-{{ item.key }}.txt"
-    content: "{{ item.key }} -> {{ item.value }}\n"
-  loop: "{{ {'nginx': 80, 'redis': 6379} | dict2items }}"
+```yaml
+    - name: Dossiers avec with_dict
+      ansible.builtin.file:
+        path: "/tmp/legacy-{{ item.key }}"
+        state: directory
+        mode: "{{ item.value }}"
+      with_dict:
+        prive: "0700"
+        partage: "0755"
 ```
 
-🔍 **Observation** : `with_dict:` consomme un **dict directement** ; `loop:` veut
-une **liste** donc on passe par `dict2items` qui produit
-`[{key: nginx, value: 80}, ...]`. Output identique.
+`with_dict` parcourt un dictionnaire. À chaque tour, `item.key` contient la clé
+et `item.value` la valeur.
+
+**À vous.** Écrivez à la suite la même tâche avec `loop:`, pour créer
+`/tmp/loop-prive` et `/tmp/loop-partage` avec les mêmes droits. `loop:` veut une
+**liste** : le filtre `dict2items` transforme le dictionnaire en liste de paires
+`[{key: prive, value: "0700"}, ...]`. Lancez, puis comparez les droits :
+
+```bash
+ansible db1.lab -m ansible.builtin.shell -a "ls -ld /tmp/legacy-p* /tmp/loop-p*"
+```
+
+**Réponse**, à lire après votre essai :
+
+```yaml
+    - name: Dossiers avec loop et dict2items
+      ansible.builtin.file:
+        path: "/tmp/loop-{{ item.key }}"
+        state: directory
+        mode: "{{ item.value }}"
+      loop: "{{ {'prive': '0700', 'partage': '0755'} | dict2items }}"
+```
+
+**Rendre la sortie lisible.** Regardez la ligne affichée à chaque tour : Ansible
+y écrit la paire entière, `(item={'key': 'prive', 'value': '0700'})`. Ajoutez
+ces lignes à votre tâche, au même niveau que `loop:`, puis relancez :
+
+```yaml
+      loop_control:
+        label: "{{ item.key }}"
+```
+
+🔍 **Observation** : la ligne devient `(item=prive)`. `label` change seulement
+l'affichage, pas les données parcourues.
 
 ## 📚 Exercice 3 — `with_fileglob` → `loop: + query('fileglob')`
 
@@ -118,6 +163,8 @@ Créez d'abord un fichier à copier. Ansible cherche `files/` à côté du playb
 mkdir labs/ecrire-code/boucles-with-deprecated/files
 touch labs/ecrire-code/boucles-with-deprecated/files/app.conf
 ```
+
+Ajoutez ces deux tâches au **premier** play, celui de l'exercice 1 :
 
 ```yaml
 - name: with_fileglob legacy
@@ -143,8 +190,14 @@ garder `with_fileglob:`, plus lisible.
 
 ## 📚 Exercice 4 — `with_subelements` → `loop: + subelements`
 
+Chaque utilisateur possède plusieurs clés SSH. Il faut un tour **par clé**, en
+gardant le nom de l'utilisateur. Ajoutez ce second play à la fin de `lab.yml`,
+sans décalage à gauche :
+
 ```yaml
-- name: Demo subelements
+- name: Parcourir une liste dans une liste
+  hosts: db1.lab
+  gather_facts: false
   vars:
     users:
       - name: alice
@@ -155,22 +208,34 @@ garder `with_fileglob:`, plus lisible.
         ssh_keys:
           - "ssh-ed25519 BBBB1 bob-laptop"
   tasks:
-    - name: with_subelements legacy
+    - name: Clés avec with_subelements
       ansible.builtin.debug:
-        msg: "{{ item.0.name }} a la cle {{ item.1 }}"
+        msg: "{{ item.0.name }} : {{ item.1 }}"
       with_subelements:
         - "{{ users }}"
         - ssh_keys
+```
 
-    - name: loop + subelements moderne
+Lancez et comptez les tours : trois, un par clé. `item.0` est l'utilisateur,
+`item.1` est sa clé.
+
+**À vous.** Écrivez à la suite la même tâche avec `loop:`. Le filtre s'appelle
+`subelements`. Il s'applique à `users` et reçoit entre parenthèses le nom de la
+clé à parcourir.
+
+**Réponse**, à lire après votre essai :
+
+```yaml
+    - name: Clés avec loop et subelements
       ansible.builtin.debug:
-        msg: "{{ item.0.name }} a la cle {{ item.1 }}"
+        msg: "{{ item.0.name }} : {{ item.1 }}"
       loop: "{{ users | subelements('ssh_keys') }}"
 ```
 
-🔍 **Observation** : `subelements` produit une **liste de paires `(parent, child)`** :
+🔍 **Observation** : `subelements` produit une **liste de paires**, un
+utilisateur et une de ses clés :
 
-```
+```text
 [
   ({name: alice, ssh_keys: [...]}, "ssh-ed25519 AAAA1 alice-laptop"),
   ({name: alice, ssh_keys: [...]}, "ssh-ed25519 AAAA2 alice-server"),
@@ -183,6 +248,8 @@ Les tours et `item.1` sont les mêmes dans les deux formes. **`item.0` diffère*
 `subelements` la garde. Affichez `item.0` dans les deux tâches pour le voir.
 
 ## 📚 Exercice 5 — `with_nested` → `loop: + product | list`
+
+Ajoutez ces deux tâches à la fin de `lab.yml` :
 
 ```yaml
 - name: with_nested legacy
@@ -262,7 +329,7 @@ loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
 ## 🧹 Nettoyer les exercices
 
 ```bash
-ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -rf /tmp/legacy-* /tmp/loop-*"
 rm labs/ecrire-code/boucles-with-deprecated/files/app.conf
 rmdir labs/ecrire-code/boucles-with-deprecated/files
 ```
@@ -272,6 +339,7 @@ rmdir labs/ecrire-code/boucles-with-deprecated/files
 - **`loop:`** est recommandé dans la plupart des cas depuis Ansible 2.5. Les `with_*` restent valides.
 - **`with_items:`** ouvre un niveau de liste → **`loop: + flatten(levels=1)`** si la liste en contient d'autres.
 - **`with_dict:`** → **`loop: + dict2items`**.
+- **`loop_control: label`** choisit ce qui s'affiche à chaque tour.
 - **`with_fileglob:`** : à garder, ou **`loop: + query('fileglob', ...)`**.
 - **`with_subelements:`** → **`loop: + subelements`** (filtre Jinja2).
 - **`with_nested:`** → **`loop: + product | list`**.

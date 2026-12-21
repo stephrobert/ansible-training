@@ -17,10 +17,10 @@ Votre mission :
    direct sur une liste sans sous-liste.
 2. Migrer la table des ports : un dict ne s'itère **pas** directement. Le
    convertir en liste de paires et atteindre la clé comme la valeur.
-3. En profiter pour garder la console lisible : étiqueter chaque itération par
-   ce qu'elle fait réellement.
-4. Faire passer `ansible-lint` sans erreur. Il ne vous dira rien des `with_*` :
-   c'est à vous de vérifier qu'il n'en reste pas.
+3. Garder la console lisible : pour la table des ports, n'afficher que le nom
+   du service à chaque tour, avec un `label`.
+4. Faire passer `ansible-lint` sans erreur. Il ne vous dira rien des `with_*`,
+   mais `dsoxlab check` refuse un `solution.yml` qui en contient encore.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-with-deprecated/

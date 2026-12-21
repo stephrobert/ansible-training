@@ -8,6 +8,6 @@
   tasks:
     - name: Reset state (boucles-with-deprecated)
       ansible.builtin.shell: |
-        rm -f /tmp/withitems-*.txt /tmp/withdict-*.txt /tmp/legacy-* /tmp/loop-*
+        rm -rf /tmp/withitems-*.txt /tmp/withdict-*.txt /tmp/legacy-* /tmp/loop-*
       changed_when: false
       failed_when: false

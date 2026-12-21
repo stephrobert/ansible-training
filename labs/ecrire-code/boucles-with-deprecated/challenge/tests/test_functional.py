@@ -7,8 +7,9 @@ modèle de `hints.yaml` et porte ses deux langues avec `message(en=, fr=)`.
 """
 
 import pytest
+import yaml
 
-from conftest import assert_idempotent, lab_host, message
+from conftest import assert_idempotent, lab_host, lab_solution_text, message
 
 TARGET_HOST = "db1.lab"
 
@@ -60,6 +61,57 @@ def test_withdict_redis(host):
     assert "6379" in f.content_string, message(
         en="The file does not carry the port 6379.",
         fr="Le fichier ne porte pas le port 6379.",
+    )
+
+
+def _taches():
+    """Toutes les tâches du playbook en jeu, blocs compris."""
+    def ouvrir(taches):
+        for tache in taches or []:
+            yield tache
+            for cle in ("block", "rescue", "always"):
+                yield from ouvrir(tache.get(cle))
+
+    plays = yaml.safe_load(lab_solution_text(__file__)) or []
+    return [
+        tache
+        for play in plays
+        for cle in ("pre_tasks", "tasks", "post_tasks", "handlers")
+        for tache in ouvrir(play.get(cle))
+    ]
+
+
+def test_boucles_ecrites_avec_loop():
+    taches = _taches()
+    anciennes = sorted({c for t in taches for c in t if c.startswith("with_")})
+    assert not anciennes, message(
+        en=f"solution.yml still uses {', '.join(anciennes)}. The brief asks "
+           f"for loop: only.",
+        fr=f"solution.yml emploie encore {', '.join(anciennes)}. L'énoncé "
+           f"demande uniquement loop:.",
+    )
+    boucles = [t for t in taches if "loop" in t]
+    assert len(boucles) >= 2, message(
+        en=f"solution.yml has {len(boucles)} task(s) with loop:, expected two: "
+           f"one for the fruit list, one for the port mapping.",
+        fr=f"solution.yml contient {len(boucles)} tâche(s) avec loop:, il en "
+           f"faut deux : une pour la liste de fruits, une pour la table des "
+           f"ports.",
+    )
+
+
+def test_boucle_des_ports_etiquetee():
+    etiquettes = [
+        t for t in _taches()
+        if "loop" in t and (t.get("loop_control") or {}).get("label")
+    ]
+    assert etiquettes, message(
+        en="No loop sets a label. Without it, the console prints the whole "
+           "pair on each iteration: add loop_control with label to the port "
+           "mapping task.",
+        fr="Aucune boucle ne définit de label. Sans lui, la console affiche la "
+           "paire entière à chaque tour : ajoutez loop_control avec label à la "
+           "tâche de la table des ports.",
     )
 
 
