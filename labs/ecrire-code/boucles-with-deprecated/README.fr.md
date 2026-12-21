@@ -1,4 +1,4 @@
-# Lab 22 — Boucles legacy `with_*` (à migrer vers `loop:`)
+# Boucles legacy `with_*` (à migrer vers `loop:`)
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
@@ -77,6 +77,11 @@ ansible-playbook labs/ecrire-code/boucles-with-deprecated/lab.yml
 
 🔍 **Observation** : sur une liste simple, les **deux formes** font les mêmes
 tours, et chacune crée trois dossiers.
+
+**Relancez** la même commande. Les dossiers existent déjà : chaque tâche
+affiche `ok` au lieu de `changed`, et le `PLAY RECAP` montre `changed=0`.
+Un playbook qui ne change plus rien au second passage est **idempotent**.
+`dsoxlab check` rejoue la solution du challenge pour le vérifier.
 
 **Une différence à connaître** : `with_items` ouvre les listes placées dans la
 liste, `loop` non. Ajoutez ces deux tâches à la fin du fichier :
@@ -257,7 +262,7 @@ tour, et chaque entrée garde son élément sous la clé `item`.
 
 Dans le second play, ajoutez `register: ancien` à la tâche `with_subelements` et
 `register: nouveau` à la tâche `loop`, au même niveau que `ansible.builtin.debug:`.
-Ajoutez ensuite cette tâche à la fin du fichier et remplacez `???` :
+Ajoutez ensuite cette tâche à la fin du fichier :
 
 ```yaml
     - name: Comparer les éléments parcourus
@@ -265,8 +270,11 @@ Ajoutez ensuite cette tâche à la fin du fichier et remplacez `???` :
         msg: "{{ avant == apres }}"
       vars:
         avant: "{{ ancien.results | map(attribute='item') | list }}"
-        apres: "???"
 ```
+
+**À vous.** Ajoutez sous `avant:` une ligne `apres:` qui lit `nouveau` de
+la même façon. Tant qu'elle manque, la tâche échoue : `apres` n'est pas
+défini.
 
 Avant de lancer, prévoyez le résultat : `true` ou `false` ? Relisez la fin de
 l'exercice 4 pour répondre.

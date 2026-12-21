@@ -1,4 +1,4 @@
-# Lab 22 — Legacy `with_*` loops (to migrate to `loop:`)
+# Legacy `with_*` loops (to migrate to `loop:`)
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
 > Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
@@ -77,6 +77,11 @@ ansible-playbook labs/ecrire-code/boucles-with-deprecated/lab.yml
 
 🔍 **Observation**: on a simple list, the **two forms** make the same
 iterations, and each one creates three directories.
+
+**Run** the same command again. The directories already exist: each task
+shows `ok` instead of `changed`, and the `PLAY RECAP` shows `changed=0`.
+A playbook that changes nothing on the second run is **idempotent**.
+`dsoxlab check` runs the challenge solution again to check it.
 
 **One difference to know**: `with_items` opens the lists placed inside the
 list, `loop` does not. Add these two tasks at the end of the file:
@@ -256,7 +261,7 @@ and each entry keeps its item under the `item` key.
 
 In the second play, add `register: old` to the `with_subelements` task and
 `register: new` to the `loop` task, at the same level as `ansible.builtin.debug:`.
-Then add this task at the end of the file and replace `???`:
+Then add this task at the end of the file:
 
 ```yaml
     - name: Compare the items walked
@@ -264,8 +269,11 @@ Then add this task at the end of the file and replace `???`:
         msg: "{{ before == after }}"
       vars:
         before: "{{ old.results | map(attribute='item') | list }}"
-        after: "???"
 ```
+
+**Your turn.** Under `before:`, add an `after:` line that reads `new` the
+same way. As long as it is missing, the task fails: `after` is not
+defined.
 
 Before you run it, predict the result: `true` or `false`? Read the end of
 exercise 4 again to answer.
