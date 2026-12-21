@@ -2,9 +2,12 @@
 #
 # Deux périmètres, à ne pas confondre :
 #
-#   mise    → la CHAÎNE ANSIBLE. Sa version fait partie de l'exercice : le RHCE
-#             EX294 se passe sur une version précise d'ansible-core, et un
-#             playbook qui passe en 2.18 peut échouer en 2.19.
+#   mise    → la CHAÎNE ANSIBLE. Sa version fait partie de l'exercice : un
+#             playbook qui passe sur une version d'ansible-core peut échouer
+#             sur la suivante. Épinglée sur la combinaison éprouvée par la
+#             campagne de validation : ansible-core 2.21.7, ansible-lint
+#             26.11.1 (décision du 2026-12-21). Ce fichier est la seule
+#             source de vérité : requirements.txt le recopie.
 #   dsoxlab → les LABS (provision, run, check, scores). Installé à part :
 #             `uv tool install dsoxlab`. Il embarque déjà pytest et testinfra,
 #             qui n'ont donc rien à faire ici.
@@ -43,11 +46,11 @@
 # (community.general) et ipaddr/ipsubnet (ansible.utils) du lab
 # ecrire-code/filtres-jinja-avances. Sans eux, les exercices 5 et 6 échouent
 # dès le premier filtre (blog-roadmap#158). Versions mesurées le 2026-11-14.
-"pipx:ansible-core" = { version = "2.18", uvx_args = "--with libvirt-python --with hvac --with py-passbolt --with standard-imghdr --with jmespath==1.1.0 --with netaddr==1.3.0" }
+"pipx:ansible-core" = { version = "2.21.7", uvx_args = "--with libvirt-python --with hvac --with py-passbolt --with standard-imghdr --with jmespath==1.1.0 --with netaddr==1.3.0" }
 
 # Chaîne qualité. Le profil production d'ansible-lint est ce que la CI exige :
-# une montée de version change ce qui passe, d'où le pin sur la mineure.
-"pipx:ansible-lint" = "25"
+# une montée de version change ce qui passe, d'où le pin sur la version exacte.
+"pipx:ansible-lint" = "26.11.1"
 "pipx:yamllint" = "1.35"
 
 # Molecule et ansible-navigator servent les sections molecule/ et ee/.

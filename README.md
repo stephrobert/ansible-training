@@ -49,7 +49,7 @@ git clone https://github.com/stephrobert/ansible-training.git
 cd ansible-training
 
 # 3. The Ansible toolchain, at exam versions
-mise install                   # ansible-core 2.18, ansible-lint, molecule, yamllint
+mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, molecule, yamllint
 
 # 4. The 4 VMs, prepared (~5 min)
 mise run provision
@@ -103,8 +103,8 @@ labs). `mise run setup-hosts` and `mise run setup-ssh` make the lab names
 resolvable and configure SSH to use the repository key.
 
 **Why `mise` on top of `dsoxlab`**: the `ansible-core` version is part of the
-exercise. A playbook that passes on 2.18 may fail on 2.19, and the EX294 is sat
-on a specific version. `mise` pins it, along with the matching lint toolchain.
+exercise: a playbook that passes on one version may fail on the next. `mise`
+pins it, ansible-core 2.21.7, along with the matching lint toolchain.
 `dsoxlab` only drives the labs.
 
 ### Staying up to date
