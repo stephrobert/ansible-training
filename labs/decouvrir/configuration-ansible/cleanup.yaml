@@ -6,10 +6,13 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (configuration-ansible)
+    - name: Remove the proof file and the exercise file
       ansible.builtin.file:
-        path: "/tmp/lab03a-config.txt"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/lab03a-config.txt
+        - /tmp/lab03a-machine.txt
 
     # Le livrable local (cf. setup.yaml) : sans ça, `dsoxlab clean` laisserait
     # le lab à moitié résolu et le run suivant partirait d'un faux départ.
