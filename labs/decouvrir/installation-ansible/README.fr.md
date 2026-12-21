@@ -9,7 +9,7 @@
 
 🔗 [**Installer Ansible : pipx, mise, dnf, Execution Environment**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/installation-ansible/)
 
-Avant d'écrire le moindre playbook, il faut **un poste de contrôle qui marche** : Ansible installé, les bons binaires dans le `PATH`, les collections principales présentes. Ce lab ne demande **rien à écrire** — vous allez **inspecter** votre installation et apprendre à diagnostiquer un poste mal configuré.
+Avant d'écrire le moindre playbook, il faut **un poste de contrôle qui marche** : Ansible installé, les bons binaires dans le `PATH`, les collections principales présentes. Vous allez d'abord **inspecter** votre installation avec quelques commandes, puis réunir ces contrôles dans un petit **script Bash** qui dit si le poste est prêt.
 
 La page du blog présente les **5 méthodes d'installation** recommandées en 2026 :
 
@@ -31,7 +31,7 @@ Vous n'avez **pas** besoin des 5 sur votre poste — une seule suffit. Mais vous
 2. Vérifier que les **8 binaires standard** Ansible sont dans votre `PATH`.
 3. Mesurer combien de **modules** sont accessibles via `ansible-doc`.
 4. Confirmer la présence des **collections clés** du repo (`ansible.posix`, `community.general`, `community.libvirt`).
-5. Lancer la **vérification automatisée** du lab via `dsoxlab run <id-du-lab>`.
+5. Écrire un **script** qui fait ces vérifications à votre place, et le faire noter par `dsoxlab check`.
 
 ## 🔧 Préparation
 
@@ -76,16 +76,15 @@ ansible [core 2.20.1]
 Ansible n'est pas un seul binaire : c'est une **famille de 8 commandes** que vous utiliserez tour à tour (lab 03 fait le tour). Vérifiez qu'aucune ne manque :
 
 ```bash
-for bin in ansible ansible-playbook ansible-galaxy ansible-doc \
-           ansible-vault ansible-config ansible-inventory ansible-lint; do
+for bin in ansible ansible-playbook ansible-doc ansible-galaxy \
+           ansible-vault ansible-inventory ansible-config ansible-console; do
   command -v "$bin" || echo "$bin MANQUANT"
 done
 ```
 
-🔍 **Observation** : tous les binaires doivent retourner un chemin. Cas typiques :
+🔍 **Observation** : tous les binaires doivent retourner un chemin. Les huit sont livrés avec `ansible-core` : s'il en manque un, par exemple `ansible-vault MANQUANT`, l'installation est cassée. Réinstallez Ansible.
 
-- **`ansible-lint MANQUANT`** : pas livré par défaut avec `pipx install ansible`. Lancez `pipx install ansible-lint` ou `pipx inject ansible ansible-lint`.
-- **`ansible-vault MANQUANT`** : suspect — `vault` est livré avec `ansible-core`, donc c'est le signe d'une installation cassée. Réinstallez Ansible.
+`ansible-lint`, que vous utiliserez dans les labs suivants, ne fait pas partie de cette liste : c'est un outil séparé. `mise install` l'installe avec le reste. Avec pipx, lancez `pipx install ansible-lint`.
 
 ## 📚 Exercice 3 — Combien de modules sont disponibles ?
 
@@ -93,10 +92,9 @@ done
 ansible-doc -l | wc -l
 ```
 
-🔍 **Observation** : vous devez obtenir **plusieurs milliers** (~10 000+). Ce nombre n'est **pas** ce que livre `ansible-core` seul (qui contient ~70 modules sous `ansible.builtin.*`) — c'est ce que livrent `ansible-core` **+ toutes les collections installées**.
+🔍 **Observation** : avec `ansible-core` 2.18 et les collections de `requirements.yml`, la commande affiche `863`. Votre nombre peut être différent : il dépend des collections installées. `ansible-core` seul n'apporte qu'environ 70 modules, ceux de `ansible.builtin`.
 
-- **<100 modules** : il manque des collections. Lancez `ansible-galaxy collection install -r requirements.yml` à la racine du repo.
-- **~70 modules exactement** : vous êtes sur `ansible-core` pur, sans collections. Idem.
+Si vous obtenez **moins de 100 modules**, il manque des collections. Lancez `ansible-galaxy collection install -r requirements.yml` à la racine du repo.
 
 ## 📚 Exercice 4 — Les collections clés sont-elles installées ?
 
@@ -109,9 +107,9 @@ ansible-galaxy collection list | grep -E "ansible.posix|community.general|commun
 Sortie attendue (extrait) :
 
 ```text
-ansible.posix              2.1.0
-community.general          11.4.7
-community.libvirt          2.2.0
+ansible.posix             2.2.2
+community.general         11.4.7
+community.libvirt         2.2.0
 ```
 
 🔍 **Observation** :
@@ -127,45 +125,43 @@ cd $ANSIBLE_TRAINING
 ansible-galaxy collection install -r requirements.yml
 ```
 
-## 📚 Exercice 5 — Vérification automatisée
+## 📚 Exercice 5 — Lancer les tests du lab
 
-La CLI rejoue les 4 vérifications précédentes et vous dit lesquelles passent :
+Vous avez fait les 4 vérifications à la main. Le challenge vous demandera de les écrire dans un script, et `dsoxlab check` notera ce script. Lancez les tests une première fois, avant de l'écrire. `dsoxlab run` prépare le lab et ouvre une session, que vous quittez par `exit` :
 
 ```bash
+dsoxlab run decouvrir-installation-ansible
+exit
 dsoxlab check decouvrir-installation-ansible
 ```
 
-🔍 **Observation** : sortie attendue (extrait) :
+Début et fin de ce que `dsoxlab check` affiche :
 
 ```text
-===> 1. ansible --version
-ansible [core 2.20.1]
-  config file = /home/.../ansible-training/ansible.cfg
-  ...
-
-===> 2. Binaires Ansible standard
-  ✓ ansible
-  ✓ ansible-playbook
-  ✓ ansible-galaxy
-  ...
-
-===> 3. Nombre de modules disponibles
-  modules disponibles : 12345
-
-===> 4. Collections clés
-ansible.posix              2.1.0
-community.general          11.4.7
-community.libvirt          2.2.0
+ℹ Validation de decouvrir-installation-ansible…
+  ✘ test_functional.py::test_solution_script_exists  (FAILED)
+  ✘ test_functional.py::test_solution_script_executable  (FAILED)
+  ✘ test_functional.py::test_solution_script_uses_set_eu  (FAILED)
+  ✘ test_functional.py::test_solution_script_checks_ansible_version  (FAILED)
+  ✘ test_functional.py::test_solution_script_checks_binaries  (FAILED)
+  ✘ test_functional.py::test_solution_script_checks_modules_count  (FAILED)
+  ✘ test_functional.py::test_solution_script_checks_collections  (FAILED)
+  ✘ test_functional.py::test_solution_script_returns_zero  (FAILED)
+...
+╭─ Résultat : decouvrir-installation-ansible ─╮
+│  0 / 100 pts                                │
+│  ░░░░░░░░░░░░░░░░░░░░  0/8 tests            │
+╰─────────────────────────────────────────────╯
 ```
 
-Si une vérification échoue (binaire manquant, collection absente), corrigez **avant** d'aller au lab 03.
+🔍 **Observation** : `0 / 100` est normal ici, le script n'existe pas encore. Chaque ligne nomme un point que les tests vérifient. Votre installation, elle, n'est pas en cause.
 
 ## 🔍 Observations à noter
 
 - `ansible-core` ≠ `ansible` : `core` est le moteur (modules `ansible.builtin.*`), `ansible` est le metapackage qui ajoute les collections de base.
 - Le `executable location =` de `ansible --version` est l'**indicateur n°1** de votre méthode d'installation. Mémorisez-le, c'est la première chose à regarder en cas de problème.
 - `ansible.cfg` est cherché dans cet ordre : **(1)** variable d'env `ANSIBLE_CONFIG`, **(2)** `./ansible.cfg`, **(3)** `~/.ansible.cfg`, **(4)** `/etc/ansible/ansible.cfg`. Le premier trouvé gagne — pas de fusion. C'est pour ça qu'il faut **lancer Ansible depuis la racine du repo**.
-- Une collection est **versionnée** (ex: `ansible.posix 2.1.0`). Mettre à jour Ansible n'upgrade **pas** automatiquement les collections — il faut `ansible-galaxy collection install --upgrade`.
+- Une collection est **versionnée** (ex: `ansible.posix 2.2.2`). Mettre à jour Ansible n'upgrade **pas** automatiquement les collections — il faut `ansible-galaxy collection install --upgrade`.
 
 ## 🤔 Questions de réflexion
 
@@ -177,10 +173,29 @@ Si une vérification échoue (binaire manquant, collection absente), corrigez **
 
 ## 🚀 Challenge final
 
-Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'écrire un script `solution.sh` qui automatise les 4 vérifications avec un **exit code clair** (0 si tout va bien, 1 sinon). C'est le genre de check qu'on poserait dans un job CI ou en pré-commit.
+Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'écrire le script `challenge/solution.sh`, qui automatise les 4 vérifications avec un **exit code clair** : 0 si tout va bien, 1 sinon. C'est le genre de contrôle qu'on place dans un job CI.
+
+Quand il est écrit et exécutable, relancez les tests :
 
 ```bash
-pytest -v labs/decouvrir/installation-ansible/challenge/tests/
+dsoxlab check decouvrir-installation-ansible
+```
+
+```text
+ℹ Validation de decouvrir-installation-ansible…
+  ✔ test_functional.py::test_solution_script_exists
+  ✔ test_functional.py::test_solution_script_executable
+  ✔ test_functional.py::test_solution_script_uses_set_eu
+  ✔ test_functional.py::test_solution_script_checks_ansible_version
+  ✔ test_functional.py::test_solution_script_checks_binaries
+  ✔ test_functional.py::test_solution_script_checks_modules_count
+  ✔ test_functional.py::test_solution_script_checks_collections
+  ✔ test_functional.py::test_solution_script_returns_zero
+...
+╭─ Résultat : decouvrir-installation-ansible ─╮
+│  100 / 100 pts                              │
+│  ████████████████████  8/8 tests            │
+╰─────────────────────────────────────────────╯
 ```
 
 ## 💡 Pour aller plus loin
@@ -188,26 +203,3 @@ pytest -v labs/decouvrir/installation-ansible/challenge/tests/
 - **Tester `mise`** : créez un `.tool-versions` dans un dossier de test contenant `ansible 2.18.0`, entrez dans le dossier, et vérifiez que `ansible --version` bascule automatiquement sur cette version.
 - **Tester un Execution Environment** : suivez la section EE de la page du blog pour construire un EE avec `ansible-builder` puis lancer un playbook via `ansible-navigator run playbook.yml --mode stdout`. Comparez le résultat avec votre install locale — c'est l'approche de référence pour la RHCE 2026 (reproductibilité totale via image OCI).
 - **Auditer la configuration active** : `ansible-config dump --only-changed` montre uniquement les paramètres qui diffèrent des défauts. Utile pour comprendre ce que le `ansible.cfg` du repo modifie réellement.
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
-
-```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/decouvrir/installation-ansible/lab.yml
-
-# Lint de votre solution challenge
-ansible-lint labs/decouvrir/installation-ansible/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
-ansible-lint --profile production labs/decouvrir/installation-ansible/challenge/solution.yml
-```
-
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
