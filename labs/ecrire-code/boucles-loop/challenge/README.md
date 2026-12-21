@@ -33,7 +33,9 @@ Write `challenge/solution.yml` that, on **db1.lab**:
 1. Iterates over a list of 3 users.
 2. Creates **only** those that have `enabled: true` (filter via `when:` on
    the item).
-3. Lays down a summary file `/tmp/loop-result.txt` listing the active
+3. **Removes** from the server those that have `enabled: false`: an earlier run
+   left the `chal_bob` account behind.
+4. Lays down a summary file `/tmp/loop-result.txt` listing the active
    users (comma-separated, alphabetical order).
 
 ### 🧩 Input data
@@ -48,7 +50,7 @@ challenge_users:
 Expected result:
 
 - Users `chal_alice` and `chal_charlie` created.
-- User `chal_bob` **not** created.
+- User `chal_bob` **absent**: the account exists at the start, your playbook removes it.
 - `/tmp/loop-result.txt` contains `chal_alice,chal_charlie`.
 
 ### 🧩 Model of a conditional loop
@@ -76,12 +78,15 @@ Expected result:
       # ... 3 users (cf. ci-dessus) ...
 
   tasks:
-    # Optionnel mais conseillé : nettoyer chal_bob s'il a été créé par erreur
-    - name: S'assurer que chal_bob n'existe pas
+    - name: Remove the revoked users
       ansible.builtin.user:
-        name: chal_bob
-        state: absent
-        remove: true
+        name: ???
+        state: ???
+        remove: true        # also removes the home directory
+      loop: ???
+      loop_control:
+        label: ???
+      when: ???
 
     - name: Créer les users actifs uniquement
       ansible.builtin.user:
@@ -105,8 +110,8 @@ Expected result:
 
 **Traps**:
 
-> - **`loop:`** is modern (Ansible 2.5+). Avoid `with_items`
->   (deprecated). See lab 22 for the migration.
+> - **`loop:`** is modern (Ansible 2.5+). Prefer it to
+>   `with_items`. See lab 22 for the migration.
 > - **`item`** is the default variable in a loop. To rename it:
 >   `loop_control: { loop_var: user_data }`.
 > - **`label:`** in `loop_control`: controls what is shown in the
@@ -132,7 +137,7 @@ ansible db1.lab -m ansible.builtin.command -a "cat /tmp/loop-result.txt"
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/ecrire-code/boucles-loop/challenge/tests/
+dsoxlab check ecrire-code-boucles-loop
 ```
 
 ### 🧹 Reset
@@ -141,12 +146,12 @@ pytest -v labs/ecrire-code/boucles-loop/challenge/tests/
 dsoxlab clean ecrire-code-boucles-loop
 ```
 
-Removes the 3 users + the marker file.
+Removes the 3 users, the summary file, and what the course exercises created.
 
 ### 💡 Going further
 
-- **`with_items` (deprecated)**: old syntax equivalent to `loop:`.
-  Avoid it in new code: `ansible-lint` flags it.
+- **`with_items`**: older syntax, still valid. The Ansible documentation
+  recommends `loop:` for most use cases (lab 22).
 - **`loop_control: pause: 2`**: adds a delay between each iteration
   (useful to avoid overloading a third-party API).
 - **`loop_control: extended: true`**: exposes `ansible_loop.index`,

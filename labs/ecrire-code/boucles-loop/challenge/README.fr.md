@@ -34,7 +34,9 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 1. Itère sur une liste de 3 users.
 2. Crée **uniquement** ceux qui ont `enabled: true` (filtre via `when:` sur
    l'item).
-3. Pose un fichier récapitulatif `/tmp/loop-result.txt` listant les users
+3. **Supprime** du serveur ceux qui ont `enabled: false` : un passage précédent
+   a laissé le compte `chal_bob`.
+4. Pose un fichier récapitulatif `/tmp/loop-result.txt` listant les users
    actifs (séparés par virgule, ordre alphabétique).
 
 ### 🧩 Données d'entrée
@@ -49,7 +51,7 @@ challenge_users:
 Résultat attendu :
 
 - Users `chal_alice` et `chal_charlie` créés.
-- User `chal_bob` **non** créé.
+- User `chal_bob` **absent** : son compte existe au départ, votre playbook le retire.
 - `/tmp/loop-result.txt` contient `chal_alice,chal_charlie`.
 
 ### 🧩 Modèle d'une boucle conditionnelle
@@ -77,12 +79,15 @@ Résultat attendu :
       # ... 3 users (cf. ci-dessus) ...
 
   tasks:
-    # Optionnel mais conseillé : nettoyer chal_bob s'il a été créé par erreur
-    - name: S'assurer que chal_bob n'existe pas
+    - name: Supprimer les users révoqués
       ansible.builtin.user:
-        name: chal_bob
-        state: absent
-        remove: true
+        name: ???
+        state: ???
+        remove: true        # supprime aussi le répertoire personnel
+      loop: ???
+      loop_control:
+        label: ???
+      when: ???
 
     - name: Créer les users actifs uniquement
       ansible.builtin.user:
@@ -106,8 +111,8 @@ Résultat attendu :
 
 **Pièges** :
 
-> - **`loop:`** est moderne (Ansible 2.5+). Évitez `with_items`
->   (déprécié). Cf. lab 22 pour la migration.
+> - **`loop:`** est moderne (Ansible 2.5+). Préférez-la à
+>   `with_items`. Cf. lab 22 pour la migration.
 > - **`item`** est la variable par défaut dans une boucle. Pour la
 >   renommer : `loop_control: { loop_var: user_data }`.
 > - **`label:`** dans `loop_control` : contrôle ce qui s'affiche dans la
@@ -133,7 +138,7 @@ ansible db1.lab -m ansible.builtin.command -a "cat /tmp/loop-result.txt"
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/boucles-loop/challenge/tests/
+dsoxlab check ecrire-code-boucles-loop
 ```
 
 ### 🧹 Reset
@@ -142,12 +147,13 @@ pytest -v labs/ecrire-code/boucles-loop/challenge/tests/
 dsoxlab clean ecrire-code-boucles-loop
 ```
 
-Supprime les 3 users + le fichier marqueur.
+Supprime les 3 users, le fichier récapitulatif, et ce que les exercices du cours ont
+créé.
 
 ### 💡 Pour aller plus loin
 
-- **`with_items` (deprecated)** : ancienne syntaxe équivalente à `loop:`.
-  Évitez-la dans le code neuf — `ansible-lint` la signale.
+- **`with_items`** : ancienne syntaxe, toujours valide. La documentation
+  d'Ansible recommande `loop:` dans la plupart des cas (lab 22).
 - **`loop_control: pause: 2`** : ajoute un délai entre chaque itération
   (utile pour ne pas surcharger une API tierce).
 - **`loop_control: extended: true`** : expose `ansible_loop.index`,

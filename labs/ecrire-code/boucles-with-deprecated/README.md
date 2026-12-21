@@ -18,9 +18,10 @@
 
 Before Ansible 2.5, you used `with_items:`, `with_dict:`, `with_subelements:`,
 `with_fileglob:`, `with_nested:`, etc. Since 2.5, **`loop:`** combined with **Jinja2
-filters** (`dict2items`, `subelements`, `product`) covers all cases. The `with_*`
-**still work** but are considered **legacy** by Ansible and the
-RHCE 2026. This lab shows the **equivalences** to migrate existing code.
+filters** (`dict2items`, `subelements`, `product`) is the recommended form for
+most use cases. The `with_*` are **not deprecated**: the Ansible documentation
+states that they remain valid. You will meet them in many existing playbooks.
+This lab shows how to read them and convert them.
 
 ## 🎯 Objectives
 
@@ -29,7 +30,7 @@ By the end of this lab, you will know how to:
 1. **Recognize** the main forms `with_items`, `with_dict`, `with_subelements`,
    `with_fileglob`, `with_nested`.
 2. **Migrate** each form to its `loop:` + Jinja2 filter equivalent.
-3. **Use** `ansible-lint --fix` to automate the migration on existing code.
+3. **Tell** what `ansible-lint --fix` fixes, and why it does not do the migration.
 4. **Diagnose** the rare cases where the migration changes the semantics.
 5. **Apply** the mapping table to a provided legacy code.
 
@@ -37,8 +38,8 @@ By the end of this lab, you will know how to:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /tmp/withloop-*.txt /tmp/legacy-*.txt"
+ansible db1.lab -m ansible.builtin.ping
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
 ```
 
 ## 📚 Exercise 1 — `with_items` → `loop:` (the simplest)
@@ -70,8 +71,21 @@ ansible db1.lab -b -m shell -a "rm -f /tmp/withloop-*.txt /tmp/legacy-*.txt"
 ansible-playbook labs/ecrire-code/boucles-with-deprecated/lab.yml
 ```
 
-🔍 **Observation**: the **two forms** produce **the same files**.
-Strictly equivalent behavior. The difference is purely syntactic.
+🔍 **Observation**: on a simple list, the **two forms** produce the same files.
+
+**One difference to know**: `with_items` opens the lists placed inside the
+list, `loop` does not. Replace both lists with `[[pomme, banane], [cerise]]` and
+use `ansible.builtin.debug` with `msg: "{{ item }}"` instead of `copy`. Before
+running it, predict the number of iterations of each task.
+
+- `with_items`: three iterations, `pomme`, `banane`, `cerise`.
+- `loop`: two iterations, `['pomme', 'banane']` then `['cerise']`.
+
+To get the `with_items` result back, add `flatten(levels=1)`:
+
+```yaml
+loop: "{{ [['pomme', 'banane'], ['cerise']] | flatten(levels=1) }}"
+```
 
 ## 📚 Exercise 2 — `with_dict` → `loop: + dict2items`
 
@@ -97,6 +111,13 @@ a **list** so you go through `dict2items`, which produces
 
 ## 📚 Exercise 3 — `with_fileglob` → `loop: + query('fileglob')`
 
+First create a file to copy. Ansible looks for `files/` next to the playbook:
+
+```bash
+mkdir labs/ecrire-code/boucles-with-deprecated/files
+touch labs/ecrire-code/boucles-with-deprecated/files/app.conf
+```
+
 ```yaml
 - name: with_fileglob legacy
   ansible.builtin.copy:
@@ -114,7 +135,10 @@ a **list** so you go through `dict2items`, which produces
 
 🔍 **Observation**: `with_fileglob:` is replaced by **`query('fileglob', ...)`**
 which returns a list of paths. **`query`** is preferred over **`lookup`** here because
-it **always returns a list** (even an empty one), ideal for `loop:`.
+it **always returns a list** (even an empty one), which `loop:` requires.
+
+Here the conversion brings nothing: the Ansible documentation advises keeping
+`with_fileglob:`, which is easier to read.
 
 ## 📚 Exercise 4 — `with_subelements` → `loop: + subelements`
 
@@ -153,8 +177,9 @@ it **always returns a list** (even an empty one), ideal for `loop:`.
 ]
 ```
 
-Essential pattern for: **users + their SSH keys**, **services + their ports**,
-**files + their templates**.
+The iterations and `item.1` are the same in both forms. **`item.0` differs**:
+`with_subelements` removes the walked key from it (here `ssh_keys`), the
+`subelements` filter keeps it. Print `item.0` in both tasks to see it.
 
 ## 📚 Exercise 5 — `with_nested` → `loop: + product | list`
 
@@ -176,76 +201,92 @@ Essential pattern for: **users + their SSH keys**, **services + their ports**,
 🔍 **Observation**: `product` (Jinja2 filter) produces the **cartesian product**:
 all the combinations. Handy for: **users × hosts**, **services × environments**.
 
-## 📚 Exercise 6 — Automatic migration with `ansible-lint`
+## 📚 Exercise 6 — What `ansible-lint` does, and what it does not
 
-On existing legacy code, **`ansible-lint --fix`** can automatically migrate
-most of the `with_*`.
+Will `ansible-lint` report your `with_*` and convert them? Check it on a copy:
 
 ```bash
-# Reperer les with_* dans le repo
-grep -rn "with_items\|with_dict\|with_fileglob\|with_subelements\|with_nested" labs/
-
-# Tester sans modifier
-ansible-lint labs/ecrire-code/boucles-with-deprecated/lab.yml --offline
-
-# Migration automatique (modifie le fichier)
-ansible-lint --fix labs/ecrire-code/boucles-with-deprecated/lab.yml
+cd labs/ecrire-code/boucles-with-deprecated
+cp lab.yml copie.yml
+ansible-lint copie.yml
+ansible-lint --fix copie.yml
+diff lab.yml copie.yml
+rm copie.yml
+cd $ANSIBLE_TRAINING
 ```
 
-🔍 **Observation**: `ansible-lint --fix` detects the **`use-loop`** rule and offers
-the migration. On simple cases (`with_items`, `with_dict`), the migration is
-exact. On `with_subelements` or `with_nested`, the migration may require a
-human review.
+🔍 **Observation**: no message mentions `with_items` or `with_dict`, and `--fix`
+leaves them as they are. `ansible-lint` has no rule on this subject. It may
+report or fix something else in your file, such as a module written without its
+full name, or spacing.
 
-**Always**:
+So the migration is done by hand:
 
-- **Backup** before `--fix` (intermediate git commit).
-- **Tests** afterwards to check the semantic equivalence.
+1. find the `with_*`: `grep -rn "with_" labs/ecrire-code/`;
+2. convert one task at a time;
+3. run the playbook again and compare the items walked before and after.
 
-## 📚 Exercise 7 — The trap: `with_random_choice` has no direct equivalent
+## 📚 Exercise 7 — The trap: `with_random_choice`
 
-`with_random_choice:` returns **one** random element of a list, **not** an
-iteration over the list.
+`with_random_choice:` picks **one** random element from a list. It does not walk
+the list:
 
 ```yaml
-# Legacy : retourne UN element aleatoire
 - name: with_random_choice legacy
   ansible.builtin.debug:
-    msg: "Item : {{ item }}"
-  with_random_choice: [a, b, c, d]
-  # Itere une seule fois sur un element au hasard
-
-# Moderne : utiliser le filtre random + boucle a 1 element
-- name: loop avec random
-  ansible.builtin.debug:
-    msg: "Item : {{ item }}"
-  loop: "{{ ['a', 'b', 'c', 'd'] | random | list }}"
+    msg: "Item: {{ item }}"
+  with_random_choice: [nginx, redis, mariadb]
 ```
 
-🔍 **Observation**: the migration requires understanding the **intent** of the `with_random_choice` (1 iteration over 1 random element): there is no
-syntactically direct equivalent, so you wrap it in a list.
+The `random` filter makes the same pick. No loop is needed:
+
+```yaml
+- name: Random filter
+  ansible.builtin.debug:
+    msg: "Item: {{ ['nginx', 'redis', 'mariadb'] | random }}"
+```
+
+**Your turn.** A colleague suggests
+`loop: "{{ ['nginx', 'redis', 'mariadb'] | random | list }}"`. Try their version.
+
+🔍 **Observation**: the loop prints the **letters** of the picked word, `n`,
+`g`, `i`, `n`, `x`. `random` returns a string, and `list` splits it. To keep a
+loop, put the pick between brackets:
+
+```yaml
+loop: "{{ [['nginx', 'redis', 'mariadb'] | random] }}"
+```
+
+## 🧹 Clean up the exercises
+
+```bash
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /tmp/legacy-* /tmp/loop-*"
+rm labs/ecrire-code/boucles-with-deprecated/files/app.conf
+rmdir labs/ecrire-code/boucles-with-deprecated/files
+```
 
 ## 🔍 Observations to note
 
-- **`loop:` replaces all the `with_*`** since Ansible 2.5.
+- **`loop:`** is recommended for most use cases since Ansible 2.5. The `with_*` remain valid.
+- **`with_items:`** opens one list level → **`loop: + flatten(levels=1)`** if the list contains others.
 - **`with_dict:`** → **`loop: + dict2items`**.
-- **`with_fileglob:`** → **`loop: + query('fileglob', ...)`**.
+- **`with_fileglob:`**: keep it, or **`loop: + query('fileglob', ...)`**.
 - **`with_subelements:`** → **`loop: + subelements`** (Jinja2 filter).
 - **`with_nested:`** → **`loop: + product | list`**.
-- **`ansible-lint --fix`** automates the migration on simple cases.
-- **No direct migration** for `with_random_choice`, `with_first_found`, etc.
+- **`with_random_choice:`** → **`random`** filter, no loop.
+- **`ansible-lint`** does not report the `with_*` and does not convert them.
 
 ## 🤔 Reflection questions
 
-1. Why did Ansible **not deprecate** the `with_*` (just "legacy")? What
-   would be the cost of a plain and simple removal?
+1. Why does Ansible keep the `with_*`? What would their removal cost existing
+   playbooks?
 
 2. The form `with_items: "{{ packages }}"` (with interpolation) has worked for a
    long time. The form `loop: "{{ packages }}"` too. What is the **technical
    difference** between the two? (hint: see the `lookup` plugin concept).
 
-3. You pick up a playbook with 50 `with_*`. You run `ansible-lint --fix`.
-   What are the **3 checks to do** before committing?
+3. You pick up a playbook with 50 `with_*`. Which ones do you convert first? How
+   do you check that nothing changed?
 
 ## 🚀 Final challenge
 
@@ -253,16 +294,11 @@ See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra valida
 
 ## 💡 Going further
 
-- **Performance**: no measurable difference between `with_*` and `loop:`.
-  The "loop is faster" argument is false. The real difference is semantic
-  and standardization.
-- **Legacy code migration**: combine `ansible-lint --fix` + functional tests
-  + Molecule. For a repo of 100 roles, plan 1-2 days of validation.
-- **`use_loop` rule**: ansible-lint rule that detects the `with_*` (except
-  `with_first_found` and `with_random_choice`, which are kept for their
-  particular semantics).
-- **RHCE 2026**: prefer `loop:` on all new code. The `with_*` are **not
-  penalized** on the exam but the **expected style** is `loop:`.
+- **`with_first_found`**: it does not loop over every element, it stops at the
+  first file found. Look up `first_found` in the documentation before converting
+  it.
+- **Existing code**: convert when you are already changing the task. A playbook
+  that works with `with_*` does not need an urgent rewrite.
 
 ## 🔍 Linting with `ansible-lint`
 

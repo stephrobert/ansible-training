@@ -19,5 +19,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Recognise with_items, with_dict and with_subelements, migrate them to loop plus Jinja2 filters and automate it with ansible-lint --fix
+          Recognise with_items, with_dict and with_subelements, migrate them to loop plus Jinja2 filters and check that the items stay the same
       run_once: true
