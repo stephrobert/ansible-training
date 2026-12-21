@@ -1,16 +1,9 @@
 # Lab 02 — Installation d'Ansible (vérifier votre poste de contrôle)
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
-> ```
->
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.md#-démarrage-rapide) pour les détails).
+> Chaque lab de ce dépôt est **autonome**. Celui-ci se fait **entièrement sur
+> votre poste** : aucune VM ni aucun serveur à préparer. Si Ansible n'est pas
+> encore installé, la section « Préparation » ci-dessous dit comment faire.
 
 ## 🧠 Rappel
 

@@ -93,6 +93,5 @@ To replay the challenge in a clean state:
 dsoxlab clean decouvrir-installation-ansible
 ```
 
-This target uninstalls/removes what the solution laid down on the managed
-nodes (packages, files, services, firewall rules) so that you can replay the
-solution from scratch.
+Your script stays in place: delete `challenge/solution.sh` yourself if you
+want to start over.

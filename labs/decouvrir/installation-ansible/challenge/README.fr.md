@@ -94,6 +94,5 @@ Pour rejouer le challenge dans un état neutre :
 dsoxlab clean decouvrir-installation-ansible
 ```
 
-Cette cible désinstalle/supprime ce que la solution a posé sur les managed
-nodes (paquets, fichiers, services, règles firewall) afin que vous puissiez
-relancer la solution from scratch.
+Votre script reste en place : supprimez `challenge/solution.sh` vous-même si
+vous voulez repartir de zéro.
