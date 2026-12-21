@@ -53,7 +53,9 @@ avec les arguments, inventaires et chemins de rôles propres au lab
 temps du module pour un lab shell. On lance donc la suite du lab SANS
 `LAB_NO_REPLAY`, et avec `DSOXLAB_SNAPSHOT_ISOLATION=0` pour que la fixture ne
 défasse pas l'état posé par `dsoxlab run` : la solution s'applique là où
-l'apprenant l'appliquerait. Rien n'atterrit en clair dans `challenge/`.
+l'apprenant l'appliquerait. Un playbook n'atterrit jamais en clair dans
+`challenge/`. Un `solution.sh` y est posé de nouveau pendant le second check,
+parce que les tests lisent le script lui-même, puis retiré dans tous les cas.
 
 Ce que le script surveille en plus
 ----------------------------------
@@ -301,6 +303,47 @@ def _poser_la_solution(lab: Path) -> str | None:
     return None
 
 
+def _dechiffrer(chemin: Path) -> str:
+    """Le contenu d'une référence, déchiffré en mémoire si elle est chiffrée."""
+    contenu = chemin.read_text(encoding="utf-8")
+    if not contenu.startswith("$ANSIBLE_VAULT"):
+        return contenu
+    return subprocess.run(
+        ["ansible-vault", "view", "--vault-password-file", str(VAULT), str(chemin)],
+        cwd=RACINE,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+@contextlib.contextmanager
+def script_de_reference_pose(lab: Path) -> Iterator[None]:
+    """Le temps du bloc, `challenge/solution.sh` porte la référence d'un lab shell.
+
+    Un playbook de référence laisse son effet sur les machines : le check qui
+    suit le mesure. Un `solution.sh`, lui, EST ce que les tests lisent, et la
+    fixture du conftest le retire à la fin de son module. Sans cette pose, le
+    second check ne trouvait aucun script et ces labs sortaient toujours ROUGES
+    à 0 test (constaté le 2026-12-21 sur decouvrir-installation-ansible).
+
+    Même règle que le conftest : `solution.yml` l'emporte quand les deux
+    existent. Le script est retiré dans tous les cas, l'apprenant le lirait.
+    """
+    source = SOLUTIONS / lab.relative_to(LABS)
+    reference = source / "solution.sh"
+    if not reference.is_file() or (source / "solution.yml").is_file():
+        yield
+        return
+    script = lab / "challenge" / "solution.sh"
+    try:
+        script.write_text(_dechiffrer(reference), encoding="utf-8")
+        script.chmod(0o700)
+        yield
+    finally:
+        script.unlink(missing_ok=True)
+
+
 # ── Traces ───────────────────────────────────────────────────────────────────
 
 
@@ -405,7 +448,8 @@ def valider(identifiant: str, lab: Path) -> Verdict:
             v.pourquoi = souci
             return v
 
-        second = _check(identifiant)
+        with script_de_reference_pose(lab):
+            second = _check(identifiant)
         if not verdict_check.a_mesure(second):
             v.verdict = verdict_check.SKIP
             v.pourquoi = (

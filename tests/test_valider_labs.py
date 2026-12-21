@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import time
@@ -414,3 +415,59 @@ def test_un_dsoxlab_trop_ancien_arrete_la_campagne(vl) -> None:
 def test_le_reattesteur_du_site_reconnait_le_check() -> None:
     """`reattester-labs.py` cherche la chaîne `"--check"` dans le script."""
     assert '"--check"' in SCRIPT.read_text(encoding="utf-8")
+
+
+# ── La solution d'un lab shell ───────────────────────────────────────────────
+
+
+@pytest.fixture
+def shell(vl, monkeypatch: pytest.MonkeyPatch):
+    """Le lab n'a plus qu'une référence `solution.sh`, chiffrée."""
+    source = vl.SOLUTIONS / "vault" / "introduction"
+    (source / "solution.yml").unlink()
+    (source / "solution.sh").write_text("$ANSIBLE_VAULT;1.1;AES256\n", encoding="utf-8")
+    monkeypatch.setattr(vl, "_dechiffrer", lambda _chemin: "#!/usr/bin/env bash\nexit 0\n")
+    return vl
+
+
+class CLIQuiRegarde(FausseCLI):
+    """Note, à chaque check, si le script est là et exécutable."""
+
+    def __init__(self, vl, checks: list[str], leve_au_second: bool = False):
+        super().__init__(vl, checks)
+        self.script_pendant_check: list[bool] = []
+        self.leve_au_second = leve_au_second
+
+    def __call__(self, *args: str, timeout: int = 900):
+        if args[0] == "check":
+            script = self.vl.LAB / "challenge" / "solution.sh"
+            self.script_pendant_check.append(script.is_file() and os.access(script, os.X_OK))
+            if self.leve_au_second and len(self.script_pendant_check) == 2:
+                raise subprocess.TimeoutExpired("dsoxlab", timeout)
+        return super().__call__(*args, timeout=timeout)
+
+
+def test_le_script_de_reference_est_la_pendant_le_second_check_seulement(shell, monkeypatch):
+    cli = CLIQuiRegarde(shell, [_sortie(0, 0, 8), _sortie(100, 8, 8)])
+    monkeypatch.setattr(shell, "_dsoxlab", cli)
+    v = shell.valider("vault-introduction", shell.LAB)
+    assert cli.script_pendant_check == [False, True]
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert not (shell.LAB / "challenge" / "solution.sh").exists()
+
+
+def test_le_script_de_reference_est_retire_meme_si_le_check_leve(shell, monkeypatch):
+    cli = CLIQuiRegarde(shell, [_sortie(0, 0, 8)], leve_au_second=True)
+    monkeypatch.setattr(shell, "_dsoxlab", cli)
+    v = shell.valider("vault-introduction", shell.LAB)
+    assert cli.script_pendant_check == [False, True]
+    assert v.verdict == "ROUGE"
+    assert not (shell.LAB / "challenge" / "solution.sh").exists()
+
+
+def test_une_reference_en_playbook_ne_pose_aucun_script(vl, monkeypatch):
+    cli = CLIQuiRegarde(vl, [_sortie(0, 0, 8), _sortie(100, 8, 8)])
+    monkeypatch.setattr(vl, "_dsoxlab", cli)
+    (vl.SOLUTIONS / "vault" / "introduction" / "solution.sh").write_text("exit 0\n", encoding="utf-8")
+    vl.valider("vault-introduction", vl.LAB)
+    assert cli.script_pendant_check == [False, False]
