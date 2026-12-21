@@ -76,7 +76,7 @@ The `tests/test_functional.py` script runs your `solution.sh` and checks that
 it returns **exit 0** without error:
 
 ```bash
-pytest -v labs/decouvrir/installation-ansible/challenge/tests/
+dsoxlab check decouvrir-installation-ansible
 ```
 
 ### 🚀 Going further
