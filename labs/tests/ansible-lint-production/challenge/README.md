@@ -38,7 +38,8 @@ comments.
 4. **The role**: fix `roles/webserver/tasks/main.yml` until
    `ansible-lint --profile production roles/` exits with 0, **without changing
    what it does**: same six tasks, same package, same template, same home page,
-   same open port, same service. No `# noqa`.
+   same open port, same service. No `# noqa`. The firewall task must
+   tolerate one failure only: firewalld being absent.
 
 ### 🧩 Stuck?
 
@@ -81,5 +82,5 @@ git restore labs/tests/ansible-lint-production/
 
 ### 💡 Going further
 
-- `ansible-lint --fix` fixes part of the findings on its own (full module
+- `ansible-lint --fix` fixes part of the reported violations on its own (full module
   names, booleans). Reread the file after it.

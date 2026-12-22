@@ -39,7 +39,8 @@ est attendu.
 4. **Le rôle** : corrigez `roles/webserver/tasks/main.yml` jusqu'à ce que
    `ansible-lint --profile production roles/` sorte en 0, **sans changer ce
    qu'il fait** : mêmes six tâches, même paquet, même template, même page
-   d'accueil, même port ouvert, même service. Aucun `# noqa`.
+   d'accueil, même port ouvert, même service. Aucun `# noqa`. La tâche
+   pare-feu ne doit tolérer qu'un seul échec : l'absence de firewalld.
 
 ### 🧩 Bloqué ?
 
@@ -82,5 +83,5 @@ git restore labs/tests/ansible-lint-production/
 
 ### 💡 Pour aller plus loin
 
-- `ansible-lint --fix` corrige seul une partie des findings (noms complets des
+- `ansible-lint --fix` corrige seul une partie des signalements (noms complets des
   modules, booléens). Relisez le fichier après lui.

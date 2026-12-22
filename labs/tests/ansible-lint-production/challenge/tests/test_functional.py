@@ -218,9 +218,9 @@ def test_yamllint_passes():
     if shutil.which("yamllint") is None:
         pytest.fail(message(
             en="yamllint is not on this machine: install it "
-            "(pipx install yamllint==1.35.1)",
+            "(pipx install yamllint==1.38.0)",
             fr="yamllint est introuvable sur le poste : installez-le "
-            "(pipx install yamllint==1.35.1)",
+            "(pipx install yamllint==1.38.0)",
         ))
     result = subprocess.run(
         ["yamllint", "--strict", "-c", ".yamllint", "roles/"],

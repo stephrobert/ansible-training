@@ -12,7 +12,8 @@
 >
 > `pipx install ansible-lint` also installs `ansible-core` in the same
 > environment. The last exercise downloads hooks from GitHub: it needs Internet
-> access.
+> access. It also creates a commit: your git identity must be set
+> (`git config user.name` and `git config user.email` each print a value).
 
 ## 🧠 Recap
 
@@ -205,6 +206,9 @@ Run the tool after each fix and watch the count go down. A few pointers:
 - a YAML boolean is written `true` or `false`;
 - the `fqcn[action-core]` message gives you the full name to write;
 - a file mode is written as a string, in quotes, with the leading zero;
+- the `ignore-errors` rule, which you will meet in the challenge, refuses a
+  task that ignores all its errors: you state which one is tolerated, with
+  `register` then `failed_when`;
 - a task that only reads has changed nothing: the `changed_when` key lets you
   say so.
 
@@ -269,10 +273,17 @@ WARNING  Found incompatible custom yamllint configuration (.yamllint), please ei
   - braces.max-spaces-inside must be 1
   - octal-values.forbid-implicit-octal must be true
   - octal-values.forbid-explicit-octal must be true.
+
+Read https://docs.ansible.com/projects/lint/rules/yaml/ for more details regarding why we have these requirements. Fix mode will not be available.
 ```
 
-Add these five settings under `rules` in your `.yamllint`, following the shape
-of `truthy` (a rule, then its options below it). Run `ansible-lint` again until
+The last line matters: as long as this warning stays, `ansible-lint --fix` is
+disabled.
+
+Add these five settings under `rules` in your `.yamllint`. For `comments`,
+`braces` and `octal-values`, follow the shape of `truthy`: the rule, then its
+options below it. `comments-indentation` is set directly:
+`comments-indentation: false`. Run `ansible-lint` again until
 the warning disappears. Finally fix `reglages.yml` with `true` and `false`:
 `yamllint --strict reglages.yml` and `ansible-lint` must both exit with 0.
 

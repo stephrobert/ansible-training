@@ -12,7 +12,9 @@
 >
 > `pipx install ansible-lint` installe aussi `ansible-core` dans le même
 > environnement. Le dernier exercice télécharge des hooks depuis GitHub : il
-> demande un accès à Internet.
+> demande un accès à Internet. Il crée aussi un commit : votre identité git
+> doit être configurée (`git config user.name` et `git config user.email`
+> affichent chacun une valeur).
 
 ## 🧠 Rappel
 
@@ -199,7 +201,7 @@ Failed: 7 failure(s), 0 warning(s) in 2 files processed of 2 encountered. Profil
 🔍 **Observation** : `exclude_paths` sert à écarter ce que vous n'écrivez pas
 (caches, dépendances téléchargées, fichiers générés). S'en servir pour cacher
 votre propre code rouge revient à éteindre l'alarme. Même chose pour les clés
-`skip_list` et `warn_list`, qui sautent ou rétrogradent des règles : un finding
+`skip_list` et `warn_list`, qui sautent ou rétrogradent des règles : un signalement
 qu'on saute n'est pas corrigé.
 
 ## 📚 Exercice 3 : corriger jusqu'au vert
@@ -212,7 +214,10 @@ regardez le compte baisser. Quelques repères :
 - le message `fqcn[action-core]` vous donne lui-même le nom complet à écrire ;
 - un mode de fichier s'écrit en chaîne, entre guillemets, avec le zéro de tête ;
 - une tâche qui ne fait que lire n'a rien changé : la clé `changed_when`
-  permet de le dire.
+  permet de le dire ;
+- la règle `ignore-errors`, que vous croiserez dans le challenge, refuse
+  qu'une tâche ignore toutes ses erreurs : on dit laquelle est tolérée, avec
+  `register` puis `failed_when`.
 
 Le comportement du playbook ne doit pas changer : même fichier, même ligne,
 même commande. Quand tout est corrigé :
@@ -278,10 +283,17 @@ WARNING  Found incompatible custom yamllint configuration (.yamllint), please ei
   - braces.max-spaces-inside must be 1
   - octal-values.forbid-implicit-octal must be true
   - octal-values.forbid-explicit-octal must be true.
+
+Read https://docs.ansible.com/projects/lint/rules/yaml/ for more details regarding why we have these requirements. Fix mode will not be available.
 ```
 
-Ajoutez ces cinq réglages sous `rules` dans votre `.yamllint`, en suivant la
-forme de `truthy` (une règle, puis ses options en dessous). Relancez
+La dernière ligne compte : tant que cet avertissement reste,
+`ansible-lint --fix` est désactivé.
+
+Ajoutez ces cinq réglages sous `rules` dans votre `.yamllint`. Pour
+`comments`, `braces` et `octal-values`, suivez la forme de `truthy` : la
+règle, puis ses options en dessous. `comments-indentation` se règle
+directement : `comments-indentation: false`. Relancez
 `ansible-lint` jusqu'à ce que l'avertissement disparaisse. Corrigez enfin
 `reglages.yml` avec `true` et `false` : `yamllint --strict reglages.yml` et
 `ansible-lint` doivent tous les deux sortir en 0.
