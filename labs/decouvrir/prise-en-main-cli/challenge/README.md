@@ -1,121 +1,70 @@
-# Eight commands, and one that keeps you out of the news
+# Challenge: encrypt a secret with ansible-vault
 
 ## The situation
 
-First week on the team. In a single afternoon you are asked what an inventory
-really resolves to, which arguments a module actually takes, why last night's
-run was slow, and where the production database password lives. You could open
-eight browser tabs. Or you could learn that each answer is a **command shipped
-with Ansible** — and that the last one, `ansible-vault`, is all that stands
-between your Git repo and a leaked credential.
+The team has to deliver an application's API key and database password. Both
+values go in a variables file that will end up in the Git repository. It must
+therefore be encrypted, and the automation must be able to read it back without
+anyone typing a password.
 
-Everything runs from **your control node**.
+## ✅ Mission
 
-Your mission:
+Everything happens in `labs/decouvrir/prise-en-main-cli/challenge/work/`. This
+directory is created by `dsoxlab run decouvrir-prise-en-main-cli`, which puts
+you in it, and Git ignores it.
 
-1. Tour the toolbox: ad-hoc `ansible`, `ansible-doc`, `ansible-config`,
-   `ansible-inventory`, `ansible-galaxy` and `ansible-lint`, each answering one
-   real question.
-2. Then prove you can handle a secret: script the creation of a small
-   `vault-secret.yml` holding an API key and a database password.
-3. **Encrypt** it with a password file kept in `0600`, and verify on disk that
-   the file really starts with the `AES256` Vault header.
-4. **Read it back** without decrypting it in place, and fail loudly (exit 1) if
-   anything is off.
-
-The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/prise-en-main-cli/ (in French)
-
-## 🎯 Challenge — Encrypt a secret with ansible-vault
-
-### ✅ Objective
-
-Write a Bash script `solution.sh` at the root of **this directory** that:
-
-1. Creates a `vault-secret.yml` file containing exactly:
+1. **`.vault-pass`** holds a password of your choice. Its permissions are
+   `0600`: read and write for you only.
+2. **`vault-secret.yml`** is encrypted by `ansible-vault` with this password
+   file. Once decrypted, it holds exactly these two keys:
 
    ```yaml
-   api_key: secret-RHCE-2026
-   db_password: motdepasse123
+   api_key: cle-api-7f3a
+   db_password: base-prod-42
    ```
 
-2. Encrypts it with **`ansible-vault encrypt`** using a password provided
-   via `--vault-password-file`. The password is written in `.vault-pass`
-   (gitignored).
+3. **No clear-text copy** of these values remains in `work/`: no draft, no
+   backup.
 
-3. **Checks** that the encrypted file starts with `$ANSIBLE_VAULT;1.1;AES256`.
+There is no script to write. The steps are those of exercises 6 and 7 of the
+course.
 
-4. **Decrypts** the file (reading via `ansible-vault view --vault-password-file
-   .vault-pass`) and checks that the key `api_key: secret-RHCE-2026` is indeed
-   present in the output.
-
-5. Exit 0 if everything works, exit 1 otherwise.
-
-Skeleton to complete:
+## 🧩 Stuck?
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-VAULT_PASS_FILE="$(dirname "$0")/.vault-pass"
-SECRET_FILE="$(dirname "$0")/vault-secret.yml"
-
-# 1. Put the vault password in .vault-pass (any password of your choice)
-echo "???" > "$VAULT_PASS_FILE"
-
-# 2. Create the plaintext file (heredoc with api_key + db_password)
-cat > "$SECRET_FILE" <<'EOF'
-???
-EOF
-
-# 3. Encrypt it with ansible-vault (use the appropriate subcommand)
-ansible-vault ??? "$SECRET_FILE" --vault-password-file "$VAULT_PASS_FILE"
-
-# 4. Check that the first line is indeed the AES256 header
-head -1 "$SECRET_FILE" | grep -q '^\$ANSIBLE_VAULT;1.1;AES256$' \
-  || { echo "FAIL : header Vault invalide"; exit 1; }
-
-# 5. Read the decrypted content and check that the api_key key is present
-ansible-vault ??? "$SECRET_FILE" --vault-password-file "$VAULT_PASS_FILE" \
-  | grep -q '???' \
-  || { echo "FAIL : déchiffrement KO"; exit 1; }
-
-echo "Vault OK"
+dsoxlab hint decouvrir-prise-en-main-cli
 ```
 
-> 💡 **Pitfalls**:
->
-> - `.vault-pass` must be in mode `0600` (otherwise Ansible warning).
-> - The YAML must have the `clé: valeur` structure exactly as requested.
-> - `ansible-vault` has 5 main subcommands: `encrypt`, `decrypt`,
->   `view`, `edit`, `rekey`. Choose the one that **reads without modifying the
->   file** for step 5.
+Each hint costs points on the final score.
 
-### 🧪 Validation
-
-The pytest test runs your `solution.sh` and checks that it returns exit 0
-AND that `vault-secret.yml` is indeed encrypted on disk.
+## 🧪 Validation
 
 ```bash
-pytest -v labs/decouvrir/prise-en-main-cli/challenge/tests/
+dsoxlab check decouvrir-prise-en-main-cli
 ```
 
-### 🚀 Going further
+The tests check four things: the `0600` permissions of `.vault-pass`, the Vault
+header of `vault-secret.yml` with no readable value, the content returned by
+`ansible-vault view --vault-password-file .vault-pass vault-secret.yml`, and the
+absence of any clear-text copy in `work/`.
 
-- Instead of laying down the password in plaintext in `.vault-pass`, integrate
-  it via the **password retrieval client** (a script that reads from a system
-  keyring).
-- Add **`ansible-vault rekey`** to change the password of a Vault file
-  without touching the content.
+Run `check` inside the session opened by `run`, or after leaving it with
+`exit`: `exit` closes the session without touching `work/`, and your two files
+stay in place.
 
-### 🧹 Reset
-
-To replay the challenge in a clean state:
+## 🧹 Start over
 
 ```bash
 dsoxlab clean decouvrir-prise-en-main-cli
+dsoxlab run decouvrir-prise-en-main-cli
 ```
 
-This target uninstalls/removes what the solution laid down on the managed
-nodes (packages, files, services, firewall rules) so that you can replay the
-solution from scratch.
+`clean` deletes the `work/` directory, so `.vault-pass` and `vault-secret.yml`.
+`run` creates it again, empty.
+
+## 🚀 Going further
+
+- Change the file's password with `ansible-vault rekey`, then check that the old
+  password no longer opens it.
+- Encrypt a copy with a label (`--vault-id`) and compare the first line of both
+  files.

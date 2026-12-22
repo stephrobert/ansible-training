@@ -6,7 +6,7 @@ section: decouvrir
 level: l1
 difficulty: beginner
 lab_type: lab
-estimated_time: "20m"
+estimated_time: "30m"
 skills:
   - cli-tooling
   - ad-hoc-commands

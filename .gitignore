@@ -343,6 +343,10 @@ progress.db
 # contiennent le travail en cours. Le fixture est versionné, le workdir non.
 labs/**/challenge/work/
 
+# Dossier d'essai des exercices du cours : l'apprenant y chiffre un fichier
+# avec un mot de passe d'essai, rien de ce qu'il contient ne se commite.
+labs/decouvrir/prise-en-main-cli/essai/
+
 # Clé SSH privée du lab : JAMAIS commitée.
 # Régénérée par `dsoxlab instructor bootstrap`.
 ssh/id_ed25519
