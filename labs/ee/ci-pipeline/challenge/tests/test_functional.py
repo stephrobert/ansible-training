@@ -313,14 +313,27 @@ def _destination_du_push(commande):
     `docker push IMAGE` n'en a qu'un. `podman push SOURCE [DESTINATION]` envoie vers
     le second s'il existe. Prendre le dernier évite aussi la valeur d'une option
     (`--platform linux/amd64`), qui la précède toujours.
+
+    La lecture s'arrête au premier opérateur du shell (`||`, `|`, `>`…) : ce qui
+    suit n'est plus un argument du push. Le chiffre d'une redirection (`2>&1`)
+    est écarté lui aussi.
     """
+    lexeur = shlex.shlex(commande, posix=True, punctuation_chars=True)
+    lexeur.whitespace_split = True
     try:
-        mots = shlex.split(commande)
+        mots = list(lexeur)
     except ValueError:
         return ""
     for rang, (avant, mot) in enumerate(pairwise(mots)):
         if avant in ("docker", "podman") and mot == "push":
-            positionnels = [a for a in mots[rang + 2:] if not a.startswith("-")]
+            arguments = []
+            for arg in mots[rang + 2:]:
+                if set(arg) <= set(lexeur.punctuation_chars):
+                    if arguments and arguments[-1].isdigit():
+                        arguments.pop()
+                    break
+                arguments.append(arg)
+            positionnels = [a for a in arguments if not a.startswith("-")]
             return positionnels[-1] if positionnels else ""
     return ""
 
