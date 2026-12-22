@@ -87,6 +87,28 @@ def _signe(etape):
     return "cosign sign" in str(etape.get("run", ""))
 
 
+def _construit(etape):
+    return bool(re.search(r"\bansible-builder\s+build\b|\b(docker|podman|buildah)\s+(build|bud)\b",
+                          str(etape.get("run", ""))))
+
+
+def _graves(texte):
+    """Les gravités demandées à Trivy, lues dans `severity:` ou `--severity`."""
+    trouve = re.search(r"--severity[=\s]+(\S+)", texte)
+    return {g.strip().upper() for g in (trouve.group(1) if trouve else texte).split(",") if g.strip()}
+
+
+def _developper(texte, *environnements):
+    """Remplace $NOM, ${NOM} et ${{ env.NOM }} par leur valeur déclarée dans un `env:`."""
+    valeurs = {}
+    for env in environnements:
+        valeurs.update({str(k): str(v) for k, v in (env or {}).items()})
+    for _ in range(3):
+        texte = re.sub(r"\$\{\{\s*env\.(\w+)\s*\}\}|\$\{(\w+)\}|\$(\w+)",
+                       lambda m: valeurs.get(m.group(1) or m.group(2) or m.group(3), m.group(0)), texte)
+    return texte
+
+
 # --- GitHub Actions --------------------------------------------------------------
 
 
@@ -203,6 +225,44 @@ def test_le_scan_bloque_avant_la_publication():
     assert push is not None and scan < push, message(
         en="The image must be pushed (`docker push` or `podman push`) AFTER the scan.",
         fr="L'image doit être poussée (`docker push` ou `podman push`) APRÈS le scan.",
+    )
+
+
+def test_la_publication_construit_avant_de_scanner():
+    etapes = _etapes(_job("publier"))
+    construit = _rang(etapes, _construit)
+    scan = _rang(etapes, _scan_bloquant)
+    assert construit is not None and (scan is None or construit < scan), message(
+        en="`publier` must build the image (`ansible-builder build`, `docker build` or "
+        "`podman build`) BEFORE scanning it.",
+        fr="`publier` doit construire l'image (`ansible-builder build`, `docker build` ou "
+        "`podman build`) AVANT de la scanner.",
+    )
+
+
+def test_le_scan_vise_high_et_critical():
+    etapes = [e for e in _etapes(_job("publier")) if "trivy" in _texte(e)]
+    graves = set()
+    for e in etapes:
+        graves |= _graves(str((e.get("with") or {}).get("severity", "")))
+        graves |= _graves(str(e.get("run", ""))) if "--severity" in str(e.get("run", "")) else set()
+    assert {"HIGH", "CRITICAL"} <= graves, message(
+        en=f"Trivy must block on HIGH and CRITICAL (`severity: HIGH,CRITICAL`). Seen: {sorted(graves)}",
+        fr=f"Trivy doit bloquer sur HIGH et CRITICAL (`severity: HIGH,CRITICAL`). Vu : {sorted(graves)}",
+    )
+
+
+def test_l_image_part_vers_ghcr():
+    config = _workflow()
+    job = _job("publier")
+    pousses = [
+        _developper(str(e.get("run", "")), config.get("env"), job.get("env"), e.get("env"))
+        for e in _etapes(job) if _pousse(e)
+    ]
+    cibles = [ligne for p in pousses for ligne in p.splitlines() if re.search(r"\b(docker|podman)\s+push\b", ligne)]
+    assert cibles and all("ghcr.io/" in c for c in cibles), message(
+        en=f"The image must be pushed to `ghcr.io`. Push commands seen: {cibles}",
+        fr=f"L'image doit être poussée vers `ghcr.io`. Commandes de push vues : {cibles}",
     )
 
 
@@ -328,3 +388,69 @@ def test_gitlab_push_et_signature_seulement_sur_un_tag():
             en=f"`{nom}` must only run for a tag (`rules: - if: $CI_COMMIT_TAG`). Seen: {regles!r}",
             fr=f"`{nom}` ne doit tourner que pour un tag (`rules: - if: $CI_COMMIT_TAG`). Vu : {regles!r}",
         )
+
+
+def _script(job):
+    script = job.get("script") or []
+    return "\n".join(str(ligne) for ligne in (script if isinstance(script, list) else [script]))
+
+
+def _artefacts(job):
+    chemins = ((job.get("artifacts") or {}).get("paths")) or []
+    return {str(c).rstrip("/") for c in chemins}
+
+
+def test_gitlab_le_build_construit_et_archive_l_image():
+    """Chaque job tourne dans son propre conteneur : l'image ne survit qu'en artefact."""
+    _, jobs = _jobs_gitlab()
+    job = jobs[_job_du_stage(jobs, "build")]
+    script = _script(job)
+    assert re.search(r"\b(docker|podman|buildah)\s+(build|bud)\b|\bansible-builder\s+build\b", script), message(
+        en=f"The `build` job must build the image. Seen: {script!r}",
+        fr=f"Le job du stage `build` doit construire l'image. Vu : {script!r}",
+    )
+    assert re.search(r"\b(docker|podman)\s+save\b", script) and _artefacts(job), message(
+        en="The image built in `build` does not exist in the next job: save it as an archive "
+        "(`podman save -o ee.tar …`) and declare it in `artifacts: paths:`.",
+        fr="L'image construite dans `build` n'existe plus dans le job suivant : enregistrez-la "
+        "en archive (`podman save -o ee.tar …`) et déclarez-la dans `artifacts: paths:`.",
+    )
+
+
+def test_gitlab_l_archive_passe_du_build_au_push():
+    _, jobs = _jobs_gitlab()
+    build, scan, push = (jobs[_job_du_stage(jobs, s)] for s in ("build", "scan", "push"))
+    archives = _artefacts(build)
+    assert "--input" in _script(scan) and any(a in _script(scan) for a in archives), message(
+        en=f"The scan must read the archive of `build` (`trivy image --input …`). Archives: {sorted(archives)}",
+        fr=f"Le scan doit lire l'archive du `build` (`trivy image --input …`). Archives : {sorted(archives)}",
+    )
+    assert archives & _artefacts(scan), message(
+        en="`push` only waits for the scan job: the scan must declare the archive again in "
+        "`artifacts: paths:`, otherwise `push` does not receive it.",
+        fr="`push` n'attend que le job de scan : le scan doit redéclarer l'archive dans "
+        "`artifacts: paths:`, sinon `push` ne la reçoit pas.",
+    )
+    script = _script(push)
+    assert re.search(r"\b(docker|podman)\s+load\b", script) and re.search(r"\b(docker|podman)\s+push\b", script), message(
+        en=f"`push` must load the archive (`podman load`) then push it (`podman push`). Seen: {script!r}",
+        fr=f"`push` doit charger l'archive (`podman load`) puis la pousser (`podman push`). Vu : {script!r}",
+    )
+
+
+def test_gitlab_la_signature_demande_un_jeton_oidc():
+    _, jobs = _jobs_gitlab()
+    job = jobs[_job_du_stage(jobs, "sign")]
+    jetons = job.get("id_tokens") or {}
+    audiences = []
+    for jeton in jetons.values() if isinstance(jetons, dict) else []:
+        aud = (jeton or {}).get("aud") if isinstance(jeton, dict) else None
+        audiences += aud if isinstance(aud, list) else [aud]
+    assert "sigstore" in audiences, message(
+        en=f"Keyless signing needs an OIDC token: `id_tokens:` with `aud: sigstore`. Seen: {jetons!r}",
+        fr=f"La signature sans clé demande un jeton OIDC : `id_tokens:` avec `aud: sigstore`. Vu : {jetons!r}",
+    )
+    assert "cosign sign" in _script(job), message(
+        en=f"The `sign` job must run `cosign sign`. Seen: {_script(job)!r}",
+        fr=f"Le job du stage `sign` doit lancer `cosign sign`. Vu : {_script(job)!r}",
+    )

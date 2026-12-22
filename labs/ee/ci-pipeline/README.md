@@ -1,6 +1,6 @@
 # A CI/CD pipeline for your Execution Environments
 
-> 💡 **This lab touches no VM.** Everything happens on your workstation, and no
+> **This lab touches no VM.** Everything happens on your workstation, and no
 > pipeline runs on GitHub or GitLab: you write the files, local tools check
 > them. You need `git`, `mise` and Internet access (to read action tags on
 > github.com and to download the Trivy vulnerability database, close to 2 GB on
@@ -38,9 +38,11 @@ By the end of this lab, you will know how to:
 1. Find the commit SHA behind an action tag, with `git ls-remote`.
 2. Read an actionlint report and fix a script injection.
 3. Reduce the permissions of a workflow with `permissions:`.
-4. Turn off token persistence in `actions/checkout`.
-5. Run Trivy locally and read its exit code.
-6. Chain GitLab CI jobs with `stage:` and `needs:`.
+4. Trigger a workflow on a tag and keep a job for tags only.
+5. Generate the build context of an EE with `ansible-builder create`.
+6. Turn off token persistence in `actions/checkout`.
+7. Run Trivy locally and read its exit code.
+8. Chain GitLab CI jobs and pass a file between them.
 
 ## 🔧 Setup
 
@@ -51,10 +53,10 @@ repository. The challenge takes place in the lab's `challenge/work/`.
 mkdir ~/essai-ci
 cd ~/essai-ci
 git init
-mise use aqua:rhysd/actionlint@1.7.12 aqua:aquasecurity/trivy@0.77.0
+mise use aqua:rhysd/actionlint@1.7.12 aqua:aquasecurity/trivy@0.77.0 pipx:ansible-builder@3.2.0
 ```
 
-`mise use` installs both tools in the versions pinned by the training
+`mise use` installs the three tools in the versions pinned by the training
 repository and writes a `mise.toml` in the scratch directory: they are only
 active in that directory. `git init` is there for actionlint: with no option,
 it looks for workflows in `.github/workflows/` at the root of the git
@@ -100,7 +102,7 @@ object to dereference. The SHA shown is the commit itself.
 
 </details>
 
-🔍 **Observation**: always asking for the tag and its `^{}` form gives the
+**Observation**: always asking for the tag and its `^{}` form gives the
 right answer in both cases. If there is a `^{}` line, use it. Otherwise the
 only line is already the commit. The challenge compares each SHA of your
 workflow with the commits of the action's tags and rejects the SHA of a tag
@@ -160,8 +162,13 @@ Fix it as the message asks: add an `env:` key to the step that declares a
 have `echo` read `$TITRE`. Run `actionlint` and `echo $?` again: no message
 any more, and the exit code is 0.
 
-🔍 **Observation**: passed through `env:`, the value arrives in an environment
+**Observation**: passed through `env:`, the value arrives in an environment
 variable. The shell reads it as data and never runs it.
+
+In the challenge, your workflow is in `challenge/work/`, which is not the root
+of a git repository: the root is the training repository, with its own
+workflows. Run without an argument, actionlint would read those. Give it the
+path of your file: `actionlint .github/workflows/build-ee.yml`.
 
 ## 📚 Exercise 3: just the permissions needed
 
@@ -194,17 +201,140 @@ Fix it to `contents`. Then try the value `lire` instead of `read`: actionlint
 answers that the allowed values are `read`, `write` and `none`. Put `read`
 back and run it again until the exit code is 0.
 
-🔍 **Observation**: `permissions: {}` at the top removes every default
+**Observation**: `permissions: {}` at the top removes every default
 permission. Each job must then ask for what it uses, and a job that asked for
 nothing gets nothing. In the challenge, the job that publishes the image also
 asks for `packages: write` to push to `ghcr.io` and `id-token: write` to get
 the OIDC token for keyless signing.
 
-## 📚 Exercise 4: the token after the checkout
+## 📚 Exercise 4: a job for tags only
+
+The challenge workflow checks every pull request, but only publishes for a
+tag. You are going to do the same with `saluer.yml`.
+
+Under `on:`, next to `pull_request:`, add a `push:` trigger that only reacts to
+tags starting with `doc-`. The key is called `tags` and takes a list of
+patterns, here `['doc-*']`. Without a `branches` key, a branch push no longer
+starts anything.
+
+Then add a second job, at the same level as `saluer`:
+
+```yaml
+  annoncer:
+    needs: saluer
+    if: startsWith(github.ref, '???')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Annoncer la version
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: echo "Documentation $VERSION publiée"
+```
+
+`github.ref` is `refs/tags/<name>` for a tag and `refs/heads/<name>` for a
+branch. Fill in the `???` so that `annoncer` only runs for a `doc-*` tag. Run
+`actionlint`: the exit code must be 0.
+
+<details><summary>Answer</summary>
+
+`if: startsWith(github.ref, 'refs/tags/doc-')`
+
+</details>
+
+Now write `needs: salut` instead of `needs: saluer` and run actionlint again:
+
+```text
+.github/workflows/saluer.yml:21:3: job "annoncer" needs job "salut" which does not exist in this workflow [job-needs]
+```
+
+The line number depends on your file.
+
+Put `saluer` back. **Question**: on a pull request, what does the `annoncer`
+job do?
+
+<details><summary>Answer</summary>
+
+It does not run. The workflow starts, `saluer` runs, then the condition of
+`annoncer` is false: for a pull request, `github.ref` is
+`refs/pull/<number>/merge`. GitHub shows the job as skipped. On a `doc-1.0`
+tag, both jobs run, `annoncer` after `saluer`.
+
+</details>
+
+**Observation**: `needs:` sets the order and `if:` decides whether the job
+runs. In the challenge, the `publier` job combines both: it waits for
+`controler` and only runs for a tag.
+
+## 📚 Exercise 5: what `ansible-builder create` prepares
+
+The challenge's check job runs `ansible-builder create`, not
+`ansible-builder build`. In `~/essai-ci`, create the `recette` directory and,
+inside it, `execution-environment.yml`:
+
+```yaml
+---
+version: 3
+images:
+  base_image:
+    name: ghcr.io/ansible-community/community-ee-minimal:2.21.6-1
+dependencies:
+  galaxy:
+    collections:
+      - name: ansible.posix
+        version: 2.2.2
+```
+
+From `~/essai-ci/recette`, run:
+
+```bash
+ansible-builder create
+```
+
+```text
+Complete! The build context can be found at: /home/<you>/essai-ci/recette/context
+```
+
+**Question**: what was created, and which image was built? Look with
+`ls -R context` and `podman images` before reading the answer.
+
+<details><summary>Answer</summary>
+
+A `context/` directory, with a `Containerfile` and a `_build/` subdirectory
+that holds `requirements.yml` and the installation scripts. No image: `create`
+runs neither podman nor docker, and the `podman images` list has not changed.
+`ansible-builder build` is what chains `create` and the actual build.
+
+</details>
+
+Remove `context/`, then replace `dependencies:` with `dependences:` in the
+recipe. **Predict** what `ansible-builder create` will do, then run it followed
+by `echo $?`.
+
+<details><summary>Answer</summary>
+
+It fails with exit code 1 and does not create `context/`. The output is a long
+Python traceback; the useful message is on the last line:
+
+```text
+ansible_builder.exceptions.DefinitionError: Additional properties are not allowed ('dependences' was unexpected)
+```
+
+</details>
+
+Put `dependencies:` back. **Observation**: `create` checks the shape of the
+recipe (known keys, schema version, dependency files present), without
+downloading any image. It does not check everything: a typo inside `galaxy:`,
+for example `collection:` instead of `collections:`, goes through without an
+error and would only show at build time. The challenge uses it as a quick
+check on every pull request, with read access to the repository as its only
+permission.
+
+## 📚 Exercise 6: the token after the checkout
 
 By default, `actions/checkout` keeps the job's token after fetching the code.
-Under the `uses: actions/checkout@v4` step, add a `with:` key with
-`persist-credentials: false`. Run `actionlint` again: it still returns 0.
+Under the `uses: actions/checkout@v4` step of the `saluer` job, add a `with:`
+key with `persist-credentials: false`. Run `actionlint` again: it still returns 0.
 
 **Question**: without this setting, what is the kept token for, and who can use
 it?
@@ -214,21 +344,23 @@ it?
 The `actions/checkout` README explains it: the token is kept in the local git
 configuration so that the following steps can run authenticated git commands,
 for example `git push`. It is only removed by the end-of-job cleanup. Any step
-after the checkout can therefore push with it, including the code of a
-third-party action or a compromised script. Since version 6 of the action, the
-token is no longer written directly into `.git/config` but into a separate
-file under `$RUNNER_TEMP`: it remains usable the same way. A pipeline that
-pushes nothing through git has no need for it.
+after the checkout can therefore use it, with the job's permissions: read the
+repository with `contents: read`, push with `contents: write`. That includes
+the code of a third-party action or of a compromised script. Where it is
+stored depends on the version of the action: in v4, the one in `saluer.yml`,
+it is written into `.git/config`; since v6, so with the challenge's v7, it is
+in a separate file under `$RUNNER_TEMP`, and remains usable the same way. A
+job that runs no authenticated git command has no need for it.
 
 </details>
 
-🔍 **Observation**: actionlint said nothing about `actions/checkout@v4`. It
+**Observation**: actionlint said nothing about `actions/checkout@v4`. It
 checks syntax, permissions and expressions, not pinning. It only reports a
 version too old for GitHub's runners, for example `actions/checkout@v2`.
 Replace `v4` with `v2` and run it again to see it, then put `v4` back. Pinning
 is checked by the `git ls-remote` of exercise 1.
 
-## 📚 Exercise 5: a scan that blocks
+## 📚 Exercise 7: a scan that blocks
 
 An old image will serve as a test subject: `alpine:3.10`, an Alpine version
 that no longer receives fixes. Trivy downloads the image itself, nothing is
@@ -274,12 +406,12 @@ regularly in CI, even when its recipe does not change.
 
 </details>
 
-🔍 **Observation**: the start of the report also says that Trivy looks for
+**Observation**: the start of the report also says that Trivy looks for
 secrets in the image (`[secret] Secret scanning is enabled`). The
 `--scanners vuln` option limits the scan to vulnerabilities, which makes it
 faster.
 
-## 📚 Exercise 6: chaining GitLab CI jobs
+## 📚 Exercise 8: chaining GitLab CI jobs
 
 GitLab groups jobs into **stages** that run in order. The `needs:` key states
 which jobs a job depends on: it starts as soon as they have succeeded, without
@@ -316,8 +448,8 @@ and `needs: [paquet]`.
 
 </details>
 
-No local tool validates a `.gitlab-ci.yml`: GitLab does it, on push or in the
-pipeline editor. Here are three variants of the `paquet` job. **Predict** for
+actionlint does not read `.gitlab-ci.yml`: GitLab validates it, on push or in
+the pipeline editor. Here are three variants of the `paquet` job. **Predict** for
 each one whether GitLab accepts the file.
 
 1. `needs: [envoi]`
@@ -337,19 +469,57 @@ each one whether GitLab accepts the file.
 
 </details>
 
-🔍 **Observation**: the `if: $CI_COMMIT_TAG` rule keeps the `envoi` job only in
-pipelines started by a tag. A branch or a merge request publishes nothing.
+Take the corrected file again. The `paquet` job produces a file: replace its
+`script:` with `[echo build > paquet.txt]`, and that of `envoi` with
+`[cat paquet.txt]`. **Predict**: in a pipeline started by a tag, does `envoi`
+find `paquet.txt`?
+
+<details><summary>Answer</summary>
+
+No. Each job starts in its own environment, from the repository content: a
+file written by another job is not there. `cat` fails, and so does the `envoi`
+job. To pass the file on, `paquet` must declare it as an artifact:
+
+```yaml
+  artifacts:
+    paths: [paquet.txt]
+```
+
+GitLab then keeps it and drops it into the following jobs. A job that declares
+`needs:` only receives the artifacts of the jobs it waits for: if an
+intermediate job sits in between, it must declare the file again to pass it
+on.
+
+</details>
+
+In the challenge, the file to pass on is the image itself: `podman save` writes
+it as an archive in the build job, and `podman load` loads it again in the job
+that pushes it.
+
+**Observation**: the `if: $CI_COMMIT_TAG` rule keeps the `envoi` job only in
+pipelines started by a tag. A branch or a merge request publishes nothing. The
+job that signs without a key also needs an OIDC token that GitLab only provides
+on request: the `id_tokens:` key declares that token and its audience,
+`aud: sigstore` for cosign.
 
 ## 🧹 Cleanup
+
+Trivy's vulnerability database is in `~/.cache/trivy`, shared by all your
+scans. If you want the space back, remove it while you are still in
+`~/essai-ci`, the only directory where Trivy is installed:
+
+```bash
+trivy clean --vuln-db
+```
+
+The next scan downloads it again. Then remove the scratch directory and move
+to the challenge directory:
 
 ```bash
 cd ~
 rm -rf ~/essai-ci
+cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
 ```
-
-Trivy's vulnerability database stays in `~/.cache/trivy`, shared by all your
-scans. `trivy clean --vuln-db` removes it if you want the space back. The next
-scan downloads it again.
 
 ## 🔍 Things to note
 
@@ -359,9 +529,15 @@ scan downloads it again.
   `run:`.
 - `permissions: {}` at the top of the workflow, then the useful permissions job
   by job.
-- actionlint does not check action pinning.
+- actionlint does not check action pinning, and it needs the path of the file
+  outside the root of a git repository.
+- `needs:` sets the order of jobs, `if:` decides whether a job runs.
+- `ansible-builder create` writes the build context, without building any
+  image.
 - Trivy only fails a job with `--exit-code 1`.
 - `needs: []` frees a job from any dependency.
+- A file only goes from one GitLab job to another when declared in
+  `artifacts:`.
 
 ## 🤔 Questions to think about
 

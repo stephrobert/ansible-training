@@ -1,6 +1,6 @@
 # Un pipeline CI/CD pour vos Execution Environments
 
-> 💡 **Ce lab ne touche aucune VM.** Tout se passe sur votre poste, et aucun
+> **Ce lab ne touche aucune VM.** Tout se passe sur votre poste, et aucun
 > pipeline n'est lancé sur GitHub ni sur GitLab : vous écrivez les fichiers,
 > les outils locaux les contrôlent. Il vous faut `git`, `mise` et un accès à
 > Internet (pour lire les tags des actions sur github.com et pour télécharger
@@ -40,9 +40,11 @@ d'une image.
 1. Retrouver le SHA du commit derrière le tag d'une action, avec `git ls-remote`.
 2. Lire un rapport d'actionlint et corriger une injection de script.
 3. Réduire les droits d'un workflow avec `permissions:`.
-4. Couper la persistance du jeton de `actions/checkout`.
-5. Lancer Trivy en local et lire son code de retour.
-6. Enchaîner des jobs GitLab CI avec `stage:` et `needs:`.
+4. Déclencher un workflow sur un tag et réserver un job aux tags.
+5. Générer le contexte de construction d'un EE avec `ansible-builder create`.
+6. Couper la persistance du jeton de `actions/checkout`.
+7. Lancer Trivy en local et lire son code de retour.
+8. Enchaîner des jobs GitLab CI et leur passer un fichier.
 
 ## 🔧 Préparation
 
@@ -53,10 +55,10 @@ challenge, lui, se fait dans `challenge/work/` du lab.
 mkdir ~/essai-ci
 cd ~/essai-ci
 git init
-mise use aqua:rhysd/actionlint@1.7.12 aqua:aquasecurity/trivy@0.77.0
+mise use aqua:rhysd/actionlint@1.7.12 aqua:aquasecurity/trivy@0.77.0 pipx:ansible-builder@3.2.0
 ```
 
-`mise use` installe les deux outils dans les versions épinglées par le dépôt de
+`mise use` installe les trois outils dans les versions épinglées par le dépôt de
 formation et écrit un `mise.toml` dans le dossier d'essai : ils ne sont actifs
 que dans ce dossier. `git init` sert à actionlint : sans option, il cherche les
 workflows dans `.github/workflows/` à la racine du dépôt git.
@@ -101,7 +103,7 @@ d'objet tag à déréférencer. Le SHA affiché est directement celui du commit.
 
 </details>
 
-🔍 **Observation** : demander toujours le tag et sa forme `^{}` donne la bonne
+**Observation** : demander toujours le tag et sa forme `^{}` donne la bonne
 réponse dans les deux cas. S'il y a une ligne `^{}`, c'est elle. Sinon, la
 seule ligne est déjà le commit. Le challenge compare chaque SHA de votre
 workflow aux commits des tags de l'action et refuse le SHA d'un objet tag.
@@ -161,8 +163,13 @@ déclare une variable `TITRE` avec la valeur
 `echo`. Relancez `actionlint` et `echo $?` : plus aucun message, et le code de
 retour vaut 0.
 
-🔍 **Observation** : passée par `env:`, la valeur arrive dans une variable
+**Observation** : passée par `env:`, la valeur arrive dans une variable
 d'environnement. Le shell la lit comme une donnée et ne l'exécute jamais.
+
+Dans le challenge, votre workflow est dans `challenge/work/`, qui n'est pas la
+racine d'un dépôt git : la racine est celle du dépôt de formation, avec ses
+propres workflows. Lancé sans argument, actionlint lirait ceux-là. Donnez-lui
+le chemin de votre fichier : `actionlint .github/workflows/build-ee.yml`.
 
 ## 📚 Exercice 3 : des droits au plus juste
 
@@ -195,17 +202,142 @@ Corrigez en `contents`. Essayez ensuite la valeur `lire` à la place de `read` :
 actionlint répond que les valeurs admises sont `read`, `write` et `none`.
 Remettez `read` et relancez jusqu'au code de retour 0.
 
-🔍 **Observation** : `permissions: {}` en haut retire tout droit par défaut.
+**Observation** : `permissions: {}` en haut retire tout droit par défaut.
 Chaque job doit alors demander ce qu'il utilise, et un job qui n'a rien demandé
 n'a rien. Dans le challenge, le job qui publie l'image demande en plus
 `packages: write` pour pousser dans `ghcr.io` et `id-token: write` pour obtenir
 le jeton OIDC de la signature sans clé.
 
-## 📚 Exercice 4 : le jeton après le checkout
+## 📚 Exercice 4 : un job réservé aux tags
+
+Le workflow du challenge contrôle chaque pull request, mais ne publie que pour
+un tag. Vous allez faire la même chose avec `saluer.yml`.
+
+Sous `on:`, à côté de `pull_request:`, ajoutez un déclencheur `push:` qui ne
+réagit qu'aux tags qui commencent par `doc-`. La clé s'appelle `tags` et prend
+une liste de motifs, ici `['doc-*']`. Sans clé `branches`, un push de branche
+ne lance plus rien.
+
+Ajoutez ensuite un second job, au même niveau que `saluer` :
+
+```yaml
+  annoncer:
+    needs: saluer
+    if: startsWith(github.ref, '???')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Annoncer la version
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: echo "Documentation $VERSION publiée"
+```
+
+`github.ref` vaut `refs/tags/<nom>` pour un tag et `refs/heads/<nom>` pour une
+branche. Complétez le `???` pour que `annoncer` ne tourne que pour un tag
+`doc-*`. Lancez `actionlint` : le code de retour doit valoir 0.
+
+<details><summary>Réponse</summary>
+
+`if: startsWith(github.ref, 'refs/tags/doc-')`
+
+</details>
+
+Écrivez maintenant `needs: salut` au lieu de `needs: saluer` et relancez
+actionlint :
+
+```text
+.github/workflows/saluer.yml:21:3: job "annoncer" needs job "salut" which does not exist in this workflow [job-needs]
+```
+
+Le numéro de ligne dépend de votre fichier.
+
+Remettez `saluer`. **Question** : sur une pull request, que fait le job
+`annoncer` ?
+
+<details><summary>Réponse</summary>
+
+Il ne tourne pas. Le workflow démarre, `saluer` s'exécute, puis la condition de
+`annoncer` est fausse : pour une pull request, `github.ref` vaut
+`refs/pull/<numéro>/merge`. GitHub affiche le job comme ignoré (skipped). Sur un
+tag `doc-1.0`, les deux jobs tournent, `annoncer` après `saluer`.
+
+</details>
+
+**Observation** : `needs:` fixe l'ordre et `if:` décide si le job tourne. Dans
+le challenge, le job `publier` combine les deux : il attend `controler` et ne
+tourne que pour un tag.
+
+## 📚 Exercice 5 : ce que prépare `ansible-builder create`
+
+Le job de contrôle du challenge lance `ansible-builder create`, et pas
+`ansible-builder build`. Dans `~/essai-ci`, créez le dossier `recette` et, dedans,
+`execution-environment.yml` :
+
+```yaml
+---
+version: 3
+images:
+  base_image:
+    name: ghcr.io/ansible-community/community-ee-minimal:2.21.6-1
+dependencies:
+  galaxy:
+    collections:
+      - name: ansible.posix
+        version: 2.2.2
+```
+
+Depuis `~/essai-ci/recette`, lancez :
+
+```bash
+ansible-builder create
+```
+
+```text
+Complete! The build context can be found at: /home/<vous>/essai-ci/recette/context
+```
+
+**Question** : qu'est-ce qui a été créé, et quelle image a été construite ?
+Regardez avec `ls -R context` et `podman images` avant de lire la réponse.
+
+<details><summary>Réponse</summary>
+
+Un dossier `context/`, avec un `Containerfile` et un sous-dossier `_build/` qui
+porte `requirements.yml` et les scripts d'installation. Aucune image : `create`
+ne lance ni podman ni docker, et la liste de `podman images` n'a pas bougé.
+C'est `ansible-builder build` qui enchaîne `create` puis la construction.
+
+</details>
+
+Supprimez `context/`, puis remplacez `dependencies:` par `dependences:` dans la
+recette. **Prédisez** ce que fera `ansible-builder create`, puis lancez-le
+suivi de `echo $?`.
+
+<details><summary>Réponse</summary>
+
+Il échoue avec le code de retour 1 et ne crée pas `context/`. La sortie est
+une longue trace Python ; le message utile est sur la dernière ligne :
+
+```text
+ansible_builder.exceptions.DefinitionError: Additional properties are not allowed ('dependences' was unexpected)
+```
+
+</details>
+
+Remettez `dependencies:`. **Observation** : `create` contrôle la forme de la
+recette (clés connues, version du schéma, fichiers de dépendances présents),
+sans télécharger d'image. Il ne contrôle pas tout : une faute à l'intérieur de
+`galaxy:`, par exemple `collection:` au lieu de `collections:`, passe sans
+erreur et ne se verrait qu'à la construction. Le challenge s'en sert comme
+contrôle rapide sur chaque pull request, avec la lecture du dépôt pour seul
+droit.
+
+## 📚 Exercice 6 : le jeton après le checkout
 
 Par défaut, `actions/checkout` garde le jeton du job après avoir récupéré le
-code. Sous l'étape `uses: actions/checkout@v4`, ajoutez une clé `with:` avec
-`persist-credentials: false`. Relancez `actionlint` : il rend toujours 0.
+code. Sous l'étape `uses: actions/checkout@v4` du job `saluer`, ajoutez une clé
+`with:` avec `persist-credentials: false`. Relancez `actionlint` : il rend
+toujours 0.
 
 **Question** : sans ce réglage, à quoi sert ce jeton gardé, et qui peut s'en
 servir ?
@@ -215,23 +347,25 @@ servir ?
 Le README de `actions/checkout` l'explique : le jeton est conservé dans la
 configuration git locale pour que les étapes suivantes puissent lancer des
 commandes git authentifiées, par exemple `git push`. Il n'est retiré qu'au
-nettoyage de fin de job. Toute étape qui suit le checkout peut donc pousser
-avec lui, y compris le code d'une action tierce ou un script compromis. Depuis
-la version 6 de l'action, le jeton n'est plus écrit directement dans
-`.git/config` mais dans un fichier à part, sous `$RUNNER_TEMP` : il reste
-utilisable de la même façon. Un pipeline qui ne pousse rien par git n'en a
-aucun besoin.
+nettoyage de fin de job. Toute étape qui suit le checkout peut donc s'en
+servir, avec les droits du job : lire le dépôt avec `contents: read`, pousser
+avec `contents: write`. Cela vaut aussi pour le code d'une action tierce ou
+d'un script compromis. Où il est rangé dépend de la version de l'action : en
+v4, celle de `saluer.yml`, il est écrit dans `.git/config` ; depuis la v6, donc
+avec la v7 du challenge, il est dans un fichier à part sous `$RUNNER_TEMP`, et
+reste utilisable de la même façon. Un job qui ne lance aucune commande git
+authentifiée n'en a aucun besoin.
 
 </details>
 
-🔍 **Observation** : actionlint n'a rien dit sur `actions/checkout@v4`. Il
+**Observation** : actionlint n'a rien dit sur `actions/checkout@v4`. Il
 vérifie la syntaxe, les droits et les expressions, pas l'épinglage. Il signale
 seulement une version trop ancienne pour les runners de GitHub, par exemple
 `actions/checkout@v2`. Remplacez `v4` par `v2` et relancez pour le voir, puis
 remettez `v4`. Le contrôle de l'épinglage, c'est le `git ls-remote` de
 l'exercice 1.
 
-## 📚 Exercice 5 : un scan qui bloque
+## 📚 Exercice 7 : un scan qui bloque
 
 Une image ancienne va servir de cobaye : `alpine:3.10`, une version d'Alpine
 qui ne reçoit plus de correctifs. Trivy télécharge l'image lui-même, rien
@@ -277,12 +411,12 @@ régulièrement en CI, même quand sa recette ne change pas.
 
 </details>
 
-🔍 **Observation** : le début du rapport signale aussi que Trivy cherche les
+**Observation** : le début du rapport signale aussi que Trivy cherche les
 secrets dans l'image (`[secret] Secret scanning is
 enabled`). L'option `--scanners vuln` limite le scan aux vulnérabilités, ce qui
 le rend plus rapide.
 
-## 📚 Exercice 6 : enchaîner des jobs GitLab CI
+## 📚 Exercice 8 : enchaîner des jobs GitLab CI
 
 GitLab range les jobs en **stages** joués dans l'ordre. La clé `needs:`
 précise de quels jobs un job dépend : il démarre dès qu'ils ont réussi, sans
@@ -319,8 +453,8 @@ et `needs: [paquet]`.
 
 </details>
 
-Aucun outil local ne valide un `.gitlab-ci.yml` : c'est GitLab qui le fait, au
-push ou dans l'éditeur de pipeline. Voici trois variantes du job `paquet`.
+actionlint ne lit pas `.gitlab-ci.yml` : c'est GitLab qui le valide, au push ou
+dans l'éditeur de pipeline. Voici trois variantes du job `paquet`.
 **Prédisez** pour chacune si GitLab accepte le fichier.
 
 1. `needs: [envoi]`
@@ -340,20 +474,57 @@ push ou dans l'éditeur de pipeline. Voici trois variantes du job `paquet`.
 
 </details>
 
-🔍 **Observation** : la règle `if: $CI_COMMIT_TAG` ne garde le job `envoi`
+Reprenez le fichier corrigé. Le job `paquet` produit un fichier : remplacez son
+`script:` par `[echo build > paquet.txt]`, et celui d'`envoi` par
+`[cat paquet.txt]`. **Prédisez** : dans un pipeline lancé par un tag, `envoi`
+trouve-t-il `paquet.txt` ?
+
+<details><summary>Réponse</summary>
+
+Non. Chaque job démarre dans son propre environnement, à partir du contenu du
+dépôt : un fichier écrit par un autre job n'y est pas. `cat` échoue, et le job
+`envoi` aussi.
+Pour transmettre le fichier, `paquet` doit le déclarer comme artefact :
+
+```yaml
+  artifacts:
+    paths: [paquet.txt]
+```
+
+GitLab le conserve alors et le dépose dans les jobs suivants. Un job qui déclare
+`needs:` ne reçoit que les artefacts des jobs qu'il attend : si un job
+intermédiaire s'intercale, il doit redéclarer le fichier pour le faire suivre.
+
+</details>
+
+Dans le challenge, le fichier à transmettre est l'image elle-même :
+`podman save` l'écrit en archive dans le job de construction, et
+`podman load` la recharge dans le job qui la pousse.
+
+**Observation** : la règle `if: $CI_COMMIT_TAG` ne garde le job `envoi`
 que dans les pipelines lancés par un tag. Une branche ou une merge request ne
-publie rien.
+publie rien. Le job qui signe sans clé a besoin, en plus, d'un jeton OIDC que
+GitLab ne fournit que sur demande : la clé `id_tokens:` déclare ce jeton et son
+audience, `aud: sigstore` pour cosign.
 
 ## 🧹 Nettoyage
+
+La base de vulnérabilités de Trivy est dans `~/.cache/trivy`, commune à tous
+vos scans. Si vous voulez récupérer la place, supprimez-la tant que vous êtes
+encore dans `~/essai-ci`, le seul dossier où Trivy est installé :
+
+```bash
+trivy clean --vuln-db
+```
+
+Le prochain scan la téléchargera de nouveau. Retirez ensuite le dossier
+d'essai, et placez-vous dans le dossier du challenge :
 
 ```bash
 cd ~
 rm -rf ~/essai-ci
+cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
 ```
-
-La base de vulnérabilités de Trivy reste dans `~/.cache/trivy`, commune à tous
-vos scans. `trivy clean --vuln-db` la supprime si vous voulez récupérer la
-place. Le prochain scan la téléchargera de nouveau.
 
 ## 🔍 Observations à noter
 
@@ -362,9 +533,14 @@ place. Le prochain scan la téléchargera de nouveau.
 - Une valeur écrite par un tiers passe par `env:`, jamais directement dans
   `run:`.
 - `permissions: {}` en haut du workflow, puis les droits utiles job par job.
-- actionlint ne contrôle pas l'épinglage des actions.
+- actionlint ne contrôle pas l'épinglage des actions, et il lui faut le chemin
+  du fichier hors de la racine d'un dépôt git.
+- `needs:` fixe l'ordre des jobs, `if:` décide si un job tourne.
+- `ansible-builder create` écrit le contexte de construction, sans construire
+  d'image.
 - Trivy ne fait échouer un job qu'avec `--exit-code 1`.
 - `needs: []` libère un job de toute dépendance.
+- Un fichier ne passe d'un job GitLab à l'autre que déclaré dans `artifacts:`.
 
 ## 🤔 Questions de réflexion
 

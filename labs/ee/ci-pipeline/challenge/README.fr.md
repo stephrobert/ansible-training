@@ -27,7 +27,7 @@ recette de l'EE (`execution-environment.yml` et ses fichiers de dépendances).
 | Permissions | `{}` au niveau du workflow. |
 | Job `controler` | Seulement `contents: read`. Il lance `ansible-builder create` sur la recette. |
 | Job `publier` | Attend `controler` (`needs:`), ne tourne que pour un tag (`if:` sur `github.ref`). Droits : `contents: read`, `packages: write`, `id-token: write`, et rien d'autre. |
-| Ordre dans `publier` | Construire, scanner avec Trivy en bloquant sur `HIGH` et `CRITICAL`, pousser vers `ghcr.io`, puis signer avec `cosign sign`. |
+| Ordre dans `publier` | Construire (`ansible-builder build`, `docker build` ou `podman build`), scanner avec Trivy en bloquant sur `HIGH` et `CRITICAL`, pousser vers `ghcr.io` avec `docker push` ou `podman push`, puis signer avec `cosign sign`. |
 | Checkout | `persist-credentials: false` dans chaque job. |
 | Actions | Chaque `uses:` épinglé sur le SHA du **commit** d'un tag réel de l'action. |
 | Syntaxe | `actionlint` ne signale rien. |
@@ -38,7 +38,10 @@ recette de l'EE (`execution-environment.yml` et ses fichiers de dépendances).
 | --- | --- |
 | Stages | `controle`, `build`, `scan`, `push`, `sign`, dans cet ordre. |
 | Jobs | Un job par stage. Chaque job n'attend que celui du stage précédent (`needs:`). |
-| Scan | Trivy avec `--exit-code 1`. |
+| Image entre les jobs | Chaque job tourne dans son propre conteneur : l'image construite par `build` n'existe plus dans le job suivant. `build` l'enregistre en archive (`podman save` ou `docker save`) et la déclare dans `artifacts: paths:`. |
+| Scan | Trivy lit l'archive (`trivy image --input …`) avec `--exit-code 1`, et redéclare l'archive en artefact : `push` n'attend que le scan. |
+| Push | Charge l'archive (`podman load` ou `docker load`), puis la pousse. |
+| Signature | `cosign sign`, avec un jeton OIDC demandé par `id_tokens:` (audience `aud: sigstore`). |
 | Push et signature | Seulement pour un tag : `rules:` avec `if: $CI_COMMIT_TAG`. |
 
 Les tests lisent la structure des deux fichiers. Ils lancent aussi `actionlint`
