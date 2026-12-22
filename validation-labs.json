@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-22 13:12:35",
+  "genere_le": "2026-12-22 14:15:07",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
@@ -202,7 +202,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 44.3,
+      "duree_s": 39.7,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-22"
@@ -478,7 +478,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 42.0,
+      "duree_s": 45.2,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-22"
@@ -1114,10 +1114,10 @@
       "score_avant": 6,
       "score_apres": null,
       "tests": null,
-      "duree_s": 128.9,
+      "duree_s": 77.4,
       "traces": [],
       "pourquoi": "2 test(s) sur 34 passent AVANT tout travail. Un test vert sur l'état de départ n'est pas un test, c'est une hypothèse du setup.",
-      "date": "2026-12-21"
+      "date": "2026-12-22"
     },
     "rhce-mock-ex294-2": {
       "id": "rhce-mock-ex294-2",
