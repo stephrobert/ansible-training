@@ -1,0 +1,63 @@
+---
+id: epreuve-converger-un-serveur-web
+title: "Assessment: converge a web server with an idempotent playbook"
+description: "Write a playbook that installs nginx on the webservers group, opens http, serves a page naming each host and creates only the accounts of a variables file that are not disabled, then repairs a drift and converges with changed=0 on the second run."
+section: epreuve
+level: l1
+difficulty: intermediate
+lab_type: capstone
+exam_passing_score: 80
+feedback: verdict
+estimated_time: "1h"
+skills:
+  - playbook-authoring
+  - inventory-groups
+  - variables
+  - conditionals
+  - loops
+  - idempotence
+  - firewalld
+distros:
+  - alma9
+doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/parcours/
+runtime:
+  type: vm
+  targets:
+    - name: control
+      host: control-node.lab
+      label_en: "AlmaLinux 9 control node"
+      label_fr: "Control node AlmaLinux 9"
+      roles:
+        web1: web1.lab
+        web2: web2.lab
+        db1: db1.lab
+  default: control
+criteria:
+  - id: serveur-web
+    tests: [test_nginx_installe_actif_et_active]
+    label: nginx is installed, running and enabled on web1 and web2
+  - id: pare-feu
+    tests: [test_http_ouvert_runtime_et_permanent]
+    label: http is open now and permanently on web1 and web2
+  - id: page-servie
+    tests: [test_page_servie_porte_le_nom_d_hote]
+    label: each machine serves a page with its own host name
+  - id: comptes
+    tests: [test_comptes_actifs_seulement]
+    label: only the accounts that are not disabled exist
+  - id: derive
+    tests: [test_le_playbook_repare_une_derive]
+    label: the playbook repairs a state undone by hand
+  - id: liste-de-comptes
+    tests: [test_le_playbook_lit_la_liste_de_comptes]
+    label: the playbook follows the accounts list it is given
+  - id: idempotence
+    tests: [test_second_passage_sans_changement]
+    label: a second run changes nothing on web1 and web2
+  - id: groupe-webservers
+    tests: [test_seul_le_groupe_webservers_est_vise]
+    label: only the webservers group is targeted, an unreachable host stops nothing
+validation:
+  functional: true
+  security: false
+  persistence_after_reboot: false

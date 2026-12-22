@@ -1531,3 +1531,6 @@ def assert_idempotent(test_file):
 # Renseigné après la définition : les labs dont l'inventaire est le livrable.
 _INVENTORY_LABS["rhce/mock-ex294"] = _inventory_args
 _INVENTORY_LABS["rhce/mock-ex294-2"] = _inventory_args
+# L'épreuve A1 fournit un inventaire sans groupe webservers : le compléter
+# fait partie du travail, donc la référence vit chiffrée sous solution/.
+_INVENTORY_LABS["epreuve/converger-un-serveur-web"] = _inventory_args

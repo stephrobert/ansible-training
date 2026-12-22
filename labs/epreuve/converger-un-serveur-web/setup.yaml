@@ -1,0 +1,77 @@
+---
+# Mise en place de l'épreuve converger-un-serveur-web.
+#
+# Ce playbook DÉFAIT l'état que l'épreuve demande : sans serveur web, port http
+# fermé, comptes absents. Il est rejouable, l'apprenant peut recommencer
+# autant qu'il veut. Sans lui, un passage précédent laisserait les tests verts
+# avant que la moindre ligne soit écrite.
+# db1 n'est pas dans le groupe webservers : il est remis à zéro lui aussi,
+# pour qu'un playbook qui viserait tous les hôtes ne laisse rien derrière lui.
+- name: Remettre web1, web2 et db1 à l'état de départ de l'épreuve
+  hosts: lab_web1:lab_web2:lab_db1
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Arrêter les serveurs web présents
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - nginx
+        - httpd
+      # Un service absent est l'état voulu.
+      failed_when: false
+
+    - name: Désinstaller nginx et httpd
+      ansible.builtin.dnf:
+        name:
+          - nginx
+          - nginx-core
+          - nginx-filesystem
+          - httpd
+        state: absent
+        autoremove: true
+
+    - name: Retirer la page laissée par un passage précédent
+      ansible.builtin.file:
+        path: /usr/share/nginx/html
+        state: absent
+
+    - name: Fermer http en permanent
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        state: disabled
+
+    - name: Fermer http dans le pare-feu en cours
+      ansible.posix.firewalld:
+        service: http
+        immediate: true
+        state: disabled
+
+    - name: Retirer les comptes du fichier de variables et de la variante
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+      loop:
+        - noemie
+        - bastien
+        - karim
+        # La liste de remplacement que les tests passent par -e.
+        - lucie
+        - theo
+
+- name: Présenter l'épreuve
+  hosts: lab_target
+  gather_facts: false
+  tasks:
+    - name: Ce que l'épreuve attend
+      ansible.builtin.debug:
+        msg: >-
+          Écrivez un playbook qui installe nginx sur le groupe webservers,
+          ouvre http, sert une page qui nomme chaque machine et crée les comptes
+          qui ne sont pas désactivés, puis converge avec changed=0 au second
+          passage.
+      run_once: true

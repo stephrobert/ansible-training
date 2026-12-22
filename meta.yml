@@ -327,6 +327,14 @@ sections:
       - rhce/mock-ex294
       - rhce/mock-ex294-2
 
+  - id: epreuve
+    title: "Assessments"
+    description: >-
+      Graded assessments with no hints: you deliver, the tests check the state
+      of the machines.
+    labs:
+      - epreuve/converger-un-serveur-web
+
 # Envoi des preuves vers le compte facultatif du site, par `dsoxlab login` puis
 # `dsoxlab push`. Rien ne part sans ces deux gestes de l'apprenant. Toutes ces
 # valeurs sont publiques : le client Cognito de la CLI est un client public

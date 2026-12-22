@@ -138,3 +138,9 @@ sections:
     title: "Examen RHCE EX294"
     description: >-
       Mocks examen complets 4h, 19 tâches chacun, validées par pytest.
+
+  - id: epreuve
+    title: "Épreuves"
+    description: >-
+      Épreuves notées, sans indice : vous livrez, les tests vérifient l'état
+      des machines.
