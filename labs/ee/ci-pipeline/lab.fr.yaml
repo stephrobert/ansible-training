@@ -1,4 +1,4 @@
 ---
 id: ee-ci-pipeline
 title: "Pipeline CI/CD pour Execution Environments"
-description: "Builder un EE en CI, le scanner avec Trivy en mode bloquant, le signer avec cosign keyless et le publier, actions épinglées par SHA et permissions minimales."
+description: "Écrire les pipelines GitHub Actions et GitLab CI d'un EE : contrôle de la recette à chaque pull request, puis, pour un tag, construction, scan Trivy bloquant, push et signature cosign. Actions épinglées sur le SHA du commit de leur tag, droits au plus juste par job."

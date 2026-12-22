@@ -82,7 +82,12 @@
 #                 workflows GitHub, c'est la seule preuve de comportement de
 #                 ces labs)
 "pipx:tox" = "4"
-"aqua:rhysd/actionlint" = "1"
+"aqua:rhysd/actionlint" = "1.7.12"
+
+# Le cours de ee/ci-pipeline fait lancer Trivy en local et lire son code de
+# retour. Version exacte, la dernière publiée au 2026-12-22 : la base de
+# vulnérabilités, elle, se télécharge au premier scan et change chaque jour.
+"aqua:aquasecurity/trivy" = "0.77.0"
 
 [env]
 # ansible.cfg vit à la racine : mise garantit qu'on le trouve quel que soit le

@@ -2,90 +2,69 @@
 
 ## La situation
 
-L'EE sur mesure fait tourner toute la production, et il a été construit sur un
-portable l'automne dernier. Depuis, son image de base a accumulé des CVE
-critiques, personne ne l'a reconstruit parce que personne n'en est propriétaire,
-et personne ne peut prouver que l'image du registre est bien celle qui a été
-construite : elle a été poussée depuis un poste avec un token personnel. Un
-artefact qui fait tourner tout un parc ne peut pas sortir de l'après-midi de
-quelqu'un.
+L'EE de l'équipe fait tourner toute la production. Il a été construit sur un
+portable l'automne dernier et poussé avec un jeton personnel. Depuis, personne
+ne l'a reconstruit, et personne ne peut prouver que l'image du registre est
+celle qui a été construite.
 
-Votre mission, depuis le répertoire du projet :
+L'équipe veut deux choses de la CI :
 
-1. Construire l'EE en **CI** plutôt que sur un poste, pour qu'un rebuild soit à un
-   commit de distance et que l'horloge des CVE cesse de tourner sans surveillance.
-2. **Scanner l'image et bloquer dessus** : un build qui trouve des vulnérabilités
-   hautes ou critiques doit faire échouer le pipeline, pas prévenir dans un log
-   que personne ne lit.
-3. **Signer l'image** en keyless, pour que les consommateurs vérifient que
-   l'artefact vient de votre pipeline et non d'un poste, puis la publier.
-4. Durcir le pipeline lui-même : **épingler les actions tierces par SHA de
-   commit**, garder des permissions globales vides et n'accorder à chaque job que
-   son strict nécessaire, sans laisser d'identifiants derrière le checkout.
+- à chaque **pull request**, un contrôle rapide de la recette, qui ne peut rien
+  écrire nulle part ;
+- à chaque **tag `v*`**, une publication complète : construction, scan
+  bloquant, push, puis signature. Elle ne part que si le contrôle est passé.
 
-La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions
+Les deux pipelines sont livrés en squelette dans `challenge/work/`, avec la
+recette de l'EE (`execution-environment.yml` et ses fichiers de dépendances).
 
-## 🎯 Challenge — Pipeline CI complet pour builder + signer un EE
+## Ce qui est attendu
 
-### ✅ Objectif
+### `.github/workflows/build-ee.yml`
 
-Écrire 2 pipelines CI (GitHub Actions + GitLab CI) qui buildent,
-scannent et signent un EE de production. Les deux fichiers sont livrés en
-**squelette** (des `???`) : c'est vous qui écrivez chaque étape.
-
-| Fichier | Attente |
+| Point | Attendu |
 | --- | --- |
-| `.github/workflows/build-ee.yml` | Actions externes épinglées par **SHA 40 caractères**. `permissions: {}` au global, réélargies dans le job (dont `id-token: write` pour cosign). `persist-credentials: false`. Scan **Trivy** avec `exit-code: '1'`. **Signature `cosign`**. |
-| `.gitlab-ci.yml` | 4 stages `build`, `scan`, `push`, `sign`, avec un job par stage. |
-| `execution-environment.yml` | Livré. Doit déclarer `version: 3` (schéma builder v3). |
+| Déclencheurs | `pull_request`, et `push` limité aux tags `v*`. Un push de branche ne lance rien. |
+| Permissions | `{}` au niveau du workflow. |
+| Job `controler` | Seulement `contents: read`. Il lance `ansible-builder create` sur la recette. |
+| Job `publier` | Attend `controler` (`needs:`), ne tourne que pour un tag (`if:` sur `github.ref`). Droits : `contents: read`, `packages: write`, `id-token: write`, et rien d'autre. |
+| Ordre dans `publier` | Construire (`ansible-builder build`, `docker build` ou `podman build`), scanner avec Trivy en bloquant sur `HIGH` et `CRITICAL`, se connecter à `ghcr.io` (`docker login` ou `podman login`, avec le jeton du job), pousser vers `ghcr.io` avec `docker push` ou `podman push`, puis signer avec `cosign sign`. |
+| Checkout | `persist-credentials: false` dans chaque job. |
+| Actions | Chaque `uses:` épinglé sur le SHA du **commit** d'un tag réel de l'action. |
+| Syntaxe | `actionlint` ne signale rien. |
 
-### 🧩 Bloqué ?
+### `.gitlab-ci.yml`
+
+| Point | Attendu |
+| --- | --- |
+| Stages | `controle`, `build`, `scan`, `push`, `sign`, dans cet ordre. |
+| Jobs | Un job par stage. Chaque job n'attend que celui du stage précédent (`needs:`). |
+| Contrôle | Le job du stage `controle` lance `ansible-builder create` sur la recette. |
+| Image entre les jobs | Chaque job tourne dans son propre conteneur : l'image construite par `build` n'existe plus dans le job suivant. `build` l'enregistre en archive (`podman save` ou `docker save`) et la déclare dans `artifacts: paths:`. |
+| Scan | Trivy lit l'archive (`trivy image --input …`) avec `--exit-code 1`, et redéclare l'archive en artefact : `push` n'attend que le scan. |
+| Push | Charge l'archive (`podman load` ou `docker load`), se connecte au registre du projet (`podman login`, avec `$CI_REGISTRY_USER` et `$CI_REGISTRY_PASSWORD`), puis pousse l'image. |
+| Signature | Se connecte lui aussi au registre (`cosign login`), car la signature y est écrite, puis lance `cosign sign`. Il demande un jeton OIDC : sous `id_tokens:`, un jeton nommé `SIGSTORE_ID_TOKEN`, d'audience `aud: sigstore`. |
+| Push et signature | Seulement pour un tag : `rules:` avec `if: $CI_COMMIT_TAG`, et aucune autre règle. |
+
+Les tests lisent la structure des deux fichiers. Ils lancent aussi `actionlint`
+et comparent chaque SHA aux tags de l'action, par `git ls-remote`. Ce dernier
+contrôle demande un accès à github.com.
+
+## Bloqué ?
 
 ```bash
 dsoxlab hint ee-ci-pipeline
 ```
 
-Les indices sont progressifs et **coûtent des points** : le premier oriente, le
-dernier débloque.
+Les indices sont progressifs et coûtent des points.
 
-### 🚀 Lancement
-
-Le pipeline tourne sur PR / tag, pas localement. Validez au moins le
-workflow GitHub avec `actionlint .github/workflows/build-ee.yml` : pytest
-le lance aussi si le binaire est présent.
-
-### 📓 Journal de commandes
-
-Quand vos deux pipelines sont prêts, consignez dans `challenge/solution.sh`
-les commandes utilisées (recherche des SHA via `gh api`, run `actionlint`).
-Ce journal doit exister pour que pytest s'exécute :
+## Validation
 
 ```bash
-chmod +x challenge/solution.sh
+dsoxlab check ee-ci-pipeline
 ```
 
-### 🧪 Validation
-
-```bash
-pytest -v labs/ee/ci-pipeline/challenge/tests/
-```
-
-Le test valide la **sémantique** des deux fichiers CI (épinglage SHA,
-permissions, Trivy bloquant, cosign, 4 stages) et exécute actionlint si
-disponible.
-
-### 🧹 Reset
+## Remise à zéro
 
 ```bash
 dsoxlab clean ee-ci-pipeline
 ```
-
-### 💡 Pour aller plus loin
-
-- **Renovate / Dependabot** : auto-update des SHA pinnés (avec PR).
-- **Reusable workflows** : factoriser le build EE entre plusieurs repos.
-- **Vault des secrets `cosign`** : preferer la signature **keyless OIDC**
-  (pas de clé privée à manipuler).
-- **Provenance SLSA-3** : ajouter `actions/attest-build-provenance` pour
-  l'attestation SLSA.

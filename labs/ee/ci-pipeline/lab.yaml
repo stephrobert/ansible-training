@@ -1,7 +1,7 @@
 ---
 id: ee-ci-pipeline
 title: "CI/CD pipeline for Execution Environments"
-description: "Build an EE in CI, scan it with Trivy in blocking mode, sign it with keyless cosign and publish it, with SHA-pinned actions and least-privilege permissions."
+description: "Write the GitHub Actions and GitLab CI pipelines of an EE: a recipe check on every pull request, then, for a tag, build, blocking Trivy scan, push and cosign signature. Actions pinned to the commit SHA of their tag, least-privilege permissions per job."
 section: ee
 level: l3
 difficulty: advanced
@@ -20,6 +20,13 @@ track:
 runtime:
   type: shell
   workdir: challenge/work
+  fixtures:
+    - .github/workflows/build-ee.yml
+    - .gitlab-ci.yml
+    - execution-environment.yml
+    - requirements.yml
+    - requirements.txt
+    - bindep.txt
 validation:
   functional: true
   security: false
