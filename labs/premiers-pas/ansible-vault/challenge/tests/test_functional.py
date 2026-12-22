@@ -12,14 +12,28 @@ from pathlib import Path
 
 import pytest
 
-from conftest import assert_idempotent, lab_artifact, lab_host, message
+from conftest import REPO_ROOT, assert_idempotent, lab_artifact, lab_host, message
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/db1-app.conf"
 
 LAB_ROOT = Path(__file__).resolve().parents[2]
 CHALLENGE_DIR = LAB_ROOT / "challenge"
-VAULT_PASSWORD_FILE = CHALLENGE_DIR / ".vault_password"
+
+
+def _vault_password_file():
+    """Le fichier de mot de passe qui a réellement servi.
+
+    Celui que l'énoncé demande de créer dans challenge/, s'il existe. Sinon,
+    le `.vault-pass` du dépôt, qui a servi à rejouer la référence. L'apprenant
+    ne l'a jamais, et `valider-labs.py` l'écarte pour son premier check :
+    il ne fait donc jamais passer un travail qui n'existe pas.
+    """
+    learner = CHALLENGE_DIR / ".vault_password"
+    depot = REPO_ROOT / ".vault-pass"
+    if learner.exists() or not depot.exists():
+        return learner
+    return depot
 
 
 @pytest.fixture(scope="module")
@@ -28,39 +42,49 @@ def host():
 
 
 def test_vault_password_file_exists():
-    assert VAULT_PASSWORD_FILE.exists(), message(
-        en=f"{VAULT_PASSWORD_FILE} missing: create it with "
-        f"`echo 'my-password' > {VAULT_PASSWORD_FILE} && chmod 0600`.",
-        fr=f"{VAULT_PASSWORD_FILE} absent — créez-le avec "
-        f"`echo 'mon-mdp' > {VAULT_PASSWORD_FILE} && chmod 0600`.",
+    password_file = _vault_password_file()
+    assert password_file.exists(), message(
+        en=f"{password_file} missing: the vault password lives in this "
+        "file, in the challenge/ folder of the lab.",
+        fr=f"{password_file} absent : le mot de passe vault vit dans ce "
+        "fichier, dans le dossier challenge/ du lab.",
     )
 
 
 def test_vault_password_file_mode_0600():
     """Le fichier de mot de passe vault doit avoir mode 0600 (sécurité)."""
-    mode = stat.S_IMODE(os.stat(VAULT_PASSWORD_FILE).st_mode)
+    password_file = _vault_password_file()
+    assert password_file.exists(), message(
+        en=f"{password_file} missing: nothing to check.",
+        fr=f"{password_file} absent : rien à vérifier.",
+    )
+    mode = stat.S_IMODE(os.stat(password_file).st_mode)
     assert mode == 0o600, message(
-        en=f"{VAULT_PASSWORD_FILE} must be mode 0600, seen: {oct(mode)}. "
-        f"Run: chmod 0600 {VAULT_PASSWORD_FILE}",
-        fr=f"{VAULT_PASSWORD_FILE} doit avoir mode 0600, vu : {oct(mode)}. "
-        f"Lancer : chmod 0600 {VAULT_PASSWORD_FILE}",
+        en=f"{password_file} must be readable by you only (0600), seen: {oct(mode)}.",
+        fr=f"{password_file} doit n'être lisible que par vous (0600), vu : {oct(mode)}.",
     )
 
 
 def test_secrets_file_is_encrypted():
     """Le fichier de secrets réellement en jeu doit être chiffré.
 
-    On vérifie l'artefact que le playbook a CONSOMMÉ : celui de l'apprenant
-    s'il existe, la référence du formateur sinon. Coder challenge/files/ en dur
-    rendait ce test infaisable en mode formateur, où l'apprenant n'existe pas.
+    En mode apprenant, seul challenge/files/app_secrets.yml compte. En mode
+    formateur, la référence rejouée.
     """
     secrets = lab_artifact(__file__, "files/app_secrets.yml")
-    head = secrets.read_text().splitlines()[0] if secrets.read_text() else ""
+    assert secrets.exists(), message(
+        en=f"{secrets} missing: the three secrets live in this YAML file, "
+        "encrypted with ansible-vault.",
+        fr=f"{secrets} absent : les trois secrets vivent dans ce fichier "
+        "YAML, chiffré avec ansible-vault.",
+    )
+    text = secrets.read_text()
+    head = text.splitlines()[0] if text else ""
     assert head.startswith("$ANSIBLE_VAULT"), message(
-        en=f"{secrets} is not encrypted. Run: "
-        f"ansible-vault encrypt {secrets} --vault-password-file=...",
-        fr=f"{secrets} n'est pas chiffré. Lancer : "
-        f"ansible-vault encrypt {secrets} --vault-password-file=…",
+        en=f"{secrets} is not encrypted: its first line must be the "
+        "$ANSIBLE_VAULT header.",
+        fr=f"{secrets} n'est pas chiffré : sa première ligne doit être "
+        "l'en-tête $ANSIBLE_VAULT.",
     )
 
 

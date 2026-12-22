@@ -16,3 +16,19 @@
         path: "/tmp/db1-app.conf"
         state: "absent"
       failed_when: false
+
+# `dsoxlab clean` remet aussi à zéro le travail local de l'apprenant. Le setup,
+# lui, n'y touche pas : relancer `run` pour remettre db1 en état ne doit pas
+# effacer un fichier de secrets ou de mot de passe sans prévenir.
+- name: Cleanup ansible-vault lab (poste)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove the learner's local files (ansible-vault)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/challenge/{{ item }}"
+        state: absent
+      loop:
+        - .vault_password
+        - files/app_secrets.yml

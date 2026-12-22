@@ -82,6 +82,11 @@ The `pytest+testinfra` test validates:
 dsoxlab clean premiers-pas-ansible-vault
 ```
 
+`clean` removes `/tmp/db1-app.conf` on db1.lab, **and also** your files
+`challenge/.vault_password` and `challenge/files/app_secrets.yml`. To reset
+only db1.lab without losing your work, run
+`dsoxlab run premiers-pas-ansible-vault` again.
+
 ### 💡 Going further
 
 - **`ANSIBLE_VAULT_PASSWORD_FILE=…`** in `.env` or the workstation's

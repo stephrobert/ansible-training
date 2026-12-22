@@ -220,10 +220,6 @@ _PRE_CLEANUPS = {
 # Args additionnels à passer à ansible-playbook par lab.
 # Les clés sont au format "<section>/<lab>".
 _EXTRA_ARGS = {
-    "premiers-pas/ansible-vault": [
-        "--vault-password-file",
-        "labs/premiers-pas/ansible-vault/challenge/.vault_password",
-    ],
     "ecrire-code/tags": ["--tags", "configuration"],
     "ecrire-code/variables-base": [
         "--extra-vars", "service_name=production-api db_max_connections=500",
@@ -1406,8 +1402,17 @@ def lab_artifact(test_file, relpath):
         test_file: __file__ du test appelant.
         relpath: chemin relatif, ex : "files/app_secrets.yml".
 
+    La référence ne compte que là où elle a pu servir : quand `.vault-pass`
+    est présent. Toutes les références du dépôt sont chiffrées par Vault, et
+    sans ce mot de passe aucune n'a pu être rejouée. L'apprenant ne l'a
+    jamais, et `valider-labs.py` l'écarte pour son premier check. Sans cette
+    condition, un test sur l'en-tête `$ANSIBLE_VAULT` lisait la référence et
+    passait avant tout travail.
+
     Returns:
-        Path de l'artefact en jeu. Skippe le module si aucun n'existe.
+        Path de l'artefact en jeu : `challenge/<relpath>` quand la référence ne
+        compte pas, même s'il n'existe pas encore. C'est au test de dire quoi
+        créer.
     """
     lab_root = _find_lab_root(Path(test_file))
     if lab_root is None:
@@ -1415,9 +1420,9 @@ def lab_artifact(test_file, relpath):
     lab_name = _lab_key(lab_root)
 
     learner = lab_root / "challenge" / relpath
-    if learner.exists():
-        return learner
     reference = REPO_ROOT / "solution" / lab_name / relpath
+    if learner.exists() or not (REPO_ROOT / ".vault-pass").exists():
+        return learner
     if reference.exists():
         return reference
     pytest.skip(
