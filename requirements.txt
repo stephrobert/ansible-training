@@ -3,7 +3,8 @@
 #
 # Ce fichier recopie mise.toml, qui fait foi : une version changée ici seule
 # n'installe rien. Chaîne éprouvée le 2026-12-21 : ansible-core 2.21.7,
-# ansible-lint 26.11.1.
+# ansible-lint 26.11.1 ; molecule 26.12.0, ansible-navigator 26.11.1 et
+# ansible-builder 3.2.0 épinglés le 2026-12-22.
 # Chaque outil est installé dans son propre environnement isolé via pipx
 # pour éviter les conflits avec les autres labs Python du poste.
 
@@ -14,9 +15,10 @@ ansible-core==2.21.7
 # l'importe depuis l'interpréteur du contrôleur. Il se compile, donc libvirt-dev
 # et pkg-config doivent venir de la distribution.
 libvirt-python>=12.8.0
-ansible-navigator>=25,<26
+ansible-navigator==26.11.1
+ansible-builder==3.2.0
 ansible-lint==26.11.1
-molecule>=26,<27
+molecule==26.12.0
 molecule-plugins[docker,libvirt]
 yamllint>=1.35,<1.36
 
