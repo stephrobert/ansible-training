@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-22 10:41:00",
+  "genere_le": "2026-12-22 13:12:35",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
@@ -554,6 +554,18 @@
       "traces": [],
       "pourquoi": "2 test(s) sur 5 passent AVANT tout travail. Un test vert sur l'état de départ n'est pas un test, c'est une hypothèse du setup.",
       "date": "2026-12-21"
+    },
+    "epreuve-converger-un-serveur-web": {
+      "id": "epreuve-converger-un-serveur-web",
+      "chemin": "epreuve/converger-un-serveur-web",
+      "verdict": "VALIDE",
+      "score_avant": 0,
+      "score_apres": 100,
+      "tests": "8/8",
+      "duree_s": 162.5,
+      "traces": [],
+      "pourquoi": "",
+      "date": "2026-12-22"
     },
     "galaxy-ansible-galaxy-cli": {
       "id": "galaxy-ansible-galaxy-cli",
