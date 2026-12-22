@@ -12,10 +12,19 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REPO_ROOT, assert_idempotent, lab_artifact, lab_host, message
+from conftest import (
+    REPO_ROOT,
+    assert_idempotent,
+    lab_artifact,
+    lab_host,
+    message,
+    run_solution,
+)
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/db1-app.conf"
+# Valeur injectée par le test no_log : jamais un vrai secret.
+TEMOIN = "temoin-no-log-4c1e9a"
 
 LAB_ROOT = Path(__file__).resolve().parents[2]
 CHALLENGE_DIR = LAB_ROOT / "challenge"
@@ -136,6 +145,32 @@ def test_db1_app_conf_secrets_not_empty(host):
                 fr=f"La valeur de '{key}' est vide dans {RESULT_FILE}. "
                 f"Le déchiffrement a-t-il bien fonctionné ?",
             )
+
+
+def test_secrets_hidden_from_output():
+    """Aucune valeur de secret ne remonte dans la sortie d'ansible-playbook.
+
+    `-v` ne montre pas le contenu écrit par `copy` ou `template` : seul
+    `--diff` le montre, et seul `no_log: true` sur la tâche le masque
+    (mesuré en ansible-core 2.21.7). On rejoue donc le playbook en
+    `--check --diff`, sans rien modifier sur db1.lab, avec une valeur témoin
+    pour `app_db_password` : les extra vars passent au-dessus de
+    `vars_files`, le contenu change, et le diff l'afficherait.
+    """
+    res = run_solution(
+        __file__, "--check", "--diff", "-e", f"app_db_password={TEMOIN}"
+    )
+    # Booléen calculé à part : sur un échec, pytest afficherait les deux
+    # opérandes, donc la sortie du diff et les autres secrets de l'apprenant.
+    secret_visible = TEMOIN in res.stdout + res.stderr
+    assert not secret_visible, message(
+        en="A secret value appears in the output of "
+        "`ansible-playbook --check --diff`: the task that writes "
+        f"{RESULT_FILE} must hide its result.",
+        fr="Une valeur de secret apparaît dans la sortie de "
+        "`ansible-playbook --check --diff` : la tâche qui écrit "
+        f"{RESULT_FILE} doit masquer son résultat.",
+    )
 
 
 def test_solution_idempotente():
