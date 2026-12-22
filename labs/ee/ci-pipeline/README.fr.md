@@ -582,12 +582,35 @@ Complétez le `???` pour un jeton que cosign pourra présenter à Sigstore.
 
 </details>
 
+Chaque job repart aussi sans identifiants : un job qui pousse doit se
+connecter au registre avant `podman push`. Imaginez que `envoi` pousse vers
+`registry.example.com`, avec l'identifiant dans la variable `$REG_USER` et le
+mot de passe dans `$REG_PASSWORD`. Complétez la ligne qui ouvre son `script:` :
+
+```yaml
+    - echo "???" | podman login -u ??? --password-stdin ???
+```
+
+<details><summary>Réponse</summary>
+
+```yaml
+    - echo "$REG_PASSWORD" | podman login -u "$REG_USER" --password-stdin registry.example.com
+```
+
+Le mot de passe arrive par l'entrée standard (`--password-stdin`). Passé en
+argument avec `-p`, il serait visible dans la liste des processus du runner.
+
+</details>
+
+`cosign login` prend les mêmes options, `-u` et `--password-stdin` : le job
+qui signe se connecte de la même façon, parce que la signature est écrite dans
+le registre.
+
 **Observation** : la règle `if: $CI_COMMIT_TAG` ne garde le job `envoi`
 que dans les pipelines lancés par un tag. Une branche ou une merge request ne
-publie rien. Chaque job repart aussi sans identifiants : le job qui pousse et
-celui qui signe se connectent chacun au registre, avec `podman login` et
-`cosign login`. GitLab leur fournit les variables `$CI_REGISTRY`,
-`$CI_REGISTRY_USER` et `$CI_REGISTRY_PASSWORD`.
+publie rien. Dans le challenge, le registre est celui du projet GitLab, qui
+fournit les variables `$CI_REGISTRY`, `$CI_REGISTRY_USER` et
+`$CI_REGISTRY_PASSWORD`.
 
 ## 🧹 Nettoyage
 

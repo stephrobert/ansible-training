@@ -575,12 +575,34 @@ for. Fill in the `???` for a token that cosign can present to Sigstore.
 
 </details>
 
+Each job also starts without credentials: a job that pushes must log in to the
+registry before `podman push`. Imagine that `envoi` pushes to
+`registry.example.com`, with the username in the `$REG_USER` variable and the
+password in `$REG_PASSWORD`. Fill in the line that opens its `script:`:
+
+```yaml
+    - echo "???" | podman login -u ??? --password-stdin ???
+```
+
+<details><summary>Answer</summary>
+
+```yaml
+    - echo "$REG_PASSWORD" | podman login -u "$REG_USER" --password-stdin registry.example.com
+```
+
+The password comes through standard input (`--password-stdin`). Passed as an
+argument with `-p`, it would show in the runner's process list.
+
+</details>
+
+`cosign login` takes the same options, `-u` and `--password-stdin`: the job
+that signs logs in the same way, because the signature is written to the
+registry.
+
 **Observation**: the `if: $CI_COMMIT_TAG` rule keeps the `envoi` job only in
-pipelines started by a tag. A branch or a merge request publishes nothing. Each
-job also starts without credentials: the job that pushes and the job that signs
-each log in to the registry, with `podman login` and `cosign login`. GitLab
-gives them the `$CI_REGISTRY`, `$CI_REGISTRY_USER` and `$CI_REGISTRY_PASSWORD`
-variables.
+pipelines started by a tag. A branch or a merge request publishes nothing. In
+the challenge, the registry is the GitLab project's own, which provides the
+`$CI_REGISTRY`, `$CI_REGISTRY_USER` and `$CI_REGISTRY_PASSWORD` variables.
 
 ## 🧹 Cleanup
 

@@ -103,13 +103,20 @@ def _graves(texte):
     return {g.strip(" '\"").upper() for g in brut.split(",") if g.strip(" '\"")}
 
 
-def _gestes(etapes):
-    """Les étapes déroulées en gestes, dans l'ordre : un `uses:`, ou chaque ligne d'un `run:`."""
-    return [
-        ligne
-        for e in etapes
-        for ligne in ([f"uses: {e['uses']}"] if e.get("uses") else str(e.get("run", "")).splitlines())
-    ]
+def _commandes(texte):
+    """Chaque commande shell d'un texte : une par ligne, et une de plus à chaque `&&` ou `;`."""
+    return [c.strip() for ligne in texte.splitlines() for c in re.split(r"&&|;", ligne) if c.strip()]
+
+
+def _gestes(etapes, *environnements):
+    """Les étapes déroulées en gestes, dans l'ordre : un `uses:` avec son registre, ou chaque commande d'un `run:`."""
+    gestes = []
+    for e in etapes:
+        if e.get("uses"):
+            gestes.append(f"uses: {e['uses']} registry: {(e.get('with') or {}).get('registry', '')}")
+        else:
+            gestes += _commandes(_developper(str(e.get("run", "")), *environnements, e.get("env")))
+    return gestes
 
 
 def _premier(lignes, motif):
@@ -262,27 +269,38 @@ def test_le_scan_vise_high_et_critical():
     """Seul un scan bloquant compte : un second scan sans `exit-code` ne bloque rien."""
     vues = []
     for e in _etapes(_job("publier")):
-        if not _scan_bloquant(e):
-            continue
-        graves = _graves(str((e.get("with") or {}).get("severity", "")))
-        if "--severity" in str(e.get("run", "")):
-            graves |= _graves(str(e.get("run", "")))
-        vues.append(sorted(graves))
-        if {"HIGH", "CRITICAL"} <= graves:
-            return
+        avec = e.get("with") or {}
+        if "trivy" in str(e.get("uses", "")).lower() and str(avec.get("exit-code", "")).strip() == "1":
+            vues.append(_graves(str(avec.get("severity", ""))))
+        # Dans un `run:`, chaque commande compte à part : seule celle qui porte `--exit-code 1` bloque.
+        vues += [
+            _graves(c) if "--severity" in c else set()
+            for c in _commandes(str(e.get("run", "")))
+            if "trivy" in c and CODE_SORTIE_1.search(c)
+        ]
+    vues = [sorted(v) for v in vues]
+    if any({"HIGH", "CRITICAL"} <= set(v) for v in vues):
+        return
     raise AssertionError(message(
         en=f"The blocking Trivy scan must target HIGH and CRITICAL (`severity: HIGH,CRITICAL`). Seen: {vues}",
         fr=f"Le scan Trivy bloquant doit viser HIGH et CRITICAL (`severity: HIGH,CRITICAL`). Vu : {vues}",
     ))
 
 
+CONNEXION_GHCR = (r"\b(docker|podman)\s+login\b.*\bghcr\.io\b"
+                  r"|^uses: (docker/login-action|redhat-actions/podman-login)@\S+ registry: ['\"]?ghcr\.io\b")
+
+
 def test_la_publication_se_connecte_au_registre_avant_de_pousser():
-    gestes = _gestes(_etapes(_job("publier")))
-    connexion = _premier(gestes, r"\b(docker|podman)\s+login\b|uses: docker/login-action@")
+    job = _job("publier")
+    gestes = _gestes(_etapes(job), _workflow().get("env"), job.get("env"))
+    connexion = _premier(gestes, CONNEXION_GHCR)
     push = _premier(gestes, r"\b(docker|podman)\s+push\b")
     assert connexion is not None and push is not None and connexion < push, message(
-        en="`publier` must log in to ghcr.io (`docker login` or `podman login`) BEFORE pushing.",
-        fr="`publier` doit se connecter à ghcr.io (`docker login` ou `podman login`) AVANT de pousser.",
+        en="`publier` must log in to ghcr.io BEFORE pushing: `docker login ghcr.io`, `podman login ghcr.io`, "
+        "or docker/login-action or redhat-actions/podman-login with `registry: ghcr.io`.",
+        fr="`publier` doit se connecter à ghcr.io AVANT de pousser : `docker login ghcr.io`, `podman login ghcr.io`, "
+        "ou docker/login-action ou redhat-actions/podman-login avec `registry: ghcr.io`.",
     )
 
 
@@ -365,12 +383,23 @@ def test_chaque_action_est_epinglee_sur_le_commit_d_un_tag():
 # --- GitLab CI -------------------------------------------------------------------
 
 
+def _herite_du_defaut(job):
+    herite = (job.get("inherit") or {}).get("default", True)
+    return "before_script" in herite if isinstance(herite, list) else herite is not False
+
+
 def _jobs_gitlab():
+    """Les jobs, chacun avec le `before_script:` qu'il joue : le sien, sinon celui de `default:` ou de la racine."""
     donnees = _yaml(GITLAB_CI)
-    return donnees, {
-        nom: job for nom, job in donnees.items()
-        if nom not in GITLAB_RESERVES and not nom.startswith(".") and isinstance(job, dict)
-    }
+    defaut = (donnees.get("default") or {}).get("before_script", donnees.get("before_script"))
+    jobs = {}
+    for nom, job in donnees.items():
+        if nom in GITLAB_RESERVES or nom == "before_script" or nom.startswith(".") or not isinstance(job, dict):
+            continue
+        if "before_script" not in job and defaut and _herite_du_defaut(job):
+            job = {**job, "before_script": defaut}
+        jobs[nom] = job
+    return donnees, jobs
 
 
 def _job_du_stage(jobs, stage):
@@ -444,8 +473,12 @@ def test_gitlab_push_et_signature_seulement_sur_un_tag():
 
 
 def _script(job):
-    script = job.get("script") or []
-    return "\n".join(str(ligne) for ligne in (script if isinstance(script, list) else [script]))
+    """`before_script:` puis `script:`, dans l'ordre où le job les joue."""
+    lignes = []
+    for cle in ("before_script", "script"):
+        bloc = job.get(cle) or []
+        lignes += [str(ligne) for ligne in (bloc if isinstance(bloc, list) else [bloc])]
+    return "\n".join(lignes)
 
 
 def _artefacts(job):
@@ -484,7 +517,7 @@ def test_gitlab_l_archive_passe_du_build_au_push():
         fr="`push` n'attend que le job de scan : le scan doit redéclarer l'archive dans "
         "`artifacts: paths:`, sinon `push` ne la reçoit pas.",
     )
-    lignes = _script(push).splitlines()
+    lignes = _commandes(_script(push))
     charge = _premier(lignes, r"\b(docker|podman)\s+load\b")
     pousse = _premier(lignes, r"\b(docker|podman)\s+push\b")
     assert charge is not None and pousse is not None and charge < pousse, message(
@@ -498,7 +531,7 @@ def test_gitlab_push_et_signature_se_connectent_au_registre():
     _, jobs = _jobs_gitlab()
     for stage, geste in (("push", r"\b(docker|podman)\s+push\b"), ("sign", r"\bcosign\s+sign\b")):
         nom = _job_du_stage(jobs, stage)
-        lignes = _script(jobs[nom]).splitlines()
+        lignes = _commandes(_script(jobs[nom]))
         connexion = _premier(lignes, CONNEXION.pattern)
         action = _premier(lignes, geste)
         assert connexion is not None and action is not None and connexion < action, message(
@@ -513,17 +546,28 @@ def test_gitlab_la_signature_demande_un_jeton_oidc():
     _, jobs = _jobs_gitlab()
     job = jobs[_job_du_stage(jobs, "sign")]
     jetons = job.get("id_tokens") or {}
-    audiences = []
-    for jeton in jetons.values() if isinstance(jetons, dict) else []:
-        aud = (jeton or {}).get("aud") if isinstance(jeton, dict) else None
-        audiences += aud if isinstance(aud, list) else [aud]
-    assert "sigstore" in audiences, message(
+    pour_sigstore = []
+    for nom, jeton in jetons.items() if isinstance(jetons, dict) else []:
+        aud = jeton.get("aud") if isinstance(jeton, dict) else None
+        if "sigstore" in (aud if isinstance(aud, list) else [aud]):
+            pour_sigstore.append(str(nom))
+    assert pour_sigstore, message(
         en="Keyless signing needs an OIDC token. Under `id_tokens:`, name the token "
         f"(`SIGSTORE_ID_TOKEN:` is read by cosign), then give it `aud: sigstore`. Seen: {jetons!r}",
         fr="La signature sans clé demande un jeton OIDC. Sous `id_tokens:`, nommez le jeton "
         f"(`SIGSTORE_ID_TOKEN:`, que cosign lit), puis donnez-lui `aud: sigstore`. Vu : {jetons!r}",
     )
-    assert "cosign sign" in _script(job), message(
-        en=f"The `sign` job must run `cosign sign`. Seen: {_script(job)!r}",
-        fr=f"Le job du stage `sign` doit lancer `cosign sign`. Vu : {_script(job)!r}",
+    script = _script(job)
+    assert "cosign sign" in script, message(
+        en=f"The `sign` job must run `cosign sign`. Seen: {script!r}",
+        fr=f"Le job du stage `sign` doit lancer `cosign sign`. Vu : {script!r}",
+    )
+    lu = "SIGSTORE_ID_TOKEN" in pour_sigstore or any(
+        re.search(rf"--identity-token(?:=|\s+)['\"]?\$\{{?{re.escape(nom)}\b", script) for nom in pour_sigstore
+    )
+    assert lu, message(
+        en=f"cosign only reads the token on its own when it is named `SIGSTORE_ID_TOKEN`. Seen: {pour_sigstore}. "
+        "Rename it, or pass it with `cosign sign --identity-token`.",
+        fr=f"cosign ne lit le jeton tout seul que s'il s'appelle `SIGSTORE_ID_TOKEN`. Vu : {pour_sigstore}. "
+        "Renommez-le, ou passez-le par `cosign sign --identity-token`.",
     )

@@ -37,7 +37,7 @@ Both pipelines ship as skeletons in `challenge/work/`, next to the EE recipe
 | --- | --- |
 | Stages | `controle`, `build`, `scan`, `push`, `sign`, in this order. |
 | Jobs | One job per stage. Each job only waits for the job of the previous stage (`needs:`). |
-| Control | The job of the `controle` stage runs `ansible-builder create` on the recipe. |
+| Check | The job of the `controle` stage runs `ansible-builder create` on the recipe. |
 | Image between jobs | Each job runs in its own container: the image built by `build` no longer exists in the next job. `build` saves it as an archive (`podman save` or `docker save`) and declares it in `artifacts: paths:`. |
 | Scan | Trivy reads the archive (`trivy image --input …`) with `--exit-code 1`, and declares the archive again as an artifact: `push` only waits for the scan. |
 | Push | Loads the archive (`podman load` or `docker load`), logs in to the project registry (`podman login`, with `$CI_REGISTRY_USER` and `$CI_REGISTRY_PASSWORD`), then pushes the image. |
