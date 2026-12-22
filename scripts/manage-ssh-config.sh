@@ -20,6 +20,12 @@ FRAGMENT="${SSH_CONF_DIR}/ansible-training.conf"
 MAIN_CONF="${HOME}/.ssh/config"
 LAB_KEY="${REPO_ROOT}/ssh/id_ed25519"
 
+# Les noms et les IP ne sont PAS codés ici : ils viennent du ssh_config que
+# dsoxlab génère depuis les outputs Terraform, comme dans manage-hosts.sh.
+# Ce script figeait 10.10.20.10/.21/.22/.31, les baux de l'ancien provision.sh ;
+# Terraform attribue .11 à .14, donc le fragment ne couvrait aucune adresse réelle.
+SSH_CONFIG="${XDG_CACHE_HOME:-$HOME/.cache}/dsoxlab/ansible-training/ssh_config"
+
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[0;33m'
@@ -31,6 +37,21 @@ case "$ACTION" in
         if [ ! -f "$LAB_KEY" ]; then
             echo -e "${RED}[err]${NC} Clé du lab introuvable : ${LAB_KEY}"
             echo "      Lance 'mise install' à la racine du repo pour la générer."
+            exit 1
+        fi
+        if [ ! -f "$SSH_CONFIG" ]; then
+            echo -e "${RED}[err]${NC} ssh_config dsoxlab introuvable : ${SSH_CONFIG}"
+            echo "      L'infrastructure est-elle provisionnée ? Lance 'mise run provision'."
+            exit 1
+        fi
+        # `Host <nom>` puis `HostName <ip>` : les noms, puis leurs adresses.
+        HOTES=$(awk '
+            /^Host / { nom = $2 }
+            /^[[:space:]]*HostName / && nom { noms = noms " " nom; ips = ips " " $2; nom = "" }
+            END { print noms ips }
+        ' "$SSH_CONFIG")
+        if [ -z "${HOTES// /}" ]; then
+            echo -e "${RED}[err]${NC} Aucun hôte dans ${SSH_CONFIG} : rien à écrire."
             exit 1
         fi
         mkdir -p "$SSH_CONF_DIR"
@@ -51,7 +72,7 @@ case "$ACTION" in
 # BEGIN ansible-training lab-ssh
 # Généré par scripts/manage-ssh-config.sh — édition manuelle écrasée à chaque 'add'.
 # Mappe les 4 hôtes du lab (hostnames + IPs) sur la clé SSH dédiée du repo.
-Host web1.lab web2.lab db1.lab control-node.lab 10.10.20.10 10.10.20.21 10.10.20.22 10.10.20.31
+Host${HOTES}
     User ansible
     IdentityFile ${LAB_KEY}
     IdentitiesOnly yes
