@@ -16,7 +16,7 @@ Everything is in `labs/epreuve/converger-un-serveur-web/`:
 - `fourni/hosts.yml`: the inventory of the lab machines. It declares no
   `webservers` group.
 - `fourni/comptes.yml`: the list of accounts, each with a name (`nom`), a
-  comment (`commentaire`) and an `actif` field.
+  comment (`commentaire`) and a `desactive` (disabled) field.
 
 Do not modify the files in `fourni/`. Neither server has a web server, and the
 http service is closed in their firewall.
@@ -30,12 +30,14 @@ ansible all -m ansible.builtin.ping
 
 ## What you deliver
 
-Two files, in the assessment directory:
+At least two files, in the assessment directory:
 
 1. `inventory/hosts.yml`: a copy of `fourni/hosts.yml`, completed with a
    `webservers` group that contains web1.lab and web2.lab.
 2. `challenge/solution.yml`: a playbook that targets the `webservers` group and
-   reads `fourni/comptes.yml`.
+   reads `fourni/comptes.yml`. The account list stays in the `comptes`
+   variable: the tests replay your playbook with another list, passed with
+   `-e`.
 
 Run the playbook from the assessment directory:
 
@@ -49,10 +51,12 @@ ansible-playbook -i inventory/ challenge/solution.yml
 On web1.lab and on web2.lab:
 
 - nginx is installed, started, and starts at boot;
-- the `http` service is open in firewalld, now and after a firewall reload;
+- the `http` service is open in firewalld, in the running and in the
+  permanent configuration;
 - the page served at the site root contains the short name of the machine
   (`web1` or `web2`), and only its own;
-- the accounts whose `actif` is `true` exist; the disabled account does not.
+- the accounts whose `desactive` is `false` exist; the disabled account does
+  not.
 
 And for the playbook:
 

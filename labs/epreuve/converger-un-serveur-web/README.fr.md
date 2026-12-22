@@ -17,21 +17,28 @@ machines.
 
 ## Comment c'est noté
 
-Six contrôles de même poids. Le seuil de réussite est de **80 %** : un seul
+Huit contrôles de même poids. Le seuil de réussite est de **80 %** : un seul
 contrôle manqué est toléré.
 
 1. nginx est installé, actif et activé sur web1.lab et web2.lab ;
 2. le service http est ouvert dans firewalld, en cours et en permanent ;
 3. depuis control-node.lab, chaque serveur répond une page qui porte son propre
    nom ;
-4. les comptes actifs du fichier de variables existent, le compte désactivé
-   n'existe pas ;
-5. le test rejoue votre playbook : le récapitulatif doit afficher `changed=0`
-   sur les deux serveurs ;
-6. le test rejoue votre playbook avec un troisième serveur injoignable dans le
-   groupe : web1.lab et web2.lab doivent aller au bout du play.
+4. les comptes non désactivés du fichier de variables existent, le compte
+   désactivé n'existe pas ;
+5. le test défait une partie de l'état (nginx arrêté sur web1.lab, sa page
+   retirée, http fermé sur web2.lab), rejoue votre playbook, puis vérifie que
+   tout est revenu ;
+6. le test rejoue votre playbook avec une autre liste dans la variable
+   `comptes` : il doit créer le compte actif de cette liste, et pas le compte
+   désactivé ;
+7. le test rejoue votre playbook : le récapitulatif doit afficher `changed=0`
+   sur web1.lab et sur web2.lab ;
+8. le test rejoue votre playbook avec un troisième serveur injoignable dans le
+   groupe : web1.lab et web2.lab doivent aller au bout du play, et db1.lab,
+   hors du groupe, ne doit pas être visé.
 
-Les contrôles 5 et 6 rejouent votre playbook. Ils ne s'évaluent qu'une fois
+Les contrôles 5 à 8 rejouent votre playbook. Ils ne s'évaluent qu'une fois
 nginx en marche sur les deux serveurs.
 
 ## Ce que l'épreuve n'impose pas

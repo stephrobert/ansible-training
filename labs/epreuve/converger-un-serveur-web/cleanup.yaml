@@ -2,8 +2,9 @@
 # Nettoyage de l'épreuve converger-un-serveur-web : retire tout ce que
 # l'épreuve a posé sur web1 et web2 (nginx, ouverture http, comptes), pour
 # rendre les machines au lab suivant.
-- name: Retirer ce que l'épreuve a posé sur web1 et web2
-  hosts: lab_web1:lab_web2
+# db1 aussi : un playbook qui viserait tous les hôtes y aurait posé nginx.
+- name: Retirer ce que l'épreuve a posé sur web1, web2 et db1
+  hosts: lab_web1:lab_web2:lab_db1
   become: true
   gather_facts: false
   tasks:
@@ -45,7 +46,7 @@
         immediate: true
         state: disabled
 
-    - name: Retirer les trois comptes du fichier de variables
+    - name: Retirer les comptes du fichier de variables et de la variante
       ansible.builtin.user:
         name: "{{ item }}"
         state: absent
@@ -54,3 +55,6 @@
         - noemie
         - bastien
         - karim
+        # La liste de remplacement que les tests passent par -e.
+        - lucie
+        - theo

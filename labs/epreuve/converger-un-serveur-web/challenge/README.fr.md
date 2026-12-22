@@ -16,7 +16,7 @@ Tout est dans `labs/epreuve/converger-un-serveur-web/` :
 - `fourni/hosts.yml` : l'inventaire des machines du lab. Il ne déclare pas de
   groupe `webservers`.
 - `fourni/comptes.yml` : la liste des comptes, avec pour chacun un nom, un
-  commentaire et un champ `actif`.
+  commentaire et un champ `desactive`.
 
 Ne modifiez pas les fichiers de `fourni/`. Les deux serveurs n'ont aucun
 serveur web, et le service http est fermé dans leur pare-feu.
@@ -30,12 +30,14 @@ ansible all -m ansible.builtin.ping
 
 ## Ce que vous livrez
 
-Deux fichiers, dans le dossier de l'épreuve :
+Au moins deux fichiers, dans le dossier de l'épreuve :
 
 1. `inventory/hosts.yml` : une copie de `fourni/hosts.yml`, complétée d'un
    groupe `webservers` qui contient web1.lab et web2.lab.
 2. `challenge/solution.yml` : un playbook qui vise le groupe `webservers` et
-   lit `fourni/comptes.yml`.
+   lit `fourni/comptes.yml`. La liste des comptes reste dans la variable
+   `comptes` : les tests rejouent votre playbook avec une autre liste, passée
+   par `-e`.
 
 Le playbook se lance depuis le dossier de l'épreuve :
 
@@ -49,12 +51,12 @@ ansible-playbook -i inventory/ challenge/solution.yml
 Sur web1.lab et sur web2.lab :
 
 - nginx est installé, démarré, et démarre au boot ;
-- le service `http` est ouvert dans firewalld, maintenant et après un
-  rechargement du pare-feu ;
+- le service `http` est ouvert dans firewalld, dans la configuration en cours
+  et dans la configuration permanente ;
 - la page servie à la racine du site contient le nom court de la machine
   (`web1` ou `web2`), et seulement le sien ;
-- les comptes dont `actif` vaut `true` existent ; le compte désactivé n'existe
-  pas.
+- les comptes dont `desactive` vaut `false` existent ; le compte désactivé
+  n'existe pas.
 
 Et pour le playbook :
 

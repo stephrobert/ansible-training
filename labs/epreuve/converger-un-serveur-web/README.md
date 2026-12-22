@@ -16,20 +16,26 @@ course and no hints: you deliver, and the tests read the state of the machines.
 
 ## How it is graded
 
-Six checks of equal weight. The pass mark is **80 %**: one missed check is
+Eight checks of equal weight. The pass mark is **80 %**: one missed check is
 tolerated.
 
 1. nginx is installed, running and enabled on web1.lab and web2.lab;
 2. the http service is open in firewalld, at runtime and permanently;
 3. from control-node.lab, each server answers a page that carries its own name;
-4. the active accounts of the variables file exist, the disabled account does
-   not;
-5. the test replays your playbook: the recap must show `changed=0` on both
-   servers;
-6. the test replays your playbook with a third, unreachable server in the
-   group: web1.lab and web2.lab must finish the play.
+4. the accounts of the variables file that are not disabled exist, the
+   disabled account does not;
+5. the test undoes part of the state (nginx stopped on web1.lab, its page
+   removed, http closed on web2.lab), replays your playbook, then checks that
+   everything is back;
+6. the test replays your playbook with another list in the `comptes` variable:
+   it must create the active account of that list, and not the disabled one;
+7. the test replays your playbook: the recap must show `changed=0` on web1.lab
+   and on web2.lab;
+8. the test replays your playbook with a third, unreachable server in the
+   group: web1.lab and web2.lab must finish the play, and db1.lab, outside the
+   group, must not be targeted.
 
-Checks 5 and 6 replay your playbook. They are only evaluated once nginx runs on
+Checks 5 to 8 replay your playbook. They are only evaluated once nginx runs on
 both servers.
 
 ## What the assessment does not impose

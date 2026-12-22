@@ -5,8 +5,10 @@
 # fermé, comptes absents. Il est rejouable, l'apprenant peut recommencer
 # autant qu'il veut. Sans lui, un passage précédent laisserait les tests verts
 # avant que la moindre ligne soit écrite.
-- name: Remettre web1 et web2 à l'état de départ de l'épreuve
-  hosts: lab_web1:lab_web2
+# db1 n'est pas dans le groupe webservers : il est remis à zéro lui aussi,
+# pour qu'un playbook qui viserait tous les hôtes ne laisse rien derrière lui.
+- name: Remettre web1, web2 et db1 à l'état de départ de l'épreuve
+  hosts: lab_web1:lab_web2:lab_db1
   become: true
   gather_facts: false
   tasks:
@@ -48,7 +50,7 @@
         immediate: true
         state: disabled
 
-    - name: Retirer les trois comptes du fichier de variables
+    - name: Retirer les comptes du fichier de variables et de la variante
       ansible.builtin.user:
         name: "{{ item }}"
         state: absent
@@ -57,6 +59,9 @@
         - noemie
         - bastien
         - karim
+        # La liste de remplacement que les tests passent par -e.
+        - lucie
+        - theo
 
 - name: Présenter l'épreuve
   hosts: lab_target
@@ -65,7 +70,8 @@
     - name: Ce que l'épreuve attend
       ansible.builtin.debug:
         msg: >-
-          Write a playbook that installs nginx on the webservers group, opens
-          http, serves a page naming each host and creates the active accounts,
-          then converges with changed=0 on the second run.
+          Écrivez un playbook qui installe nginx sur le groupe webservers,
+          ouvre http, sert une page qui nomme chaque machine et crée les comptes
+          qui ne sont pas désactivés, puis converge avec changed=0 au second
+          passage.
       run_once: true
