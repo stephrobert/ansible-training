@@ -109,6 +109,15 @@ repos:
         pass_filenames: false
         always_run: true
 
+      # Le fragment SSH vise les adresses que dsoxlab a attribuées, jamais des
+      # adresses écrites en dur (.10/.21/.22/.31 ne désignaient plus aucune VM).
+      - id: fragment-ssh
+        name: le fragment SSH du lab vise les adresses réelles des VM
+        entry: uv run --no-project --with pytest pytest tests/test_fragment_ssh.py -q
+        language: system
+        pass_filenames: false
+        files: ^(scripts/manage-ssh-config\.sh|tests/test_fragment_ssh\.py)$
+
       # Sous dsoxlab, inventory_dir est le dossier temporaire d'ansible-runner :
       # un fichier local du lab se désigne par playbook_dir.
       - id: chemins-locaux-des-playbooks

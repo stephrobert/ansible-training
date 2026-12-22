@@ -35,7 +35,8 @@ s'installe **séparément** : elle ne fait pas partie de ce dépôt.
 - [`mise`](https://mise.jdx.dev/) pour la chaîne Ansible (voir ci-dessous)
 - `git`
 - **KVM/libvirt** : les labs ont besoin de 4 VMs AlmaLinux 9 (1 control node,
-  3 managed nodes). Comptez ~6 Go de RAM et ~55 Go de disque.
+  3 managed nodes). Comptez ~6 Go de RAM. Les disques des VMs totalisent 60 Go,
+  alloués à la demande : environ 1,5 Go sont occupés juste après la création.
 
 ## Installation
 
