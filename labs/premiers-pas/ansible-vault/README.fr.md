@@ -19,8 +19,9 @@
 Un playbook qui pose un mot de passe ou un jeton d'API doit trouver la valeur
 quelque part. Si elle est écrite en clair dans le dépôt, elle part dans Git.
 `ansible-vault` chiffre un fichier YAML en AES-256 avec un mot de passe vault.
-Le fichier chiffré se commite sans risque, et `ansible-playbook` le déchiffre
-au moment où il lit les variables.
+Le fichier chiffré peut se commiter, à condition que le mot de passe vault
+soit robuste et reste hors du dépôt. `ansible-playbook` le déchiffre au
+moment où il lit les variables.
 
 | Besoin | Commande |
 | --- | --- |
@@ -31,7 +32,10 @@ au moment où il lit les variables.
 
 Chiffrer le fichier ne protège pas tout. La valeur déchiffrée finit dans le
 fichier déposé sur la cible, et elle peut s'afficher dans la sortie
-d'`ansible-playbook`. Ce lab vous fait voir ces deux endroits.
+d'`ansible-playbook`. Ce lab vous fait voir ces deux endroits. Il en existe
+un troisième, plus bref : `copy` avec `content:` écrit la valeur dans un
+fichier temporaire du contrôleur (sous `~/.ansible/tmp`), qu'il supprime
+après l'envoi.
 
 ## 🎯 Objectifs
 
@@ -56,9 +60,10 @@ cd essai
 ```
 
 Dans ce dossier, `ansible` et `ansible-playbook` utilisent la configuration du
-dépôt : l'inventaire connaît `db1.lab`. Cette configuration ajoute aussi un
-récapitulatif des durées en fin de playbook. Il est retiré des sorties
-ci-dessous, sauf la première.
+dépôt : l'inventaire connaît `db1.lab`. Cette configuration ajoute aussi une
+ligne de date sous chaque `TASK` et un récapitulatif des durées en fin de
+playbook. Les lignes de date sont retirées de toutes les sorties ci-dessous,
+le récapitulatif de toutes sauf la première.
 
 ## 📚 Exercice 1 : un mot de passe lisible par vous seul
 
@@ -69,13 +74,16 @@ echo "essai-du-cours" > .vault_password
 ls -l .vault_password
 ```
 
+`echo` laisse la valeur dans l'historique de votre shell. Pour un vrai mot
+de passe, écrivez le fichier avec un éditeur.
+
 Sortie raccourcie (la date est remplacée par `…`) :
 
 ```text
 -rw-rw-r-- 1 vous vous 15 … .vault_password
 ```
 
-Le fichier est lisible par tout le monde (`r` dans la dernière colonne). Un
+Selon votre poste, vous pouvez aussi voir `-rw-r--r--`. Le fichier est lisible par tout le monde (`r` dans la dernière colonne). Un
 autre compte de la machine pourrait lire le mot de passe et déchiffrer tous
 vos fichiers. **Avant de lire la suite**, écrivez la commande qui le rend
 lisible et modifiable par vous seul, et prédisez ce qu'affichera `ls -l`.
@@ -231,11 +239,18 @@ refuse de jouer plutôt que de continuer avec des variables manquantes.
 
 </details>
 
-Relancez avec le mot de passe :
+Relancez le playbook en lui donnant le fichier de mot de passe. L'option est
+dans le tableau du rappel.
+
+<details><summary>Réponse</summary>
 
 ```bash
 ansible-playbook essai.yml --vault-password-file .vault_password
 ```
+
+</details>
+
+Sortie :
 
 ```text
 PLAY [Déposer la configuration SMTP sur db1] ***********************************
@@ -309,8 +324,16 @@ change dans un fichier. Lancez :
 ansible-playbook essai.yml --vault-password-file .vault_password --diff
 ```
 
-Le résultat est `ok`, sans diff : le fichier sur db1 est déjà le bon, il n'y a
-rien à changer, donc rien à montrer. Pour forcer un changement sans toucher à
+**Avant de lancer**, prédisez si `Mail-Essai-42` apparaît cette fois.
+
+<details><summary>Réponse</summary>
+
+Non. Le résultat est `ok`, sans diff : le fichier sur db1 est déjà le bon, il
+n'y a rien à changer, donc rien à montrer.
+
+</details>
+
+Pour forcer un changement sans toucher à
 db1, jouez en `--check` (rien n'est modifié) et remplacez la valeur avec `-e`,
 qui passe au-dessus de `vars_files:` :
 

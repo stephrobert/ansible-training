@@ -1462,12 +1462,16 @@ def lab_script(test_file, name="solution.sh"):
     return script
 
 
-def run_solution(test_file, *extra_args):
+def run_solution(test_file, *extra_args, masquer_sortie=False):
     """Joue le playbook du lab, avec les mêmes arguments que le rejeu.
 
     Même playbook, mêmes args vault, d'inventaire et d'environnement que
     `replay_solution()`, plus `extra_args` en fin de commande (par exemple
     `--check`, `--diff`, `-e nom=valeur`). Lève si ansible-playbook échoue.
+
+    `masquer_sortie=True` : en cas d'échec, l'erreur ne recopie ni la
+    commande ni la sortie. C'est le cas d'un rejeu en `--diff` sur un
+    playbook qui manipule des secrets : sa sortie les porterait.
 
     Returns:
         le `CompletedProcess` (stdout et stderr en texte).
@@ -1483,7 +1487,23 @@ def run_solution(test_file, *extra_args):
     env = os.environ.copy()
     env.update(_roles_path(lab_root))
     env.update(_EXTRA_ENV.get(lab_name, {}))
-    return _run(cmd, cwd=REPO_ROOT, env=env)
+    if not masquer_sortie:
+        return _run(cmd, cwd=REPO_ROOT, env=env)
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, cwd=REPO_ROOT, env=env, check=False
+    )
+    if result.returncode != 0:
+        # `from None` et aucun champ du résultat : rien de la sortie ne passe.
+        raise RuntimeError(message(
+            en=f"ansible-playbook failed (exit {result.returncode}) on "
+            f"{playbook.relative_to(REPO_ROOT)}. Its output is hidden because "
+            "it may contain secrets: run the playbook yourself to read it.",
+            fr=f"ansible-playbook a échoué (exit {result.returncode}) sur "
+            f"{playbook.relative_to(REPO_ROOT)}. Sa sortie est masquée parce "
+            "qu'elle peut contenir des secrets : jouez le playbook vous-même "
+            "pour la lire.",
+        )) from None
+    return result
 
 
 def replay_solution(test_file):

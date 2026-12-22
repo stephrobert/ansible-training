@@ -135,8 +135,10 @@ def test_db1_app_conf_contains_three_secrets(host):
     """Le fichier doit contenir les 3 variables après déchiffrement."""
     content = host.file(RESULT_FILE).content_string
     for marker in ("db_password=", "jwt_secret=", "redis_token="):
-        # Le contenu n'est jamais affiché : il porte les secrets.
-        assert marker in content, message(
+        # Booléen calculé à part : sur un échec, pytest afficherait les deux
+        # opérandes, donc le contenu du fichier et ses secrets.
+        present = marker in content
+        assert present, message(
             en=f"Marker '{marker}' absent from {RESULT_FILE}.",
             fr=f"Marqueur '{marker}' absent de {RESULT_FILE}.",
         )
@@ -193,17 +195,25 @@ def test_secrets_come_from_the_vault(host):
             "par vars_files.",
         )
 
-    valeurs = [str(coffre[nom]) for nom in VAULT_VARS.values()]
+    # Une valeur se cherche comme un mot entier : `password` ne doit pas être
+    # trouvé dans `app_db_password`. Les énoncés et les indices sont écartés,
+    # ils font partie du lab et pas du travail de l'apprenant.
+    motifs = [
+        re.compile(rf"(?<![\w-]){re.escape(str(coffre[nom]))}(?![\w-])")
+        for nom in VAULT_VARS.values()
+    ]
     textes = {"solution.yml": lab_solution_text(__file__)}
     for fichier in CHALLENGE_DIR.rglob("*"):
         if (not fichier.is_file() or "tests" in fichier.parts
-                or fichier.name == ".vault_password"):
+                or fichier.name == ".vault_password"
+                or fichier.name.startswith("README")
+                or fichier.name == "hints.yaml"):
             continue
         texte = fichier.read_text(encoding="utf-8", errors="replace")
         if not texte.startswith("$ANSIBLE_VAULT"):
             textes[str(fichier.relative_to(CHALLENGE_DIR))] = texte
     en_clair = sorted(nom for nom, texte in textes.items()
-                      if any(v in texte for v in valeurs))
+                      if any(m.search(texte) for m in motifs))
     assert not en_clair, message(
         en=f"A vault value is written in clear text in: {', '.join(en_clair)}. "
         "Secrets live only in the encrypted vault.",
@@ -237,8 +247,11 @@ def test_secrets_hidden_from_output():
     pour `app_db_password` : les extra vars passent au-dessus de
     `vars_files`, le contenu change, et le diff l'afficherait.
     """
+    # Sortie masquée : en cas d'échec du playbook, le diff des tâches déjà
+    # jouées porterait les secrets.
     res = run_solution(
-        __file__, "--check", "--diff", "-e", f"app_db_password={TEMOIN}"
+        __file__, "--check", "--diff", "-e", f"app_db_password={TEMOIN}",
+        masquer_sortie=True,
     )
     # Sans changement, aucun diff n'est produit et le contrôle ne prouve
     # rien : c'est le cas d'un playbook qui ne lit pas app_db_password.
