@@ -11,153 +11,103 @@ playbook doit lire le drapeau, pas la longueur.
 
 Vous l'écrivez depuis **control-node.lab**.
 
-Votre mission :
-
-1. Itérer sur la liste des comptes et ne créer **que ceux marqués actifs**,
-   chacun avec le shell qu'il réclame.
-2. Garantir que le compte révoqué **n'existe pas** sur l'hôte, même si un run
-   antérieur l'avait créé avant la révocation.
-3. Garder la console lisible : quarante comptes affichés en dicts bruts, c'est
-   un mur de bruit. **Étiquetez** chaque itération par son nom.
-4. Écrire un récapitulatif listant les comptes actifs, par ordre alphabétique
-   et séparés par des virgules, dérivé de cette même liste plutôt que ressaisi.
-
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-loop/
 
-## 🎯 Challenge — Créer 3 users dont 2 actifs (`loop` + `when` + `loop_control`)
+## ✅ Mission
 
-### ✅ Objectif
-
-Écrire `challenge/solution.yml` qui sur **db1.lab** :
-
-1. Itère sur une liste de 3 users.
-2. Crée **uniquement** ceux qui ont `enabled: true` (filtre via `when:` sur
-   l'item).
-3. **Supprime** du serveur ceux qui ont `enabled: false` : un passage précédent
-   a laissé le compte `chal_bob`.
-4. Pose un fichier récapitulatif `/tmp/loop-result.txt` listant les users
-   actifs (séparés par virgule, ordre alphabétique).
-
-### 🧩 Données d'entrée
+Écrivez `challenge/solution.yml`. Il vise **db1.lab** et porte cette liste
+dans ses variables, sans la modifier :
 
 ```yaml
 challenge_users:
   - { name: chal_alice, shell: /bin/bash, enabled: true }
   - { name: chal_bob, shell: /bin/zsh, enabled: false }
-  - { name: chal_charlie, shell: /bin/bash, enabled: true }
+  - { name: chal_charlie, shell: /bin/sh, enabled: true }
 ```
 
-Résultat attendu :
+Après son passage, db1.lab est dans cet état :
 
-- Users `chal_alice` et `chal_charlie` créés.
-- User `chal_bob` **absent** : son compte existe au départ, votre playbook le retire.
-- `/tmp/loop-result.txt` contient `chal_alice,chal_charlie`.
+1. **`chal_alice` et `chal_charlie` existent**, chacun avec le shell que sa
+   ligne réclame : `/bin/bash` pour l'une, `/bin/sh` pour l'autre.
+2. **`chal_bob` n'existe pas.** Son compte est présent au départ, laissé par un
+   passage antérieur à la révocation. Votre playbook le retire.
+3. **`/tmp/loop-result.txt` contient `chal_alice,chal_charlie`** : les comptes
+   actifs, par ordre alphabétique, séparés par une virgule. Ce texte est tiré
+   de la liste par des filtres, pas ressaisi.
+4. **Un second passage du playbook ne change rien** : le `PLAY RECAP` affiche
+   `changed=0`.
 
-### 🧩 Modèle d'une boucle conditionnelle
+La console reste lisible : chaque itération s'affiche sous le nom du compte,
+pas sous le dict entier.
 
-```yaml
-- name: Faire qqch sur certains items seulement
-  ansible.builtin.<module>:
-    param: "{{ item.???  }}"
-  loop: "{{ ma_liste }}"
-  loop_control:
-    label: "{{ item.??? }}"   # affichage console plus lisible
-  when: item.???              # filtre sur l'item courant
-```
+Les gestes sont ceux des exercices 2 à 4 du cours. Le module change :
+`ansible.builtin.user` au lieu de `ansible.builtin.group`. L'exercice 3 vous a
+fait trouver l'option qui retire aussi le répertoire personnel.
 
-### 🧩 Squelette
+## 🚀 Lancement
 
-```yaml
----
-- name: Challenge - loop + when + loop_control
-  hosts: db1.lab
-  become: true
-
-  vars:
-    challenge_users:
-      # ... 3 users (cf. ci-dessus) ...
-
-  tasks:
-    - name: Supprimer les users révoqués
-      ansible.builtin.user:
-        name: ???
-        state: ???
-        remove: true        # supprime aussi le répertoire personnel
-      loop: ???
-      loop_control:
-        label: ???
-      when: ???
-
-    - name: Créer les users actifs uniquement
-      ansible.builtin.user:
-        name: ???
-        shell: ???
-        state: present
-      loop: ???
-      loop_control:
-        label: ???
-      when: ???
-
-    - name: Récapitulatif des users créés
-      ansible.builtin.copy:
-        dest: /tmp/loop-result.txt
-        mode: "0644"
-        content: "{{ challenge_users | selectattr(???) | map(attribute='???') | sort | join(',') }}\n"
-```
-
-> 💡 **`selectattr(...)` sans 2ᵉ argument** : par défaut, `selectattr('attr')`
-> garde les éléments où `attr` est **truthy** (équivalent à `if item.attr`).
-
-**Pièges** :
-
-> - **`loop:`** est moderne (Ansible 2.5+). Préférez-la à
->   `with_items`. Cf. lab 22 pour la migration.
-> - **`item`** est la variable par défaut dans une boucle. Pour la
->   renommer : `loop_control: { loop_var: user_data }`.
-> - **`label:`** dans `loop_control` : contrôle ce qui s'affiche dans la
->   sortie Ansible (`label: "{{ item.name }}"` au lieu d'afficher tout
->   le dict).
-> - **`selectattr` retourne un generator**. Chainer `| list` si vous
->   voulez `length` ou indexer (`[0]`).
-
-### 🚀 Lancement
+Depuis la racine du dépôt :
 
 ```bash
 ansible-playbook labs/ecrire-code/boucles-loop/challenge/solution.yml
 ```
 
-🔍 Vérifiez :
+Vérifiez les comptes et leur shell, le dernier champ de chaque ligne :
 
 ```bash
-ansible db1.lab -m ansible.builtin.command -a "id chal_alice chal_charlie"
-ansible db1.lab -m ansible.builtin.command -a "id chal_bob" || echo "chal_bob absent (OK)"
+ansible db1.lab -m ansible.builtin.command -a "getent passwd chal_alice chal_charlie"
+```
+
+```text
+db1.lab | CHANGED | rc=0 >>
+chal_alice:x:1003:1003::/home/chal_alice:/bin/bash
+chal_charlie:x:1004:1004::/home/chal_charlie:/bin/sh
+```
+
+Les numéros d'utilisateur peuvent différer chez vous. La même commande sur
+`chal_bob` doit échouer avec `rc=2` : `getent` ne trouve pas le compte.
+
+```bash
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/loop-result.txt"
 ```
 
-### 🧪 Validation automatisée
+## 🧩 Bloqué ?
+
+```bash
+dsoxlab hint ecrire-code-boucles-loop
+```
+
+Chaque indice coûte des points sur la note finale.
+
+## 🧪 Validation
 
 ```bash
 dsoxlab check ecrire-code-boucles-loop
 ```
 
-### 🧹 Reset
+Les tests vérifient l'existence de `chal_alice` et `chal_charlie`, le shell de
+chacun, l'absence de `chal_bob`, le contenu de `/tmp/loop-result.txt`, et
+qu'un second passage de votre playbook ne change rien.
+
+## 🧹 Repartir de zéro
 
 ```bash
 dsoxlab clean ecrire-code-boucles-loop
 ```
 
-Supprime les 3 users, le fichier récapitulatif, et ce que les exercices du cours ont
-créé.
+Supprime les trois comptes, le fichier récapitulatif, et ce que les exercices
+du cours ont créé (`/tmp/loop-*.txt`, groupes `atelier_*`).
 
-### 💡 Pour aller plus loin
+## 💡 Pour aller plus loin
 
 - **`with_items`** : ancienne syntaxe, toujours valide. La documentation
-  d'Ansible recommande `loop:` dans la plupart des cas (lab 22).
-- **`loop_control: pause: 2`** : ajoute un délai entre chaque itération
-  (utile pour ne pas surcharger une API tierce).
+  d'Ansible recommande `loop:` dans la plupart des cas. Le lab « Boucles
+  legacy with_* : migrer vers loop » montre la migration.
+- **`loop_control: pause: 2`** : ajoute un délai entre chaque itération,
+  utile pour ne pas surcharger une API tierce.
 - **`loop_control: extended: true`** : expose `ansible_loop.index`,
-  `ansible_loop.first`, `ansible_loop.last` (compteur, premier, dernier).
+  `ansible_loop.first` et `ansible_loop.last` (compteur, premier, dernier).
 - **Lint** :
 
    ```bash
