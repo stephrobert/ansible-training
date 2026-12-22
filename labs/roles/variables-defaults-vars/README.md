@@ -13,7 +13,7 @@
 An Ansible role exposes **input variables** that the user can parameterize. Two directories for that:
 
 - **`defaults/`**: default values, **overridable**. Priority **2** out of 22 in the Ansible precedence (very low).
-- **`vars/`**: internal constants, **NON-overridable**. Priority **18** out of 22 (very high).
+- **`vars/`**: internal constants, which the play's `vars:` does not replace. Priority **15** out of 22 (high). Only higher levels win: a `vars:` placed under `- role:` (role parameter, priority 20) or `-e` on the command line (22).
 
 **Simple rule**: if the user MUST be able to change the value, it goes in `defaults/`. If the value is an internal detail (system path, OS mapping), it goes in `vars/`.
 

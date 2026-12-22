@@ -13,7 +13,7 @@
 Un rôle Ansible expose des **variables d'entrée** que l'utilisateur peut paramétrer. Deux dossiers pour ça :
 
 - **`defaults/`** : valeurs par défaut, **override-ables**. Priorité **2** sur 22 dans la précédence Ansible (très basse).
-- **`vars/`** : constantes internes, **NON override-ables**. Priorité **18** sur 22 (très haute).
+- **`vars/`** : constantes internes, que le `vars:` du play ne remplace pas. Priorité **15** sur 22 (haute). Seuls des niveaux plus hauts l'emportent : un `vars:` posé sous `- role:` (paramètre de rôle, priorité 20) ou un `-e` en ligne de commande (22).
 
 **Règle simple** : si l'utilisateur DOIT pouvoir changer la valeur, c'est dans `defaults/`. Si la valeur est un détail interne (chemin système, mapping OS), c'est dans `vars/`.
 
