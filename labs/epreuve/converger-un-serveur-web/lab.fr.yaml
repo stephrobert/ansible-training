@@ -1,0 +1,17 @@
+---
+id: epreuve-converger-un-serveur-web
+title: "Épreuve : converger un serveur web par un playbook idempotent"
+description: "Écrire un playbook qui installe nginx sur le groupe webservers, ouvre http, sert une page qui nomme chaque machine et ne crée que les comptes actifs d'un fichier de variables, puis converge avec changed=0 au second passage."
+criteria:
+  - id: serveur-web
+    label: nginx est installé, actif et activé sur web1 et web2
+  - id: pare-feu
+    label: http est ouvert maintenant et en permanent sur web1 et web2
+  - id: page-servie
+    label: chaque machine sert une page qui porte son propre nom
+  - id: comptes
+    label: seuls les comptes actifs existent
+  - id: idempotence
+    label: un second passage ne change rien
+  - id: hote-injoignable
+    label: un hôte injoignable ne bloque pas les deux autres

@@ -1,0 +1,13 @@
+---
+# Comptes à créer sur les serveurs web. Seuls les comptes actifs doivent
+# exister sur les machines.
+comptes:
+  - nom: noemie
+    commentaire: Exploitation web
+    actif: true
+  - nom: bastien
+    commentaire: Développement web
+    actif: true
+  - nom: karim
+    commentaire: Ancien prestataire
+    actif: false

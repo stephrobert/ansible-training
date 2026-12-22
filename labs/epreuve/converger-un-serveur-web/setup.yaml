@@ -1,0 +1,71 @@
+---
+# Mise en place de l'épreuve converger-un-serveur-web.
+#
+# Ce playbook DÉFAIT l'état que l'épreuve demande : sans serveur web, port http
+# fermé, comptes absents. Il est rejouable, l'apprenant peut recommencer
+# autant qu'il veut. Sans lui, un passage précédent laisserait les tests verts
+# avant que la moindre ligne soit écrite.
+- name: Remettre web1 et web2 à l'état de départ de l'épreuve
+  hosts: lab_web1:lab_web2
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Arrêter les serveurs web présents
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - nginx
+        - httpd
+      # Un service absent est l'état voulu.
+      failed_when: false
+
+    - name: Désinstaller nginx et httpd
+      ansible.builtin.dnf:
+        name:
+          - nginx
+          - nginx-core
+          - nginx-filesystem
+          - httpd
+        state: absent
+        autoremove: true
+
+    - name: Retirer la page laissée par un passage précédent
+      ansible.builtin.file:
+        path: /usr/share/nginx/html
+        state: absent
+
+    - name: Fermer http en permanent
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        state: disabled
+
+    - name: Fermer http dans le pare-feu en cours
+      ansible.posix.firewalld:
+        service: http
+        immediate: true
+        state: disabled
+
+    - name: Retirer les trois comptes du fichier de variables
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+      loop:
+        - noemie
+        - bastien
+        - karim
+
+- name: Présenter l'épreuve
+  hosts: lab_target
+  gather_facts: false
+  tasks:
+    - name: Ce que l'épreuve attend
+      ansible.builtin.debug:
+        msg: >-
+          Write a playbook that installs nginx on the webservers group, opens
+          http, serves a page naming each host and creates the active accounts,
+          then converges with changed=0 on the second run.
+      run_once: true

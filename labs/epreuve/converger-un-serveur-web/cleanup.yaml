@@ -1,0 +1,56 @@
+---
+# Nettoyage de l'épreuve converger-un-serveur-web : retire tout ce que
+# l'épreuve a posé sur web1 et web2 (nginx, ouverture http, comptes), pour
+# rendre les machines au lab suivant.
+- name: Retirer ce que l'épreuve a posé sur web1 et web2
+  hosts: lab_web1:lab_web2
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Arrêter les serveurs web présents
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - nginx
+        - httpd
+      # Un service absent est l'état voulu.
+      failed_when: false
+
+    - name: Désinstaller nginx et httpd
+      ansible.builtin.dnf:
+        name:
+          - nginx
+          - nginx-core
+          - nginx-filesystem
+          - httpd
+        state: absent
+        autoremove: true
+
+    - name: Retirer la page laissée par un passage précédent
+      ansible.builtin.file:
+        path: /usr/share/nginx/html
+        state: absent
+
+    - name: Fermer http en permanent
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        state: disabled
+
+    - name: Fermer http dans le pare-feu en cours
+      ansible.posix.firewalld:
+        service: http
+        immediate: true
+        state: disabled
+
+    - name: Retirer les trois comptes du fichier de variables
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+      loop:
+        - noemie
+        - bastien
+        - karim

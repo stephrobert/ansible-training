@@ -274,6 +274,11 @@ labs/molecule/installation-config/molecule/default/requirements.yml
 labs/rhce/mock-ex294/inventory/
 labs/rhce/mock-ex294-2/inventory/
 
+# Épreuve A1 : l'apprenant complète une copie de fourni/hosts.yml dans
+# inventory/. Ce dossier est son travail, la référence est chiffrée sous
+# solution/epreuve/converger-un-serveur-web/inventory/.
+labs/epreuve/converger-un-serveur-web/inventory/
+
 # Inventaire que l'apprenant ÉCRIT dans le lab « inventaire statique » : c'est le
 # livrable. La référence vit chiffrée sous solution/inventaires/statiques/.
 labs/inventaires/statiques/inventory/

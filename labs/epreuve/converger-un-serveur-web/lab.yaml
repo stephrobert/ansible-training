@@ -1,0 +1,56 @@
+---
+id: epreuve-converger-un-serveur-web
+title: "Assessment: converge a web server with an idempotent playbook"
+description: "Write a playbook that installs nginx on the webservers group, opens http, serves a page naming each host and creates only the active accounts of a variables file, then converges with changed=0 on the second run."
+section: epreuve
+level: l2
+difficulty: intermediate
+lab_type: capstone
+exam_passing_score: 80
+feedback: verdict
+estimated_time: "1h"
+skills:
+  - playbook-authoring
+  - inventory-groups
+  - variables
+  - conditionals
+  - loops
+  - idempotence
+  - firewalld
+distros:
+  - alma9
+doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/epreuves/converger-un-serveur-web/
+runtime:
+  type: vm
+  targets:
+    - name: control
+      host: control-node.lab
+      label_en: "AlmaLinux 9 control node"
+      label_fr: "Control node AlmaLinux 9"
+      roles:
+        web1: web1.lab
+        web2: web2.lab
+  default: control
+criteria:
+  - id: serveur-web
+    tests: [test_nginx_installe_actif_et_active]
+    label: nginx is installed, running and enabled on web1 and web2
+  - id: pare-feu
+    tests: [test_http_ouvert_runtime_et_permanent]
+    label: http is open now and permanently on web1 and web2
+  - id: page-servie
+    tests: [test_page_servie_porte_le_nom_d_hote]
+    label: each machine serves a page with its own host name
+  - id: comptes
+    tests: [test_comptes_actifs_seulement]
+    label: only the active accounts exist
+  - id: idempotence
+    tests: [test_second_passage_sans_changement]
+    label: a second run changes nothing
+  - id: hote-injoignable
+    tests: [test_hote_injoignable_ne_bloque_pas]
+    label: an unreachable host does not stop the other two
+validation:
+  functional: true
+  security: false
+  persistence_after_reboot: false
