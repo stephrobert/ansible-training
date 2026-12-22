@@ -9,7 +9,8 @@ l'historique Git et dans la sortie console de la CI. L'audit vous a laissé une
 règle : les secrets vivent chiffrés dans le dépôt, ils ne sont déchiffrés
 qu'au runtime, et ils n'apparaissent dans **aucune** sortie Ansible.
 
-Depuis **control-node.lab**, vous construisez cette chaîne de bout en bout.
+Depuis votre poste, dans le dépôt de formation, vous construisez cette chaîne
+de bout en bout.
 
 Votre mission :
 
@@ -38,9 +39,8 @@ Déposer une configuration applicative chiffrée sur `db1.lab`, contenant
 | Hôte cible | `db1.lab` |
 | Fichier produit | `/tmp/db1-app.conf` |
 | Permissions | `0600`, owner `root` |
-| Variable `app_db_password` | doit apparaître dans le fichier |
-| Variable `app_jwt_secret` | doit apparaître dans le fichier |
-| Variable `app_redis_token` | doit apparaître dans le fichier |
+| Contenu du fichier | trois lignes `db_password=…`, `jwt_secret=…`, `redis_token=…` |
+| Noms des variables (**obligatoires**) | `app_db_password`, `app_jwt_secret`, `app_redis_token` |
 | Source des secrets | **fichier YAML chiffré** (`challenge/files/app_secrets.yml`) |
 | Mot de passe vault | `challenge/.vault_password` (mode `0600`, gitignored) |
 
@@ -65,14 +65,16 @@ ansible-playbook labs/premiers-pas/ansible-vault/challenge/solution.yml \
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/premiers-pas/ansible-vault/challenge/tests/
+dsoxlab check premiers-pas-ansible-vault
 ```
 
-Le test `pytest+testinfra` valide :
+Les tests valident :
 
 - `/tmp/db1-app.conf` existe sur `db1.lab` avec mode `0600` et owner `root`.
 - Les 3 variables (`db_password=`, `jwt_secret=`, `redis_token=`) sont
   présentes dans le contenu.
+- Ces valeurs sont celles des variables du coffre, et aucune n'est écrite en
+  clair ailleurs dans `challenge/` ni dans votre playbook.
 - Le fichier `challenge/files/app_secrets.yml` est bien **chiffré**
   (commence par `$ANSIBLE_VAULT`).
 - Le fichier `challenge/.vault_password` a bien `mode 0600`.

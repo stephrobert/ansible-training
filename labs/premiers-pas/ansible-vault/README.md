@@ -14,7 +14,7 @@
 
 ## 🧠 Reminder
 
-🔗 [**First steps with Ansible Vault**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premiers-pas-ansible-vault/)
+🔗 [**First steps with Ansible Vault**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premiers-pas-ansible-vault/) (in French)
 
 A playbook that sets a password or an API token has to read the value from
 somewhere. If the value sits in clear text in the repository, it ends up in
@@ -69,6 +69,8 @@ echo "essai-du-cours" > .vault_password
 ls -l .vault_password
 ```
 
+Shortened output (the date is replaced by `…`):
+
 ```text
 -rw-rw-r-- 1 you you 15 … .vault_password
 ```
@@ -84,6 +86,8 @@ predict what `ls -l` will print.
 chmod 600 .vault_password
 ls -l .vault_password
 ```
+
+Shortened output:
 
 ```text
 -rw------- 1 you you 15 … .vault_password
@@ -101,11 +105,12 @@ git check-ignore -v .vault_password
 ```
 
 ```text
-.gitignore:311:labs/**/.vault_password	.vault_password
+.gitignore:374:labs/premiers-pas/ansible-vault/essai/	.vault_password
 ```
 
-The command prints the rule that ignores it. If it printed nothing and exited
-with 1, the file could be committed.
+The command prints the rule that ignores it: here, the whole `essai/` folder
+is ignored. If it printed nothing and exited with 1, the file could be
+committed.
 
 ## 📚 Exercise 2: encrypt, read, change
 
@@ -160,7 +165,9 @@ Now add a `smtp_port: 2525` line with `edit`:
 ansible-vault edit coffre.yml --vault-password-file .vault_password
 ```
 
-Your editor opens on the clear content. Add the line, save, quit. **Predict**:
+The editor set in `$EDITOR` opens on the clear content, `vi` if the variable
+is not set. In `vi`: `i` to type, then `Esc`, `:wq` and `Enter` to save and
+quit. Add the line, save, quit. **Predict**:
 is the second line of `head -2 coffre.yml` the same as before?
 
 <details><summary>Answer</summary>
@@ -200,7 +207,8 @@ Create `essai.yml`:
         mode: "0600"
 ```
 
-`vars_files:` loads `coffre.yml` like any variables file. Ansible recognizes
+`vars_files:` loads `coffre.yml` like any variables file. Its path is
+relative to the playbook folder, not to the folder you run the command from. Ansible recognizes
 the `$ANSIBLE_VAULT` header and decrypts the content in memory. **Predict**
 what happens if you run the playbook without the password, then run it:
 
@@ -209,6 +217,8 @@ ansible-playbook essai.yml
 ```
 
 <details><summary>Answer</summary>
+
+First line of the output, path shortened:
 
 ```text
 [ERROR]: Invalid vars_files file '…/essai/coffre.yml': Attempting to decrypt but no vault secrets found.
@@ -249,6 +259,8 @@ ansible db1.lab -m ansible.builtin.command -a "ls -l /tmp/essai-smtp.conf"
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/essai-smtp.conf"
 ```
 
+Shortened output (without the `db1.lab | CHANGED | rc=0 >>` line):
+
 ```text
 -rw-------. 1 root root 57 … /tmp/essai-smtp.conf
 ```
@@ -279,6 +291,8 @@ ansible-playbook essai.yml --vault-password-file .vault_password -v
 No. `-v` prints the result of the `copy` module: checksum, size, permissions,
 and the path of the temporary file the content went through on db1. Not the
 content.
+
+Shortened output (`…` replaces part of the result):
 
 ```text
 changed: [db1.lab] => {"changed": true, "checksum": "f98fc7ab22e3ee642af5ef93233f18a57b72f6e0", "dest": "/tmp/essai-smtp.conf", … "size": 57, "src": "/home/ansible/.ansible/tmp/ansible-tmp-…/.source.conf", "state": "file", "uid": 0}

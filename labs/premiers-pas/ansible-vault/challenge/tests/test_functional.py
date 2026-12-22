@@ -1,4 +1,4 @@
-"""Tests pytest+testinfra pour le challenge premiers pas ansible-vault (04b).
+"""Tests pytest+testinfra pour le challenge premiers pas ansible-vault.
 
 Valide que le challenge a bien :
 - chiffré le fichier de secrets (présence du header $ANSIBLE_VAULT)
@@ -7,22 +7,32 @@ Valide que le challenge a bien :
 """
 
 import os
+import re
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from conftest import (
     REPO_ROOT,
     assert_idempotent,
     lab_artifact,
     lab_host,
+    lab_solution_text,
     message,
     run_solution,
 )
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/db1-app.conf"
+# Marqueur du fichier produit -> variable imposée du coffre.
+VAULT_VARS = {
+    "db_password": "app_db_password",
+    "jwt_secret": "app_jwt_secret",
+    "redis_token": "app_redis_token",
+}
 # Valeur injectée par le test no_log : jamais un vrai secret.
 TEMOIN = "temoin-no-log-4c1e9a"
 
@@ -125,12 +135,82 @@ def test_db1_app_conf_contains_three_secrets(host):
     """Le fichier doit contenir les 3 variables après déchiffrement."""
     content = host.file(RESULT_FILE).content_string
     for marker in ("db_password=", "jwt_secret=", "redis_token="):
+        # Le contenu n'est jamais affiché : il porte les secrets.
         assert marker in content, message(
-            en=f"Marker '{marker}' absent from {RESULT_FILE}. "
-            f"Received: {content[:200]}",
-            fr=f"Marqueur '{marker}' absent de {RESULT_FILE}. "
-            f"Reçu : {content[:200]}",
+            en=f"Marker '{marker}' absent from {RESULT_FILE}.",
+            fr=f"Marqueur '{marker}' absent de {RESULT_FILE}.",
         )
+
+
+def test_secrets_come_from_the_vault(host):
+    """Les secrets déposés sont ceux du coffre, et nulle part ailleurs en clair.
+
+    Des valeurs posées dans `vars:` à côté d'un coffre inutilisé passeraient
+    tous les autres tests. Deux preuves : chaque valeur de /tmp/db1-app.conf
+    est celle de la variable correspondante du coffre déchiffré, et aucune
+    valeur du coffre n'apparaît dans un fichier en clair de challenge/ ni dans
+    le playbook joué. Aucun message n'affiche de valeur.
+    """
+    secrets = lab_artifact(__file__, "files/app_secrets.yml")
+    assert secrets.exists(), message(
+        en=f"{secrets} missing: nothing to compare with.",
+        fr=f"{secrets} absent : rien à comparer.",
+    )
+    lecture = subprocess.run(
+        ["ansible-vault", "view", "--vault-password-file",
+         str(_vault_password_file()), str(secrets)],
+        capture_output=True, text=True, check=False,
+    )
+    assert lecture.returncode == 0, message(
+        en=f"ansible-vault view cannot decrypt {secrets} with "
+        f"{_vault_password_file()}: is the file encrypted with this password?",
+        fr=f"ansible-vault view ne déchiffre pas {secrets} avec "
+        f"{_vault_password_file()} : le fichier est-il chiffré avec ce mot "
+        "de passe ?",
+    )
+    coffre = yaml.safe_load(lecture.stdout) or {}
+    manquantes = [nom for nom in VAULT_VARS.values() if nom not in coffre]
+    assert not manquantes, message(
+        en=f"Variables missing from the vault {secrets}: "
+        f"{', '.join(manquantes)}. Their names are imposed by the challenge.",
+        fr=f"Variables absentes du coffre {secrets} : "
+        f"{', '.join(manquantes)}. Leurs noms sont imposés par l'énoncé.",
+    )
+
+    deposees = {}
+    for line in host.file(RESULT_FILE).content_string.splitlines():
+        cle, sep, valeur = line.partition("=")
+        if sep:
+            deposees[cle.strip()] = valeur.strip()
+    for marqueur, nom in VAULT_VARS.items():
+        identique = deposees.get(marqueur) == str(coffre[nom])
+        assert identique, message(
+            en=f"The {marqueur} value in {RESULT_FILE} is not the {nom} of "
+            "the vault: the playbook must read its secrets from the vault, "
+            "through vars_files.",
+            fr=f"La valeur de {marqueur} dans {RESULT_FILE} n'est pas le {nom} "
+            "du coffre : le playbook doit lire ses secrets dans le coffre, "
+            "par vars_files.",
+        )
+
+    valeurs = [str(coffre[nom]) for nom in VAULT_VARS.values()]
+    textes = {"solution.yml": lab_solution_text(__file__)}
+    for fichier in CHALLENGE_DIR.rglob("*"):
+        if (not fichier.is_file() or "tests" in fichier.parts
+                or fichier.name == ".vault_password"):
+            continue
+        texte = fichier.read_text(encoding="utf-8", errors="replace")
+        if not texte.startswith("$ANSIBLE_VAULT"):
+            textes[str(fichier.relative_to(CHALLENGE_DIR))] = texte
+    en_clair = sorted(nom for nom, texte in textes.items()
+                      if any(v in texte for v in valeurs))
+    assert not en_clair, message(
+        en=f"A vault value is written in clear text in: {', '.join(en_clair)}. "
+        "Secrets live only in the encrypted vault.",
+        fr=f"Une valeur du coffre est écrite en clair dans : "
+        f"{', '.join(en_clair)}. Les secrets ne vivent que dans le coffre "
+        "chiffré.",
+    )
 
 
 def test_db1_app_conf_secrets_not_empty(host):
@@ -159,6 +239,21 @@ def test_secrets_hidden_from_output():
     """
     res = run_solution(
         __file__, "--check", "--diff", "-e", f"app_db_password={TEMOIN}"
+    )
+    # Sans changement, aucun diff n'est produit et le contrôle ne prouve
+    # rien : c'est le cas d'un playbook qui ne lit pas app_db_password.
+    changes = sum(
+        int(m.group(1))
+        for m in re.finditer(r"\bchanged=(\d+)", res.stdout)
+    )
+    assert changes > 0, message(
+        en="The run `--check --diff -e app_db_password=...` changed nothing: "
+        f"{RESULT_FILE} must be written from the variables app_db_password, "
+        "app_jwt_secret and app_redis_token, names imposed by the challenge.",
+        fr="Le passage `--check --diff -e app_db_password=...` n'a rien "
+        f"changé : {RESULT_FILE} doit être écrit à partir des variables "
+        "app_db_password, app_jwt_secret et app_redis_token, noms imposés "
+        "par l'énoncé.",
     )
     # Booléen calculé à part : sur un échec, pytest afficherait les deux
     # opérandes, donc la sortie du diff et les autres secrets de l'apprenant.

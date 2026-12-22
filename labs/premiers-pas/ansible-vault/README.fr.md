@@ -69,6 +69,8 @@ echo "essai-du-cours" > .vault_password
 ls -l .vault_password
 ```
 
+Sortie raccourcie (la date est remplacée par `…`) :
+
 ```text
 -rw-rw-r-- 1 vous vous 15 … .vault_password
 ```
@@ -84,6 +86,8 @@ lisible et modifiable par vous seul, et prédisez ce qu'affichera `ls -l`.
 chmod 600 .vault_password
 ls -l .vault_password
 ```
+
+Sortie raccourcie :
 
 ```text
 -rw------- 1 vous vous 15 … .vault_password
@@ -101,11 +105,12 @@ git check-ignore -v .vault_password
 ```
 
 ```text
-.gitignore:311:labs/**/.vault_password	.vault_password
+.gitignore:374:labs/premiers-pas/ansible-vault/essai/	.vault_password
 ```
 
-La commande donne la règle qui l'ignore. Si elle n'affichait rien et sortait
-en 1, le fichier serait commitable.
+La commande donne la règle qui l'ignore : ici, tout le dossier `essai/` est
+ignoré. Si elle n'affichait rien et sortait en 1, le fichier serait
+commitable.
 
 ## 📚 Exercice 2 : chiffrer, lire, modifier
 
@@ -159,7 +164,9 @@ Ajoutez maintenant une ligne `smtp_port: 2525` avec `edit` :
 ansible-vault edit coffre.yml --vault-password-file .vault_password
 ```
 
-Votre éditeur s'ouvre sur le contenu en clair. Ajoutez la ligne, enregistrez,
+L'éditeur de la variable `$EDITOR` s'ouvre sur le contenu en clair, `vi` si
+elle n'est pas définie. Dans `vi` : `i` pour écrire, puis `Échap`, `:wq` et
+`Entrée` pour enregistrer et quitter. Ajoutez la ligne, enregistrez,
 quittez. **Prédisez** : la deuxième ligne de `head -2 coffre.yml` est-elle la
 même qu'avant ?
 
@@ -201,6 +208,8 @@ Créez `essai.yml` :
 ```
 
 `vars_files:` charge `coffre.yml` comme n'importe quel fichier de variables.
+Son chemin est relatif au dossier du playbook, pas au dossier d'où vous
+lancez la commande.
 Ansible reconnaît l'en-tête `$ANSIBLE_VAULT` et déchiffre le contenu en
 mémoire. **Prédisez** ce qui se passe si vous lancez le playbook sans donner
 le mot de passe, puis lancez-le :
@@ -210,6 +219,8 @@ ansible-playbook essai.yml
 ```
 
 <details><summary>Réponse</summary>
+
+Première ligne de la sortie, chemin raccourci :
 
 ```text
 [ERROR]: Invalid vars_files file '…/essai/coffre.yml': Attempting to decrypt but no vault secrets found.
@@ -250,6 +261,8 @@ ansible db1.lab -m ansible.builtin.command -a "ls -l /tmp/essai-smtp.conf"
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/essai-smtp.conf"
 ```
 
+Sortie raccourcie (sans la ligne `db1.lab | CHANGED | rc=0 >>`) :
+
 ```text
 -rw-------. 1 root root 57 … /tmp/essai-smtp.conf
 ```
@@ -280,6 +293,8 @@ ansible-playbook essai.yml --vault-password-file .vault_password -v
 Non. `-v` affiche le résultat du module `copy` : somme de contrôle, taille,
 droits, et le chemin du fichier temporaire par lequel le contenu est passé
 sur db1. Pas le contenu.
+
+Sortie raccourcie (`…` remplace une partie du résultat) :
 
 ```text
 changed: [db1.lab] => {"changed": true, "checksum": "f98fc7ab22e3ee642af5ef93233f18a57b72f6e0", "dest": "/tmp/essai-smtp.conf", … "size": 57, "src": "/home/ansible/.ansible/tmp/ansible-tmp-…/.source.conf", "state": "file", "uid": 0}
