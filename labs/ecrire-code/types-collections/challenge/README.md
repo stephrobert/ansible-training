@@ -9,7 +9,9 @@ Nobody noticed until monitoring woke someone at 3 a.m. over a service that was
 not in production. The catalogue is right. Copying it by hand is what fails.
 So you generate the production view from the catalogue itself.
 
-You write the playbook from **control-node.lab**.
+You write `challenge/solution.yml` in the repository, on your workstation.
+The playbook targets **db1.lab**, and the tests run it from the repository
+root.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/types-collections/ (in French)

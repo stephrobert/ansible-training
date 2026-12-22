@@ -413,14 +413,14 @@ rm labs/ecrire-code/types-collections/lab.yml labs/ecrire-code/types-collections
 
 ## 🤔 Questions to think about
 
-1. A list of 200 services carries a `tags` field. You want those whose `tags`
+1. A list of 200 sites carries a `tags` field. You want those whose `tags`
    contains both `backend` and `production`. How do you write that filter?
 
    <details><summary>Answer</summary>
 
    By chaining two `selectattr`: the second one filters what the first one
    kept.
-   `services | selectattr('tags', 'contains', 'backend') | selectattr('tags', 'contains', 'production')`.
+   `sites | selectattr('tags', 'contains', 'backend') | selectattr('tags', 'contains', 'production')`.
 
    </details>
 

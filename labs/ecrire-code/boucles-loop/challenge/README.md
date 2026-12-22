@@ -8,7 +8,9 @@ never joined. The list still carries all three, with a flag saying which are
 active, because that list is the source of truth and nobody is allowed to trim
 it by hand. Your playbook must read the flag, not the length.
 
-You write it from **control-node.lab**.
+You write `challenge/solution.yml` in the repository, on your workstation.
+The playbook targets **db1.lab**, and the tests run it from the repository
+root.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-loop/

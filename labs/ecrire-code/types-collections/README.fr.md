@@ -412,7 +412,7 @@ rm labs/ecrire-code/types-collections/lab.yml labs/ecrire-code/types-collections
 
 ## 🤔 Questions de réflexion
 
-1. Une liste de 200 services porte un champ `tags`. Vous voulez ceux dont
+1. Une liste de 200 sites porte un champ `tags`. Vous voulez ceux dont
    `tags` contient à la fois `backend` et `production`. Comment écrivez-vous
    ce filtre ?
 
@@ -420,7 +420,7 @@ rm labs/ecrire-code/types-collections/lab.yml labs/ecrire-code/types-collections
 
    En enchaînant deux `selectattr` : le second filtre ce que le premier a
    gardé.
-   `services | selectattr('tags', 'contains', 'backend') | selectattr('tags', 'contains', 'production')`.
+   `sites | selectattr('tags', 'contains', 'backend') | selectattr('tags', 'contains', 'production')`.
 
    </details>
 

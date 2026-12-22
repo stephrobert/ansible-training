@@ -457,7 +457,7 @@ Versionner ses playbooks avec Git, ansible-pull mode GitOps.
 
 Mocks examen complets 4h, 19 tâches chacun, validées par pytest.
 
-- [`rhce-mock-ex294`](./labs/rhce/mock-ex294/) : Examen blanc RHCE EX294 : 18 tâches en 4 heures
+- [`rhce-mock-ex294`](./labs/rhce/mock-ex294/) : Examen blanc RHCE EX294 : 19 tâches en 4 heures
 - [`rhce-mock-ex294-2`](./labs/rhce/mock-ex294-2/) : Examen blanc RHCE EX294 #2
 
 ### Épreuves

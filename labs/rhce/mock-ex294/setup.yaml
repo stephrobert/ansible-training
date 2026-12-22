@@ -3,7 +3,7 @@
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
 #
 # Ce playbook ne se contente pas de nettoyer : il DÉFAIT l'état final attendu
-# par les 18 tâches. C'est le cœur d'un examen blanc. Tant que le booléen
+# par les 19 tâches. C'est le cœur d'un examen blanc. Tant que le booléen
 # SELinux restait « on », que les services firewalld restaient ouverts et que
 # le serveur web restait installé d'un run précédent, les tests 5, 6, 8 et 9
 # étaient verts sans que le candidat ait écrit une ligne : le mock certifiait
