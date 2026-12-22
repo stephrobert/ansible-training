@@ -41,6 +41,7 @@ Déposer une configuration applicative chiffrée sur `db1.lab`, contenant
 | Permissions | `0600`, owner `root` |
 | Contenu du fichier | trois lignes `db_password=…`, `jwt_secret=…`, `redis_token=…` |
 | Noms des variables (**obligatoires**) | `app_db_password`, `app_jwt_secret`, `app_redis_token` |
+| Valeurs des secrets | à votre choix et reconnaissables, par exemple `Db-Essai-2041` : le test cherche chaque valeur dans vos fichiers en clair, et un mot courant comme `password` y serait trouvé |
 | Source des secrets | **fichier YAML chiffré** (`challenge/files/app_secrets.yml`) |
 | Mot de passe vault | `challenge/.vault_password` (mode `0600`, gitignored) |
 

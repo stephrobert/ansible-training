@@ -39,6 +39,7 @@ Drop an encrypted application configuration on `db1.lab`, containing
 | Permissions | `0600`, owner `root` |
 | File content | three lines `db_password=…`, `jwt_secret=…`, `redis_token=…` |
 | Variable names (**mandatory**) | `app_db_password`, `app_jwt_secret`, `app_redis_token` |
+| Secret values | your choice and easy to recognise, for example `Db-Essai-2041`: the test looks for each value in your clear-text files, and a common word such as `password` would be found there |
 | Secrets source | **encrypted YAML file** (`challenge/files/app_secrets.yml`) |
 | Vault password | `challenge/.vault_password` (mode `0600`, gitignored) |
 

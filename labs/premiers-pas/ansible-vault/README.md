@@ -19,8 +19,9 @@
 A playbook that sets a password or an API token has to read the value from
 somewhere. If the value sits in clear text in the repository, it ends up in
 Git. `ansible-vault` encrypts a YAML file with AES-256 and a vault password.
-The encrypted file is safe to commit, and `ansible-playbook` decrypts it when
-it reads the variables.
+The encrypted file can be committed, provided the vault password is strong
+and stays out of the repository. `ansible-playbook` decrypts it when it
+reads the variables.
 
 | Need | Command |
 | --- | --- |
@@ -31,7 +32,9 @@ it reads the variables.
 
 Encrypting the file does not protect everything. The decrypted value ends up
 in the file written on the target, and it can show up in the output of
-`ansible-playbook`. This lab shows you both places.
+`ansible-playbook`. This lab shows you both places. There is a third one,
+shorter: `copy` with `content:` writes the value to a temporary file on the
+controller (under `~/.ansible/tmp`), which it deletes after the transfer.
 
 ## 🎯 Objectives
 
@@ -57,8 +60,9 @@ cd essai
 
 In this folder, `ansible` and `ansible-playbook` use the repository
 configuration: the inventory knows `db1.lab`. This configuration also adds a
-summary of task durations at the end of a playbook. It is removed from the
-outputs below, except the first one.
+date line under each `TASK` and a summary of task durations at the end of a
+playbook. The date lines are removed from all the outputs below, the summary
+from all but the first one.
 
 ## 📚 Exercise 1: a password only you can read
 
@@ -69,13 +73,16 @@ echo "essai-du-cours" > .vault_password
 ls -l .vault_password
 ```
 
+`echo` leaves the value in your shell history. For a real password, write
+the file with an editor.
+
 Shortened output (the date is replaced by `…`):
 
 ```text
 -rw-rw-r-- 1 you you 15 … .vault_password
 ```
 
-Everyone can read the file (`r` in the last column). Another account on the
+Depending on your workstation, you may see `-rw-r--r--` instead. Everyone can read the file (`r` in the last column). Another account on the
 machine could read the password and decrypt all your files. **Before reading
 on**, write the command that makes it readable and writable by you only, and
 predict what `ls -l` will print.
@@ -229,11 +236,18 @@ play rather than going on with missing variables.
 
 </details>
 
-Run it again with the password:
+Run the playbook again, giving it the password file. The option is in the
+table of the reminder.
+
+<details><summary>Answer</summary>
 
 ```bash
 ansible-playbook essai.yml --vault-password-file .vault_password
 ```
+
+</details>
+
+Output:
 
 ```text
 PLAY [Déposer la configuration SMTP sur db1] ***********************************
@@ -307,8 +321,16 @@ in a file. Run:
 ansible-playbook essai.yml --vault-password-file .vault_password --diff
 ```
 
-The result is `ok`, with no diff: the file on db1 is already right, there is
-nothing to change, so nothing to show. To force a change without touching db1,
+**Before running it**, predict whether `Mail-Essai-42` shows up this time.
+
+<details><summary>Answer</summary>
+
+No. The result is `ok`, with no diff: the file on db1 is already right, there
+is nothing to change, so nothing to show.
+
+</details>
+
+To force a change without touching db1,
 run in `--check` mode (nothing is changed) and replace the value with `-e`,
 which wins over `vars_files:`:
 
