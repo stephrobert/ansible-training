@@ -308,10 +308,11 @@ def test_la_publication_se_connecte_au_registre_avant_de_pousser():
 
 
 def _destination_du_push(commande):
-    """Premier argument de `docker push` ou `podman push` qui n'est pas une option.
+    """Image envoyée par `docker push` ou `podman push` : leur dernier argument hors option.
 
-    C'est l'image poussée. Une image `evil.example/ghcr.io/x` contient `ghcr.io/`
-    mais part ailleurs : seul le début de la référence nomme le registre.
+    `docker push IMAGE` n'en a qu'un. `podman push SOURCE [DESTINATION]` envoie vers
+    le second s'il existe. Prendre le dernier évite aussi la valeur d'une option
+    (`--platform linux/amd64`), qui la précède toujours.
     """
     try:
         mots = shlex.split(commande)
@@ -319,15 +320,19 @@ def _destination_du_push(commande):
         return ""
     for rang, (avant, mot) in enumerate(pairwise(mots)):
         if avant in ("docker", "podman") and mot == "push":
-            for arg in mots[rang + 2:]:
-                if not arg.startswith("-"):
-                    return arg
+            positionnels = [a for a in mots[rang + 2:] if not a.startswith("-")]
+            return positionnels[-1] if positionnels else ""
     return ""
 
 
 def _registre_du_push(commande):
-    """Registre de l'image poussée : ce qui précède le premier `/` de la référence."""
-    image = _destination_du_push(commande)
+    """Registre de l'image poussée : ce qui précède le premier `/` de la référence.
+
+    Une image `evil.example/ghcr.io/x` contient `ghcr.io/` mais part vers
+    evil.example : seul le début de la référence nomme le registre. Le préfixe
+    de transport de podman (`docker://`) est retiré.
+    """
+    image = _destination_du_push(commande).removeprefix("docker://")
     return image.split("/", 1)[0] if "/" in image else ""
 
 
