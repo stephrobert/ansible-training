@@ -1,132 +1,207 @@
-# Lab 03 — Getting started with the CLI (the 8 everyday commands)
+# Getting started with the Ansible CLI: the everyday commands
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> Every lab in this repository is self-contained. The lab VMs must answer the
+> Ansible ping. From the repository root:
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> Five `pong` are expected: `localhost` and the four VMs. Otherwise, run at the
+> repository root:
+>
+> ```bash
+> mise install
+> dsoxlab provision
+> ```
+>
+> The details are in the [root README](../../../README.md#-démarrage-rapide).
 
 ## 🧠 Recap
 
 🔗 [**Getting started with the Ansible CLI: the 8 everyday commands**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/prise-en-main-cli/) (in French)
 
-Ansible is operated through **8 commands** that each have a precise role. Most labs use only 2 of them (`ansible` and `ansible-playbook`), but in production you will regularly touch the other 6 to diagnose, secure or lint your code.
+Ansible is used through eight commands, each with a precise role:
 
-| Command | What it is for | When to use it |
-| --- | --- | --- |
-| **`ansible`** | Run **a single module** on a host pattern (ad-hoc mode) | Test, troubleshoot, run a one-off operation |
-| **`ansible-playbook`** | Run a **YAML playbook** | 90% of the time |
-| **`ansible-doc`** | **Offline** documentation of modules | Before using an unknown module |
-| **`ansible-config`** | See the **active configuration** | When a behavior surprises you |
-| **`ansible-inventory`** | Validate the **inventory** (groups, resolved vars) | Before a deployment, when debugging |
-| **`ansible-galaxy`** | Install **collections** and **roles** | Setting up a project, updating |
-| **`ansible-vault`** | **Encrypt** sensitive files | Passwords, API keys, certificates |
-| **`ansible-lint`** | Detect **anti-patterns** | Before a commit, in CI |
+| Command | What it is for |
+| --- | --- |
+| `ansible` | Run **a single module** on hosts (ad hoc mode) |
+| `ansible-playbook` | Run a YAML playbook (covered in the next lab) |
+| `ansible-doc` | Read a module's documentation, without Internet |
+| `ansible-config` | See the configuration actually applied |
+| `ansible-inventory` | See the inventory's groups and variables |
+| `ansible-galaxy` | Install and list collections and roles |
+| `ansible-vault` | Encrypt a file that holds a secret |
+| `ansible-lint` | Report errors and bad practices in a playbook |
+
+This lab has you practise the last seven. The challenge is about
+`ansible-vault`.
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. Run an **ad-hoc** command on all managed nodes.
-2. Find a module's doc **without Internet** via `ansible-doc`.
-3. Inspect the resolved **active configuration** and **inventory**.
-4. List and install **collections** via `ansible-galaxy`.
-5. **Encrypt / decrypt** a variables file with `ansible-vault`.
-6. **Lint** a playbook with `ansible-lint`.
+1. Run an ad hoc command on the managed nodes.
+2. Find a module option with `ansible-doc`.
+3. Read the active configuration and the inventory.
+4. Check the version of an installed collection.
+5. Encrypt and read back a file with a password file.
+6. Fix a playbook from an `ansible-lint` message.
 
-## 🔧 Preparation
+## 🔧 Setup
+
+All the commands of exercises 1 to 5 run from the repository root, where
+`ansible.cfg` lives:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible all -m ansible.builtin.ping
 ```
 
-Expected response: 4 `pong` (one per managed node). If it fails, run `dsoxlab provision` at the root.
+## 📚 Exercise 1: `ansible` in ad hoc mode
 
-## 📚 Exercise 1 — `ansible`: ad-hoc command
-
-The **ad-hoc** mode runs a single module on a host pattern, without a playbook. Ideal to test a connection or collect a one-off piece of information.
+Ad hoc mode runs a single module on a group of hosts, without a playbook. `-m`
+gives the module, `-a` its arguments. The module is written with its full name,
+or FQCN: `ansible.builtin.ping` is the `ping` module of the `ansible.builtin`
+collection.
 
 ```bash
 ansible all -m ansible.builtin.ping
 ```
 
-🔍 **Observation**: 4 `pong` must come back. The `ping` module is **not** ICMP: it opens an SSH connection then runs a tiny Python script on the managed node. It is therefore an **end-to-end test** of the whole Ansible chain (SSH + remote Python).
-
-Useful variants:
-
-```bash
-ansible webservers -m ansible.builtin.command -a "uptime"           # uptime on the web servers
-ansible db1.lab -b -m ansible.builtin.dnf -a "name=tree state=absent"    # uninstall a package
-ansible all -m ansible.builtin.setup -a "filter=ansible_distribution"    # collect a fact
+```text
+localhost | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+control-node.lab | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+web1.lab | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+db1.lab | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
+web2.lab | SUCCESS => {
+    "changed": false,
+    "ping": "pong"
+}
 ```
 
-## 📚 Exercise 2 — `ansible-playbook`: run a playbook
+The order of the hosts can change from one run to the next: Ansible queries
+them in parallel. `ping` is not a network ping. It opens an SSH connection and
+runs a small Python program on the host. A `pong` therefore proves the whole
+chain works.
+
+The `-b` option (for *become*) runs the module as root, through `sudo`.
+**Predict** the account that the `id` command will see on `db1.lab`, run
+**without** `-b`:
 
 ```bash
-ansible-playbook labs/bootstrap/prepare-managed-nodes/playbook.yml
+ansible db1.lab -m ansible.builtin.command -a id
 ```
 
-🔍 **Observation**: the preparation playbook runs. On the **first run**, some tasks are marked `changed`. On the **second run**, the `PLAY RECAP` shows `changed=0` everywhere: this is the idempotence of lab 01 in action.
+```text
+db1.lab | CHANGED | rc=0 >>
+uid=0(root) gid=0(root) groups=0(root) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023
+```
 
-> 💡 All the `ansible-playbook` commands in the repo run **from the root**: that is why the inventory uses a relative path `{{ inventory_dir }}/../ssh/id_ed25519`.
+Root, although you did not ask for `-b`. Keep this surprise in mind: exercise 3
+gives you the reason.
 
-## 📚 Exercise 3 — `ansible-doc`: offline documentation
+## 📚 Exercise 2: `ansible-doc`, the offline documentation
 
-`ansible-doc` is your **local manual**: no Internet needed to understand a module.
+`ansible-doc` shows the documentation shipped with each module. You want to copy
+a file to a host and set its permissions. Open the page of the `copy` module:
 
 ```bash
-ansible-doc ansible.builtin.dnf | less
+ansible-doc ansible.builtin.copy
 ```
 
-🔍 **Observation**: a module's doc has 4 key sections:
+The page opens in the pager. Type `/` followed by a word to search, `n` for the
+next match, `q` to quit. **Find** the option that sets the permissions of the
+copied file.
 
-- **Description** (at the top): what the module is for.
-- **Options**: all the parameters with their **type**, **default**, and `required` flag.
-- **Examples**: ready-to-copy YAML snippets.
-- **Returns**: the attributes available in `register:` (useful from lab 17 on).
+It is `mode`. Here is the start of its description:
 
-To list all modules of a collection:
-
-```bash
-ansible-doc -l ansible.builtin | head -20      # ansible.builtin modules only
-ansible-doc -l | grep -i firewall              # filter by keyword
+```text
+   mode    The permissions of the destination file or directory.
+           For those used to `/usr/bin/chmod' remember that modes are
+           actually octal numbers. You must either add a leading zero
+           so that Ansible's YAML parser knows it is an octal number
+           (like `0644' or `01777') or quote it (like `'644'' or
+           `'1777'') so Ansible receives a string and can do its own
+           conversion from string into number.
 ```
 
-## 📚 Exercise 4 — `ansible-config`: active configuration
+Remember the rule: a mode is written with its leading zero or in quotes, for
+example `mode: "0644"`. `ansible-lint` will remind you later.
 
-When Ansible behaves unexpectedly (a long timeout, missing facts, SSH warnings), it is almost always **a config setting** overriding the default.
+`ansible-doc -s ansible.builtin.copy` gives the list of options as a task to
+fill in, and `ansible-doc -l` lists every installed module.
+
+## 📚 Exercise 3: `ansible-config`, the active configuration
+
+When Ansible does something unexpected, a setting is almost always the cause.
+This command lists the settings that differ from the default, with the file
+that sets them:
 
 ```bash
 ansible-config dump --only-changed
 ```
 
-🔍 **Observation**: the output lists **only** the settings that differ from the default, with their **source**:
+The output goes through the pager: `q` to quit. **Look for** the setting that
+explains the root of exercise 1, then the one that points to the inventory.
+
+The paths shown are those of your repository. Here, they are shortened to
+`$ANSIBLE_TRAINING`:
 
 ```text
-DEFAULT_HOST_LIST(/.../ansible-training/ansible.cfg) = ['/.../inventory/hosts.yml']
-HOST_KEY_CHECKING(/.../ansible-training/ansible.cfg) = False
-INTERPRETER_PYTHON(/.../ansible-training/ansible.cfg) = auto_silent
+ANSIBLE_PIPELINING($ANSIBLE_TRAINING/ansible.cfg) = True
+CACHE_PLUGIN($ANSIBLE_TRAINING/ansible.cfg) = jsonfile
+CACHE_PLUGIN_CONNECTION($ANSIBLE_TRAINING/ansible.cfg) = ./.ansible_facts
+CACHE_PLUGIN_TIMEOUT($ANSIBLE_TRAINING/ansible.cfg) = 7200
+CALLBACKS_ENABLED($ANSIBLE_TRAINING/ansible.cfg) = ['ansible.posix.profile_tasks', 'ansible.posix.timer']
+CONFIG_FILE() = $ANSIBLE_TRAINING/ansible.cfg
+DEFAULT_BECOME($ANSIBLE_TRAINING/ansible.cfg) = True
+DEFAULT_BECOME_ASK_PASS($ANSIBLE_TRAINING/ansible.cfg) = False
+DEFAULT_BECOME_METHOD($ANSIBLE_TRAINING/ansible.cfg) = sudo
+DEFAULT_FORKS($ANSIBLE_TRAINING/ansible.cfg) = 10
+DEFAULT_GATHERING($ANSIBLE_TRAINING/ansible.cfg) = smart
+DEFAULT_HOST_LIST($ANSIBLE_TRAINING/ansible.cfg) = ['$ANSIBLE_TRAINING/inventory/hosts.yml']
+DEFAULT_PRIVATE_KEY_FILE($ANSIBLE_TRAINING/ansible.cfg) = $ANSIBLE_TRAINING/ssh/id_ed25519
+DEFAULT_REMOTE_USER($ANSIBLE_TRAINING/ansible.cfg) = ansible
+DEFAULT_STDOUT_CALLBACK($ANSIBLE_TRAINING/ansible.cfg) = ansible.builtin.default
+HOST_KEY_CHECKING($ANSIBLE_TRAINING/ansible.cfg) = False
+INTERPRETER_PYTHON($ANSIBLE_TRAINING/ansible.cfg) = auto
+RETRY_FILES_ENABLED($ANSIBLE_TRAINING/ansible.cfg) = False
+
+GALAXY_SERVERS:
 ```
 
-Each line says **which setting is modified** + **by which file**. If a behavior surprises you, run this command first.
+`DEFAULT_BECOME = True`: the repository's `ansible.cfg` turns `become` on for
+every command. That is why `id` answered root without `-b`. The inventory comes
+from `DEFAULT_HOST_LIST`, and the login account from `DEFAULT_REMOTE_USER`:
+Ansible connects as `ansible`, then becomes root through `sudo`.
 
-## 📚 Exercise 5 — `ansible-inventory`: validate the inventory
+## 📚 Exercise 4: `ansible-inventory`, groups and variables
 
 ```bash
 ansible-inventory --graph
 ```
 
-🔍 **Observation**: tree view of the groups:
+**Predict** which groups `db1.lab` belongs to, then check:
 
 ```text
 @all:
+  |--@ungrouped:
+  |--@local:
+  |  |--localhost
   |--@control:
   |  |--control-node.lab
   |--@webservers:
@@ -136,134 +211,263 @@ ansible-inventory --graph
   |  |--db1.lab
   |--@rhce_lab:
   |  |--@webservers:
-  ...
+  |  |  |--web1.lab
+  |  |  |--web2.lab
+  |  |--@dbservers:
+  |  |  |--db1.lab
 ```
 
-To see **all the resolved variables** of a host (useful when debugging `group_vars` inheritance):
+`db1.lab` is in `dbservers`, and therefore also in `rhce_lab`, which contains
+that group. A group can contain other groups.
+
+Now display all the variables of `web1.lab` with the `--host` option of the
+same command. **Find** the login account:
+
+```text
+{
+    "ansible_python_interpreter": "/usr/bin/python3.9",
+    "ansible_ssh_common_args": "-F {{ lookup('env', 'HOME') }}/.cache/dsoxlab/ansible-training/ssh_config -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null",
+    "ansible_ssh_private_key_file": "{{ inventory_dir }}/../ssh/id_ed25519",
+    "ansible_user": "ansible",
+    "lab_domain": "lab",
+    "lab_keymap": "fr-oss",
+    "lab_locale": "fr_FR.UTF-8",
+    "lab_network_cidr": "10.10.20.0/24",
+    "lab_network_dns": [
+        "10.10.20.1",
+        "1.1.1.1"
+    ],
+    "lab_network_gateway": "10.10.20.1",
+    "lab_os_distribution": "AlmaLinux",
+    "lab_os_family": "RedHat",
+    "lab_os_major_version": "9",
+    "lab_timezone": "Europe/Paris"
+}
+```
+
+`ansible_user` is `ansible`, like `DEFAULT_REMOTE_USER` in the configuration.
+
+## 📚 Exercise 5: `ansible-galaxy`, the installed collections
+
+The repository's `requirements.yml` asks for at least version 10.0.0 of the
+`community.general` collection. **Check** the installed version:
 
 ```bash
-ansible-inventory --host web1.lab
+ansible-galaxy collection list community.general
 ```
 
-## 📚 Exercise 6 — `ansible-galaxy`: manage collections
+The output starts with a `#` line: the directory where the collection is
+installed. A table follows:
 
-List what is already installed:
+```text
+Collection        Version
+----------------- -------
+community.general 11.4.7
+```
+
+Your version may be newer. It must be at least 10.0.0. If the collection is
+missing, `ansible-galaxy collection install -r requirements.yml` installs
+everything the repository asks for.
+
+## 📚 Exercise 6: encrypt with a password file
+
+A secret is never committed in clear text. `ansible-vault` encrypts a file with
+AES-256. In automation, the password is not typed on the keyboard: it lives in a
+file, passed with the `--vault-password-file` option.
+
+Work in a scratch directory, outside the repository:
 
 ```bash
-ansible-galaxy collection list
+mkdir /tmp/essai-cli
+cd /tmp/essai-cli
+echo "mot-de-passe-essai" > pass-essai
+chmod 600 pass-essai
+ls -l pass-essai
 ```
 
-🔍 **Observation**: you should see at least `ansible.posix`, `community.general`, `community.libvirt` (see lab 02). To install a new collection:
+The line shown starts with `-rw-------`: only you can read and write this file.
+Ansible does not check these permissions. Setting them is up to you, so that
+other accounts on the machine cannot read the password.
+
+With your editor, create `identifiants.yml`:
+
+```yaml
+smtp_user: alertes
+smtp_password: s3cret-smtp
+```
+
+Encrypt it:
 
 ```bash
-ansible-galaxy collection install community.docker
+ansible-vault encrypt --vault-password-file pass-essai identifiants.yml
 ```
 
-To reinstall all the repo's collections in one command:
+```text
+Encryption successful
+```
+
+**Predict** the first line of the file, then check with
+`head -1 identifiants.yml`:
+
+```text
+$ANSIBLE_VAULT;1.1;AES256
+```
+
+`1.1` is the format version, `AES256` the algorithm. With a label (`--vault-id`
+option), the header becomes `$ANSIBLE_VAULT;1.2;AES256;` followed by the label.
+The rest of the file is encrypted.
+
+## 📚 Exercise 7: read back without decrypting on disk
+
+`ansible-vault --help` lists the subcommands: `create`, `decrypt`, `edit`,
+`view`, `encrypt`, `encrypt_string` and `rekey`, each with a line of
+explanation. **Find** the one that prints the clear content without rewriting
+the file, then run it with the same `--vault-password-file`.
+
+It is `view`:
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-vault view --vault-password-file pass-essai identifiants.yml
 ```
 
-## 📚 Exercise 7 — `ansible-vault`: encrypt a secret
+```text
+smtp_user: alertes
+smtp_password: s3cret-smtp
+```
 
-You will **never** store a plaintext password in a Git repo. `ansible-vault` encrypts a file (or a single variable) with AES-256.
+Run `head -1 identifiants.yml` again: the first line is still
+`$ANSIBLE_VAULT;1.1;AES256`. `view` wrote nothing. `decrypt`, on the other hand,
+puts the file back in clear text on disk.
+
+## 📚 Exercise 8: two failures to read
+
+**First failure.** Run the encryption command of exercise 6 on
+`identifiants.yml` again. **Predict** what will happen:
+
+```text
+[ERROR]: input is already encrypted
+```
+
+`ansible-vault` refuses to encrypt the same file twice. The exit code is 1, and
+the file has not changed.
+
+**Second failure.** Make the password file executable, then read the secret
+back:
 
 ```bash
-echo "api_key: secret-ABC123" > /tmp/secrets.yml
-ansible-vault encrypt /tmp/secrets.yml         # asks for a password (enter "test")
-cat /tmp/secrets.yml                            # → encrypted content ($ANSIBLE_VAULT;1.1;AES256...)
-ansible-vault view /tmp/secrets.yml             # → displays in plaintext (password prompted)
-ansible-vault decrypt /tmp/secrets.yml          # → back to plaintext on disk
-rm /tmp/secrets.yml
+chmod 755 pass-essai
+ansible-vault view --vault-password-file pass-essai identifiants.yml
 ```
 
-🔍 **Observation**:
+```text
+[WARNING]: Error in vault password file loading (default): Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
+[ERROR]: Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
+```
 
-- An encrypted file **always** starts with `$ANSIBLE_VAULT;1.1;AES256` (the `1.1` is the format version).
-- `view` does not touch the disk (read-only). `decrypt` rewrites the file in plaintext.
-- The password can be passed via **`--vault-password-file`** (for CI/CD) instead of being typed by hand. This is what the challenge does.
+An executable password file is run as a program, which must print the password.
+This is meant for fetching it from a secrets store. Yours is not a program.
+**Fix** the permissions as the message asks, and check that `view` shows the
+content again.
 
-## 📚 Exercise 8 — `ansible-lint`: code quality
+## 📚 Exercise 9: `ansible-lint` on a small playbook
 
-`ansible-lint` detects the **anti-patterns** in a playbook: task without `name:`, missing FQCN, deprecated modules, `shell:` without `creates:`, etc.
+`ansible-lint` looks for the project root. Without a git repository, it prints
+warnings about its cache. Create one in the scratch directory:
 
 ```bash
-ansible-lint labs/bootstrap/prepare-managed-nodes/playbook.yml
+git init
 ```
 
-🔍 **Observation**: if the playbook is compliant, **empty output** (and exit 0). Otherwise, each violation is listed with the line number and the broken rule.
+With your editor, create `ping.yml`:
 
-The **production** profile (the strictest):
+```yaml
+---
+- name: Vérifier la connexion
+  hosts: all
+  tasks:
+    - name: Répondre au ping
+      ping:
+```
+
+Run the tool:
 
 ```bash
-ansible-lint --profile production labs/bootstrap/prepare-managed-nodes/
+ansible-lint ping.yml
 ```
 
-## 📚 Exercise 9 — Chain it all
+```text
+WARNING  Listing 1 violation(s) that are fatal
+fqcn[action-core]: Use FQCN for builtin module actions (ping).
+ping.yml:6:7 Use `ansible.builtin.ping` or `ansible.legacy.ping` instead.
 
-Chain the 6 toolbox commands yourself, in this order:
+Read documentation for instructions on how to ignore specific rule violations.
+
+# Rule Violation Summary
+
+  1 fqcn profile:production tags:formatting
+
+Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'shared'. Rating: 4/5 star
+```
+
+The message gives the rule (`fqcn[action-core]`), the line and column (`6:7`),
+and the fix. **Fix** `ping.yml`, then run the tool again until you get:
+
+```text
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'production'.
+```
+
+## 🧹 Cleanup
+
+Go back to the repository root and delete the scratch directory:
 
 ```bash
-ansible all -m ansible.builtin.ping
-ansible-doc -l | head
-ansible-config dump --only-changed
-ansible-inventory --graph
-ansible-galaxy collection list
-ansible-lint --version
+cd $ANSIBLE_TRAINING
+rm -rf /tmp/essai-cli
 ```
 
-🔍 **Observation**: the chain `ansible ping → ansible-doc -l → ansible-config dump → ansible-inventory --graph → ansible-galaxy list → ansible-lint`. If **all** the outputs are clean, your machine is ready for the following labs.
+Nothing was changed on the VMs: exercises 1 to 5 only read.
 
-## 🔍 Observations to note
+## 🔍 Things to note
 
-- **`ansible`** (no suffix) = ad-hoc. **`ansible-playbook`** = playbook. Do not confuse them.
-- The **FQCN** (`ansible.builtin.dnf` instead of `dnf`) is **mandatory** for RHCE 2026 and strongly recommended everywhere: it guarantees that Ansible calls the right module when several collections expose one with the same name.
-- `ansible-doc` reads the doc **embedded** in the Python module: so it is available offline and always up to date with your installed version.
-- `ansible-vault` encrypts **a whole file**. To encrypt **a single variable** in a plaintext YAML file, use `ansible-vault encrypt_string` (seen later, Vault section).
-- `ansible-lint --profile production` is the strict mode. There are also `min`, `basic`, `moderate`, `safety`, `shared` from least to most strict.
+- `ansible` runs a module, `ansible-playbook` a playbook. They are two different
+  commands.
+- `ansible-doc` reads the documentation shipped with the installed modules. It
+  therefore always matches your version.
+- The `ansible.cfg` of the current directory changes the behaviour of every
+  command. `ansible-config dump --only-changed` shows it.
+- `ansible-vault encrypt` encrypts a whole file. For a single variable in a
+  clear-text file, there is `ansible-vault encrypt_string`.
 
-## 🤔 Reflection questions
+## 🤔 Questions
 
-1. You want to **quickly** check that the 4 managed nodes are reachable and that sudo works. Which command do you use? With `ansible -b`? `-m ping`? `-m command -a "id"`?
+1. You want to check that the managed nodes answer **and** that `sudo` works.
+   Is `-m ansible.builtin.ping` enough?
 
-2. A colleague tells you: "My playbook takes 30 seconds to start whereas it used to be instant." Which command do you run first to diagnose?
+   No. `ping` proves SSH and Python, not `sudo`. The command
+   `ansible all -b -m ansible.builtin.command -a id` must answer `uid=0(root)`
+   on every host.
 
-3. You want to encrypt **a single password** in a `vars.yml` file that already contains 10 other non-sensitive variables. Is `ansible-vault encrypt` the right tool? If not, which one?
+2. A colleague runs the same ad hoc command as you, from another directory, and
+   does not get root. What do you have them run first?
+
+   `ansible-config dump --only-changed`, from their directory. Without the
+   repository's `ansible.cfg`, `DEFAULT_BECOME` keeps its default value,
+   `False`.
+
+3. You want to encrypt a single password in a `vars.yml` that holds ten other
+   non-sensitive variables. Is `ansible-vault encrypt` the right tool?
+
+   No: it would encrypt the whole file, which would become unreadable in code
+   review. `ansible-vault encrypt_string` encrypts the single value.
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) asks you to write a `solution.sh` script that automates a full `ansible-vault` cycle (encrypt → check the header → decrypt) with a password file (`--vault-password-file`). This is the pattern used in CI when the password is provided by a secret manager.
-
-```bash
-pytest -v labs/decouvrir/prise-en-main-cli/challenge/tests/
-```
+The challenge ([`challenge/README.md`](challenge/README.md)) has you encrypt a
+real secret with a password file, as in exercises 6 and 7.
 
 ## 💡 Going further
 
-- **`ansible-navigator`**: a TUI wrapper that runs playbooks inside an Execution Environment (OCI image), recommended for RHCE 2026. Run `ansible-navigator run labs/bootstrap/prepare-managed-nodes/playbook.yml --mode stdout` to see the difference.
-- **`ansible-builder`**: builds custom Execution Environments from a YAML file. This is how you guarantee that a playbook runs **identically** on the dev machine, in CI and in production.
-- **Git pre-commit hooks**: integrate `ansible-lint --profile production` into a pre-commit hook to block commits that would introduce anti-patterns.
-
-## 🔍 Linting with `ansible-lint`
-
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
-
-```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/decouvrir/prise-en-main-cli/lab.yml
-
-# Lint your challenge solution
-ansible-lint labs/decouvrir/prise-en-main-cli/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/decouvrir/prise-en-main-cli/challenge/solution.yml
-```
-
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+- `ansible-vault rekey` changes the password of an encrypted file without
+  touching its content.
+- `ansible-navigator` runs playbooks in an execution environment (a container
+  image that ships Ansible and its collections).
