@@ -1539,3 +1539,19 @@ _INVENTORY_LABS["rhce/mock-ex294-2"] = _inventory_args
 # L'épreuve A1 fournit un inventaire sans groupe webservers : le compléter
 # fait partie du travail, donc la référence vit chiffrée sous solution/.
 _INVENTORY_LABS["epreuve/converger-un-serveur-web"] = _inventory_args
+
+
+def _mot_de_passe_de_l_apprenant(lab_name: str, lab_root: Path) -> list[str]:
+    """`--vault-password-file` de l'apprenant, s'il l'a créé.
+
+    Le passer sans condition faisait échouer le rejeu de la référence sur un
+    clone neuf, où ce fichier n'existe pas. Ne pas le passer faisait échouer le
+    rejeu d'idempotence de l'apprenant, qui en a besoin pour ses secrets.
+    """
+    fichier = lab_root / "challenge" / ".vault_password"
+    if not fichier.exists():
+        return []
+    return ["--vault-password-file", str(fichier.relative_to(REPO_ROOT))]
+
+
+_INVENTORY_LABS["premiers-pas/ansible-vault"] = _mot_de_passe_de_l_apprenant
