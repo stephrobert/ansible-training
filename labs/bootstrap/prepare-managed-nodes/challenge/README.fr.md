@@ -1,25 +1,73 @@
-# Contexte : trois nœuds neufs, rien d'autre qu'une clé
+# Trois nœuds à remettre d'aplomb
 
-Le provisionnement vient de vous livrer **web1.lab**, **web2.lab** et
-**db1.lab**. Cloud-init a fait le strict minimum : un utilisateur `ansible`,
-une clé SSH, sudo sans mot de passe. Rien de plus. Leurs horloges divergent
-déjà, ils ne se résolvent pas entre eux par leur nom, et l'état de SELinux est
-une inconnue. Tous les playbooks de la formation vont tourner dessus : elles
-doivent d'abord être **identiques et prévisibles**. Depuis
-**control-node.lab**, vous écrivez le bootstrap qui fait qu'Ansible prépare
-lui-même son parc.
+Sur **web1.lab**, **web2.lab** et **db1.lab**, quelqu'un a arrêté chronyd et
+firewalld, et la ligne qui nomme le control node a disparu de `/etc/hosts`.
+Les horloges vont dériver, plus rien n'est filtré, et les scripts qui
+appellent `control-node.lab` par son nom dépendent du DNS du réseau de lab.
+Vous écrivez le playbook qui remet ces trois nœuds dans un état connu, et qui
+peut se rejouer sans rien casser.
 
-Votre mission :
+## 🎯 Ce qui est attendu
 
-1. Converger les **prérequis de base** sur les trois managed nodes : les
-   paquets Python dont les modules ont besoin, et `chrony` actif pour que les
-   facts partagent une seule horloge.
-2. Faire en sorte que chaque nœud **résolve** `web1.lab`, `web2.lab`,
-   `db1.lab` et `control-node.lab`.
-3. Figer la ligne de base : **SELinux en enforcing** avec la policy `targeted`,
-   fuseau horaire **Europe/Paris**.
-4. Prouver que c'est un **bootstrap et non un script** : un second passage doit
-   afficher `changed=0` sur les trois nœuds.
+Depuis votre poste, dans le dépôt de formation, écrivez
+`labs/bootstrap/prepare-managed-nodes/challenge/solution.yml`. Il cible le
+groupe `rhce_lab` de l'inventaire du dépôt (web1, web2 et db1).
 
-La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/preparer-noeuds-geres/
+| Élément | État attendu sur chaque managed node |
+| --- | --- |
+| chronyd | démarré, et activé au démarrage |
+| firewalld | démarré, et activé au démarrage |
+| SSH dans firewalld | autorisé tout de suite **et** après un rechargement ou un redémarrage |
+| `/etc/hosts` | **une seule** ligne pour `control-node.lab`, avec son adresse réelle |
+| Second passage | `changed=0` sur les trois nœuds |
+
+L'adresse réelle de control-node.lab se lit dans ses facts :
+
+```bash
+ansible control-node.lab -m ansible.builtin.setup -a "filter=ansible_default_ipv4"
+```
+
+Jouez votre playbook depuis la racine du dépôt :
+
+```bash
+ansible-playbook labs/bootstrap/prepare-managed-nodes/challenge/solution.yml
+```
+
+SELinux est déjà en enforcing dans l'image, et le cours le vérifie avec vous.
+Le challenge ne le note pas.
+
+La version complète du bootstrap, celle que joue `mise run provision`, est à la
+racine du dépôt : `bootstrap/prepare-managed-nodes.yml`. Elle fait plus que ce
+challenge (paquets, SELinux, fuseau horaire, tous les nœuds dans `/etc/hosts`).
+Lisez-la après avoir écrit la vôtre.
+
+## 🧩 Bloqué ?
+
+```bash
+dsoxlab hint bootstrap-prepare-managed-nodes
+```
+
+## ✅ Vérification
+
+```bash
+dsoxlab check bootstrap-prepare-managed-nodes
+```
+
+Les tests vérifient, sur web1, web2 et db1 :
+
+- chronyd démarré et activé ;
+- firewalld démarré et activé, et SSH autorisé dans la configuration active
+  comme dans la configuration permanente (un seul test pour les trois) ;
+- une seule ligne de `/etc/hosts` pour `control-node.lab`, avec l'adresse que
+  porte la machine ;
+- un second passage de votre playbook à `changed=0`.
+
+## 🧹 Remise à zéro
+
+```bash
+dsoxlab clean bootstrap-prepare-managed-nodes
+```
+
+Le nettoyage remet chronyd, firewalld et la ligne de `control-node.lab` sur les
+trois nœuds, et retire ce que les exercices du cours ont posé sur
+control-node.lab.

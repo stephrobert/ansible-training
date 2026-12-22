@@ -91,11 +91,11 @@ own box. You can start without provisioning anything, and only bring the 4 VMs
 up when you reach the `vm` labs.
 
 > ⚠️ **`mise run provision`, not `dsoxlab provision` on its own.** The CLI brings
-> the VMs up, but it delivers them **bare**: cloud-init sets the account and the
-> key, nothing more. The labs, however, target equipped managed nodes
-> (`firewalld`, `python3-firewall`, `chrony`). Without that preparation, any lab
-> touching the firewall fails with "Failed to import the required Python library
-> (firewall)". The `mise` task chains provisioning and bootstrap.
+> the VMs up, and its cloud-init already installs firewalld and
+> `python3-firewall`. The labs also expect `chrony` running, the Python packages
+> of the modules, `/etc/hosts` entries, SELinux in enforcing mode and the
+> Europe/Paris timezone. The playbook `bootstrap/prepare-managed-nodes.yml`
+> sets them, and the `mise` task chains provisioning and this playbook.
 >
 > To replay the preparation alone: `mise run bootstrap-nodes`.
 

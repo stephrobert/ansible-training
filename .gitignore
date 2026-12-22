@@ -372,3 +372,5 @@ terraform.tfstate.backup
 labs/troubleshooting/verbosite/ansible.cfg
 # Dossier d'essai du cours premiers-pas/ansible-vault (secrets d'essai, jamais commités)
 labs/premiers-pas/ansible-vault/essai/
+# Dossier d'essai du cours bootstrap/prepare-managed-nodes
+labs/bootstrap/prepare-managed-nodes/essai/

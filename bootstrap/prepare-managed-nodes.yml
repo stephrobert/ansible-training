@@ -1,8 +1,14 @@
 ---
 # Playbook de préparation des managed nodes du lab.
-# Joué une fois après `dsoxlab provision`. Cloud-init n'a posé que le user
-# `ansible` + sa clé SSH ; ce playbook fait le reste, ce qui matérialise
-# le principe "Ansible se prépare lui-même".
+# Joué une fois après `dsoxlab provision`, par `mise run provision` ou
+# `mise run bootstrap-nodes`. Le cloud-init de dsoxlab pose déjà les comptes
+# `ansible` et `student`, firewalld, python3-firewall, lvm2 et quelques outils,
+# et active sshd et firewalld. Ce playbook ajoute ce que les labs supposent en
+# plus : chrony, les paquets Python des modules, /etc/hosts, SELinux en
+# enforcing et le fuseau horaire.
+#
+# Le lab bootstrap-prepare-managed-nodes en fait écrire une version réduite
+# par l'apprenant.
 #
 # Idempotent : un second passage doit afficher changed=0.
 

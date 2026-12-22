@@ -1,4 +1,4 @@
 ---
 id: bootstrap-prepare-managed-nodes
 title: "Préparer les managed nodes Ansible"
-description: "Converger les 5 prérequis d'un managed node (Python 3, SSH, sudo NOPASSWD, chrony, SELinux) via un playbook de bootstrap idempotent."
+description: "Remettre trois managed nodes dans un état connu avec un playbook idempotent : chronyd et firewalld démarrés et activés, SSH autorisé, une ligne /etc/hosts pour le control node."
