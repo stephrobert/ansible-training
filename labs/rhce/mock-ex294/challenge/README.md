@@ -53,7 +53,7 @@ the room is ready and you do not have to build it.
 - `semanage` available on the `webservers` (verification of T8).
 
 It is the lab's `setup.yaml` that sets this state, and it sets it **by undoing**
-the expected result of the 18 tasks: SELinux boolean to `off`, firewalld services
+the expected result of the 19 tasks: SELinux boolean to `off`, firewalld services
 closed, `nginx` and `mariadb-server` uninstalled, `appuser` removed, crontab
 and custom facts removed, markers erased. Nothing is given to you by
 a previous run.

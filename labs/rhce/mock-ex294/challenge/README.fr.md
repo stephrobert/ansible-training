@@ -56,7 +56,7 @@ la salle est prête et vous n'avez pas à la construire.
 - `semanage` disponible sur les `webservers` (vérification de T8).
 
 C'est le `setup.yaml` du lab qui pose cet état, et il le pose **en défaisant**
-le résultat attendu des 18 tâches : booléen SELinux à `off`, services firewalld
+le résultat attendu des 19 tâches : booléen SELinux à `off`, services firewalld
 refermés, `nginx` et `mariadb-server` désinstallés, `appuser` supprimé, crontab
 et facts personnalisés retirés, marqueurs effacés. Rien ne vous est offert par
 un run précédent.

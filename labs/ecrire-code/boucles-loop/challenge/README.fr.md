@@ -9,7 +9,8 @@ avec un drapeau qui dit lesquels sont actifs, parce que cette liste est la
 source de vérité et que personne n'a le droit de la tailler à la main. Votre
 playbook doit lire le drapeau, pas la longueur.
 
-Vous l'écrivez depuis **control-node.lab**.
+Vous écrivez `challenge/solution.yml` dans le dépôt, sur votre poste. Le
+playbook vise **db1.lab**, et les tests le lancent depuis la racine du dépôt.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/boucles-loop/
