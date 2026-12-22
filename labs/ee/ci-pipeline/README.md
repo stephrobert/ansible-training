@@ -2,13 +2,13 @@
 
 > **This lab touches no VM.** Everything happens on your workstation, and no
 > pipeline runs on GitHub or GitLab: you write the files, local tools check
-> them. You need `git`, `mise` and Internet access (to read action tags on
+> them. You need `git`, `mise`, `podman` and Internet access (to read action tags on
 > github.com and to download the Trivy vulnerability database, close to 2 GB on
 > disk at the first scan).
 
 ## 🧠 Reminder
 
-🔗 [**CI pipeline for an EE: build, scan, sign, publish**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions)
+[**CI pipeline for an EE: build, scan, sign, publish**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions)
 
 An EE built by hand on a laptop is rebuilt by nobody, and nobody can prove that
 the image in the registry is the one that was built. CI solves both problems:
@@ -39,10 +39,10 @@ By the end of this lab, you will know how to:
 2. Read an actionlint report and fix a script injection.
 3. Reduce the permissions of a workflow with `permissions:`.
 4. Trigger a workflow on a tag and keep a job for tags only.
-5. Generate the build context of an EE with `ansible-builder create`.
-6. Turn off token persistence in `actions/checkout`.
-7. Run Trivy locally and read its exit code.
-8. Chain GitLab CI jobs and pass a file between them.
+5. Turn off token persistence in `actions/checkout`.
+6. Generate the build context of an EE with `ansible-builder create`.
+7. Run Trivy locally, on an image or on its archive, and read its exit code.
+8. Chain GitLab CI jobs, pass a file between them and request an OIDC token.
 
 ## 🔧 Setup
 
@@ -214,8 +214,8 @@ tag. You are going to do the same with `saluer.yml`.
 
 Under `on:`, next to `pull_request:`, add a `push:` trigger that only reacts to
 tags starting with `doc-`. The key is called `tags` and takes a list of
-patterns, here `['doc-*']`. Without a `branches` key, a branch push no longer
-starts anything.
+patterns, here `['doc-*']`. Without a `branches` key, a branch push does not
+start anything.
 
 Then add a second job, at the same level as `saluer`:
 
@@ -266,7 +266,37 @@ tag, both jobs run, `annoncer` after `saluer`.
 runs. In the challenge, the `publier` job combines both: it waits for
 `controler` and only runs for a tag.
 
-## 📚 Exercise 5: what `ansible-builder create` prepares
+## 📚 Exercise 5: the token after the checkout
+
+By default, `actions/checkout` keeps the job's token after fetching the code.
+Under the `uses: actions/checkout@v4` step of the `saluer` job, add a `with:`
+key with `persist-credentials: false`. Run `actionlint` again: it still returns 0.
+
+**Question**: without this setting, what is the kept token for, and who can use
+it?
+
+<details><summary>Answer</summary>
+
+The `actions/checkout` README explains it: the token is kept in the local git
+configuration so that the following steps can run authenticated git commands,
+for example `git push`. It is only removed by the end-of-job cleanup. Any step
+after the checkout can therefore use it, with the job's permissions: read the
+repository with `contents: read`, push with `contents: write`. That includes
+the code of a third-party action or of a compromised script. Where it is
+stored depends on the version of the action: in v4, the one in `saluer.yml`,
+it is written into `.git/config`; since v6, so with the challenge's v7, it is
+in a separate file under `$RUNNER_TEMP`, and remains usable the same way. A
+job that runs no authenticated git command has no need for it.
+
+</details>
+
+**Observation**: actionlint said nothing about `actions/checkout@v4`. It
+checks syntax, permissions and expressions, not pinning. It only reports a
+version too old for GitHub's runners, for example `actions/checkout@v2`.
+Replace `v4` with `v2` and run it again to see it, then put `v4` back. Pinning
+is checked by the `git ls-remote` of exercise 1.
+
+## 📚 Exercise 6: what `ansible-builder create` prepares
 
 The challenge's check job runs `ansible-builder create`, not
 `ansible-builder build`. In `~/essai-ci`, create the `recette` directory and,
@@ -330,41 +360,17 @@ error and would only show at build time. The challenge uses it as a quick
 check on every pull request, with read access to the repository as its only
 permission.
 
-## 📚 Exercise 6: the token after the checkout
+Go back to the scratch directory for what follows:
 
-By default, `actions/checkout` keeps the job's token after fetching the code.
-Under the `uses: actions/checkout@v4` step of the `saluer` job, add a `with:`
-key with `persist-credentials: false`. Run `actionlint` again: it still returns 0.
-
-**Question**: without this setting, what is the kept token for, and who can use
-it?
-
-<details><summary>Answer</summary>
-
-The `actions/checkout` README explains it: the token is kept in the local git
-configuration so that the following steps can run authenticated git commands,
-for example `git push`. It is only removed by the end-of-job cleanup. Any step
-after the checkout can therefore use it, with the job's permissions: read the
-repository with `contents: read`, push with `contents: write`. That includes
-the code of a third-party action or of a compromised script. Where it is
-stored depends on the version of the action: in v4, the one in `saluer.yml`,
-it is written into `.git/config`; since v6, so with the challenge's v7, it is
-in a separate file under `$RUNNER_TEMP`, and remains usable the same way. A
-job that runs no authenticated git command has no need for it.
-
-</details>
-
-**Observation**: actionlint said nothing about `actions/checkout@v4`. It
-checks syntax, permissions and expressions, not pinning. It only reports a
-version too old for GitHub's runners, for example `actions/checkout@v2`.
-Replace `v4` with `v2` and run it again to see it, then put `v4` back. Pinning
-is checked by the `git ls-remote` of exercise 1.
+```bash
+cd ~/essai-ci
+```
 
 ## 📚 Exercise 7: a scan that blocks
 
 An old image will serve as a test subject: `alpine:3.10`, an Alpine version
-that no longer receives fixes. Trivy downloads the image itself, nothing is
-added to your local images.
+that no longer receives fixes. For this first scan, Trivy downloads the image
+itself, nothing is added to your local images.
 
 **Predict** the exit code of this scan, which looks for `HIGH` and `CRITICAL`
 vulnerabilities:
@@ -389,11 +395,46 @@ would show green.
 
 </details>
 
-Run the same command again with `--exit-code 1`, then `echo $?`. The exit code
-is now 1: that code is what stops a job.
+In a GitLab pipeline, the scan job does not see the image built by the job
+before it: it receives an archive of the image. Make one with the test image:
 
-Finally, scan a recent image, `docker.io/library/alpine:3.23`, with the same
-options. **Predict** before running it.
+```bash
+podman pull docker.io/library/alpine:3.10
+podman save -o alpine.tar docker.io/library/alpine:3.10
+```
+
+Now run Trivy on this archive, still on `HIGH` and `CRITICAL`, but this time so
+that it fails when it finds something. Two options to add: `--input` replaces
+the image name with the path of the archive, and `--exit-code 1` sets the exit
+code when a vulnerability is found. Then print the exit code with `echo $?`.
+
+<details><summary>Answer</summary>
+
+```bash
+trivy image --input alpine.tar --severity HIGH,CRITICAL --exit-code 1
+```
+
+The report is about `alpine.tar (alpine 3.10.9)`, with the same
+`Total: 1 (HIGH: 0, CRITICAL: 1)` line. The exit code is **1**: that code is
+what stops a job.
+
+</details>
+
+Remove the local image with `podman rmi docker.io/library/alpine:3.10`, then
+run `podman load -i alpine.tar`. **Predict**: does `podman images` show the
+image again?
+
+<details><summary>Answer</summary>
+
+Yes. `podman load` ends with `Loaded image: docker.io/library/alpine:3.10`, and
+the image is back under the same name. That is what the push job does in the
+challenge's GitLab pipeline: it loads the archive again, then runs
+`podman push`.
+
+</details>
+
+Finally, scan a recent image, `docker.io/library/alpine:3.23`, with
+`--severity HIGH,CRITICAL --exit-code 1`. **Predict** before running it.
 
 <details><summary>Answer</summary>
 
@@ -478,29 +519,68 @@ find `paquet.txt`?
 
 No. Each job starts in its own environment, from the repository content: a
 file written by another job is not there. `cat` fails, and so does the `envoi`
-job. To pass the file on, `paquet` must declare it as an artifact:
+job.
+
+</details>
+
+To pass the file on, `paquet` must declare it as an **artifact**: GitLab then
+keeps it and drops it into the jobs that wait for it. Add to the `paquet` job
+an `artifacts:` key with a `paths:` subkey that lists `paquet.txt`.
+
+<details><summary>Answer</summary>
 
 ```yaml
   artifacts:
     paths: [paquet.txt]
 ```
 
-GitLab then keeps it and drops it into the following jobs. A job that declares
-`needs:` only receives the artifacts of the jobs it waits for: if an
-intermediate job sits in between, it must declare the file again to pass it
-on.
+</details>
+
+Now insert a review step. Add a `relire` stage between `construire` and
+`publier`, then a `relecture` job in that stage, which waits for `paquet` and
+runs `cat paquet.txt`. Make `envoi` wait for `relecture` instead of `paquet`.
+**Predict**: does `relecture` find `paquet.txt`? And `envoi`?
+
+<details><summary>Answer</summary>
+
+`relecture` finds it: it waits for `paquet`, which declares the artifact.
+`envoi` no longer finds it. A job that declares `needs:` only receives the
+artifacts of the jobs it waits for, here `relecture`, which declares none. To
+pass the file on, `relecture` must declare it again with the same
+`artifacts:` block.
 
 </details>
 
-In the challenge, the file to pass on is the image itself: `podman save` writes
-it as an archive in the build job, and `podman load` loads it again in the job
-that pushes it.
+In the challenge, the file to pass on is the image itself, as an archive: the
+`podman save` and `podman load` steps of exercise 7. The scan job is the
+intermediate job, so it declares the archive again.
+
+Signing remains. The job that signs without a key needs an OIDC token, which
+GitLab only provides on request. Add this test token to the `envoi` job:
+
+```yaml
+  id_tokens:
+    JETON_DOC:
+      aud: ???
+```
+
+The name `JETON_DOC` is free: GitLab creates a variable with that name in the
+job, holding the token. The audience states which service the token is meant
+for. Fill in the `???` for a token that cosign can present to Sigstore.
+
+<details><summary>Answer</summary>
+
+`aud: sigstore`. Cosign reads the token on its own when the variable is called
+`SIGSTORE_ID_TOKEN`: that is the name to give the token in the challenge.
+
+</details>
 
 **Observation**: the `if: $CI_COMMIT_TAG` rule keeps the `envoi` job only in
-pipelines started by a tag. A branch or a merge request publishes nothing. The
-job that signs without a key also needs an OIDC token that GitLab only provides
-on request: the `id_tokens:` key declares that token and its audience,
-`aud: sigstore` for cosign.
+pipelines started by a tag. A branch or a merge request publishes nothing. Each
+job also starts without credentials: the job that pushes and the job that signs
+each log in to the registry, with `podman login` and `cosign login`. GitLab
+gives them the `$CI_REGISTRY`, `$CI_REGISTRY_USER` and `$CI_REGISTRY_PASSWORD`
+variables.
 
 ## 🧹 Cleanup
 
@@ -512,10 +592,11 @@ scans. If you want the space back, remove it while you are still in
 trivy clean --vuln-db
 ```
 
-The next scan downloads it again. Then remove the scratch directory and move
-to the challenge directory:
+The next scan downloads it again. Remove the image from exercise 7, then the
+scratch directory, and move to the challenge directory:
 
 ```bash
+podman rmi docker.io/library/alpine:3.10
 cd ~
 rm -rf ~/essai-ci
 cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
@@ -535,9 +616,14 @@ cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
 - `ansible-builder create` writes the build context, without building any
   image.
 - Trivy only fails a job with `--exit-code 1`.
+- `trivy image --input` scans an archive written by `podman save`, and
+  `podman load` turns it back into an image.
 - `needs: []` frees a job from any dependency.
 - A file only goes from one GitLab job to another when declared in
-  `artifacts:`.
+  `artifacts:`, and only to the jobs that wait for it through `needs:`.
+- Cosign reads on its own an OIDC token named `SIGSTORE_ID_TOKEN`, with the
+  `sigstore` audience.
+- Each GitLab job logs in itself to the registry it writes to.
 
 ## 🤔 Questions to think about
 

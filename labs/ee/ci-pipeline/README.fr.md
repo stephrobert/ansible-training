@@ -2,14 +2,14 @@
 
 > **Ce lab ne touche aucune VM.** Tout se passe sur votre poste, et aucun
 > pipeline n'est lancé sur GitHub ni sur GitLab : vous écrivez les fichiers,
-> les outils locaux les contrôlent. Il vous faut `git`, `mise` et un accès à
-> Internet (pour lire les tags des actions sur github.com et pour télécharger
+> les outils locaux les contrôlent. Il vous faut `git`, `mise`, `podman` et un
+> accès à Internet (pour lire les tags des actions sur github.com et pour télécharger
 > la base de vulnérabilités de Trivy, près de 2 Go sur le disque au premier
 > scan).
 
 ## 🧠 Rappel
 
-🔗 [**Pipeline CI d'un EE : build, scan, signature, publication**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions)
+[**Pipeline CI d'un EE : build, scan, signature, publication**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions)
 
 Un EE construit à la main sur un portable n'est reconstruit par personne, et
 personne ne peut prouver que l'image du registre est bien celle qui a été
@@ -41,10 +41,10 @@ d'une image.
 2. Lire un rapport d'actionlint et corriger une injection de script.
 3. Réduire les droits d'un workflow avec `permissions:`.
 4. Déclencher un workflow sur un tag et réserver un job aux tags.
-5. Générer le contexte de construction d'un EE avec `ansible-builder create`.
-6. Couper la persistance du jeton de `actions/checkout`.
-7. Lancer Trivy en local et lire son code de retour.
-8. Enchaîner des jobs GitLab CI et leur passer un fichier.
+5. Couper la persistance du jeton de `actions/checkout`.
+6. Générer le contexte de construction d'un EE avec `ansible-builder create`.
+7. Lancer Trivy en local, sur une image ou sur son archive, et lire son code de retour.
+8. Enchaîner des jobs GitLab CI, leur passer un fichier et demander un jeton OIDC.
 
 ## 🔧 Préparation
 
@@ -216,7 +216,7 @@ un tag. Vous allez faire la même chose avec `saluer.yml`.
 Sous `on:`, à côté de `pull_request:`, ajoutez un déclencheur `push:` qui ne
 réagit qu'aux tags qui commencent par `doc-`. La clé s'appelle `tags` et prend
 une liste de motifs, ici `['doc-*']`. Sans clé `branches`, un push de branche
-ne lance plus rien.
+ne lance rien.
 
 Ajoutez ensuite un second job, au même niveau que `saluer` :
 
@@ -268,7 +268,40 @@ tag `doc-1.0`, les deux jobs tournent, `annoncer` après `saluer`.
 le challenge, le job `publier` combine les deux : il attend `controler` et ne
 tourne que pour un tag.
 
-## 📚 Exercice 5 : ce que prépare `ansible-builder create`
+## 📚 Exercice 5 : le jeton après le checkout
+
+Par défaut, `actions/checkout` garde le jeton du job après avoir récupéré le
+code. Sous l'étape `uses: actions/checkout@v4` du job `saluer`, ajoutez une clé
+`with:` avec `persist-credentials: false`. Relancez `actionlint` : il rend
+toujours 0.
+
+**Question** : sans ce réglage, à quoi sert ce jeton gardé, et qui peut s'en
+servir ?
+
+<details><summary>Réponse</summary>
+
+Le README de `actions/checkout` l'explique : le jeton est conservé dans la
+configuration git locale pour que les étapes suivantes puissent lancer des
+commandes git authentifiées, par exemple `git push`. Il n'est retiré qu'au
+nettoyage de fin de job. Toute étape qui suit le checkout peut donc s'en
+servir, avec les droits du job : lire le dépôt avec `contents: read`, pousser
+avec `contents: write`. Cela vaut aussi pour le code d'une action tierce ou
+d'un script compromis. Où il est rangé dépend de la version de l'action : en
+v4, celle de `saluer.yml`, il est écrit dans `.git/config` ; depuis la v6, donc
+avec la v7 du challenge, il est dans un fichier à part sous `$RUNNER_TEMP`, et
+reste utilisable de la même façon. Un job qui ne lance aucune commande git
+authentifiée n'en a aucun besoin.
+
+</details>
+
+**Observation** : actionlint n'a rien dit sur `actions/checkout@v4`. Il
+vérifie la syntaxe, les droits et les expressions, pas l'épinglage. Il signale
+seulement une version trop ancienne pour les runners de GitHub, par exemple
+`actions/checkout@v2`. Remplacez `v4` par `v2` et relancez pour le voir, puis
+remettez `v4`. Le contrôle de l'épinglage, c'est le `git ls-remote` de
+l'exercice 1.
+
+## 📚 Exercice 6 : ce que prépare `ansible-builder create`
 
 Le job de contrôle du challenge lance `ansible-builder create`, et pas
 `ansible-builder build`. Dans `~/essai-ci`, créez le dossier `recette` et, dedans,
@@ -332,44 +365,17 @@ erreur et ne se verrait qu'à la construction. Le challenge s'en sert comme
 contrôle rapide sur chaque pull request, avec la lecture du dépôt pour seul
 droit.
 
-## 📚 Exercice 6 : le jeton après le checkout
+Revenez dans le dossier d'essai pour la suite :
 
-Par défaut, `actions/checkout` garde le jeton du job après avoir récupéré le
-code. Sous l'étape `uses: actions/checkout@v4` du job `saluer`, ajoutez une clé
-`with:` avec `persist-credentials: false`. Relancez `actionlint` : il rend
-toujours 0.
-
-**Question** : sans ce réglage, à quoi sert ce jeton gardé, et qui peut s'en
-servir ?
-
-<details><summary>Réponse</summary>
-
-Le README de `actions/checkout` l'explique : le jeton est conservé dans la
-configuration git locale pour que les étapes suivantes puissent lancer des
-commandes git authentifiées, par exemple `git push`. Il n'est retiré qu'au
-nettoyage de fin de job. Toute étape qui suit le checkout peut donc s'en
-servir, avec les droits du job : lire le dépôt avec `contents: read`, pousser
-avec `contents: write`. Cela vaut aussi pour le code d'une action tierce ou
-d'un script compromis. Où il est rangé dépend de la version de l'action : en
-v4, celle de `saluer.yml`, il est écrit dans `.git/config` ; depuis la v6, donc
-avec la v7 du challenge, il est dans un fichier à part sous `$RUNNER_TEMP`, et
-reste utilisable de la même façon. Un job qui ne lance aucune commande git
-authentifiée n'en a aucun besoin.
-
-</details>
-
-**Observation** : actionlint n'a rien dit sur `actions/checkout@v4`. Il
-vérifie la syntaxe, les droits et les expressions, pas l'épinglage. Il signale
-seulement une version trop ancienne pour les runners de GitHub, par exemple
-`actions/checkout@v2`. Remplacez `v4` par `v2` et relancez pour le voir, puis
-remettez `v4`. Le contrôle de l'épinglage, c'est le `git ls-remote` de
-l'exercice 1.
+```bash
+cd ~/essai-ci
+```
 
 ## 📚 Exercice 7 : un scan qui bloque
 
 Une image ancienne va servir de cobaye : `alpine:3.10`, une version d'Alpine
-qui ne reçoit plus de correctifs. Trivy télécharge l'image lui-même, rien
-n'est ajouté à vos images locales.
+qui ne reçoit plus de correctifs. Pour ce premier scan, Trivy télécharge
+l'image lui-même, rien n'est ajouté à vos images locales.
 
 **Prédisez** le code de retour de ce scan, qui cherche les failles de gravité
 `HIGH` et `CRITICAL` :
@@ -394,11 +400,47 @@ ce scan s'afficherait en vert.
 
 </details>
 
-Relancez la même commande en ajoutant `--exit-code 1`, puis `echo $?`. Le code
-de retour vaut maintenant 1 : c'est ce code qui arrête un job.
+Dans un pipeline GitLab, le job de scan ne voit pas l'image construite par le
+job d'avant : il reçoit une archive de l'image. Fabriquez-en une avec l'image
+cobaye :
 
-Scannez enfin une image récente, `docker.io/library/alpine:3.23`, avec les
-mêmes options. **Prédisez** avant de lancer.
+```bash
+podman pull docker.io/library/alpine:3.10
+podman save -o alpine.tar docker.io/library/alpine:3.10
+```
+
+Lancez maintenant Trivy sur cette archive, toujours sur `HIGH` et `CRITICAL`,
+mais cette fois pour qu'il échoue s'il trouve. Deux options à ajouter :
+`--input` remplace le nom de l'image par le chemin de l'archive, et
+`--exit-code 1` fixe le code de retour quand une faille est trouvée. Affichez
+ensuite le code de retour avec `echo $?`.
+
+<details><summary>Réponse</summary>
+
+```bash
+trivy image --input alpine.tar --severity HIGH,CRITICAL --exit-code 1
+```
+
+Le rapport porte sur `alpine.tar (alpine 3.10.9)`, avec la même ligne
+`Total: 1 (HIGH: 0, CRITICAL: 1)`. Le code de retour vaut **1** : c'est ce code
+qui arrête un job.
+
+</details>
+
+Supprimez l'image locale avec `podman rmi docker.io/library/alpine:3.10`, puis
+lancez `podman load -i alpine.tar`. **Prédisez** : `podman images` montre-t-il
+de nouveau l'image ?
+
+<details><summary>Réponse</summary>
+
+Oui. `podman load` se termine par `Loaded image: docker.io/library/alpine:3.10`,
+et l'image revient sous le même nom. C'est le geste du job qui pousse, dans le
+pipeline GitLab du challenge : il recharge l'archive, puis lance `podman push`.
+
+</details>
+
+Scannez enfin une image récente, `docker.io/library/alpine:3.23`, avec
+`--severity HIGH,CRITICAL --exit-code 1`. **Prédisez** avant de lancer.
 
 <details><summary>Réponse</summary>
 
@@ -484,28 +526,68 @@ trouve-t-il `paquet.txt` ?
 Non. Chaque job démarre dans son propre environnement, à partir du contenu du
 dépôt : un fichier écrit par un autre job n'y est pas. `cat` échoue, et le job
 `envoi` aussi.
-Pour transmettre le fichier, `paquet` doit le déclarer comme artefact :
+
+</details>
+
+Pour transmettre le fichier, `paquet` doit le déclarer comme **artefact** :
+GitLab le conserve alors et le dépose dans les jobs qui l'attendent. Ajoutez au
+job `paquet` une clé `artifacts:` avec une sous-clé `paths:`, qui liste
+`paquet.txt`.
+
+<details><summary>Réponse</summary>
 
 ```yaml
   artifacts:
     paths: [paquet.txt]
 ```
 
-GitLab le conserve alors et le dépose dans les jobs suivants. Un job qui déclare
-`needs:` ne reçoit que les artefacts des jobs qu'il attend : si un job
-intermédiaire s'intercale, il doit redéclarer le fichier pour le faire suivre.
+</details>
+
+Intercalez maintenant une relecture. Ajoutez un stage `relire` entre
+`construire` et `publier`, puis un job `relecture` dans ce stage, qui attend
+`paquet` et lance `cat paquet.txt`. Faites attendre `relecture` par `envoi`, à
+la place de `paquet`. **Prédisez** : `relecture` trouve-t-il `paquet.txt` ? Et
+`envoi` ?
+
+<details><summary>Réponse</summary>
+
+`relecture` le trouve : il attend `paquet`, qui déclare l'artefact. `envoi` ne
+le trouve plus. Un job qui déclare `needs:` ne reçoit que les artefacts des
+jobs qu'il attend, ici `relecture`, qui n'en déclare aucun. Pour faire suivre
+le fichier, `relecture` doit le redéclarer avec le même bloc `artifacts:`.
 
 </details>
 
-Dans le challenge, le fichier à transmettre est l'image elle-même :
-`podman save` l'écrit en archive dans le job de construction, et
-`podman load` la recharge dans le job qui la pousse.
+Dans le challenge, le fichier à transmettre est l'image elle-même, en archive :
+les gestes `podman save` et `podman load` de l'exercice 7. Le job de scan est
+le job intermédiaire, il redéclare donc l'archive.
+
+Reste la signature. Le job qui signe sans clé a besoin d'un jeton OIDC, que
+GitLab ne fournit que sur demande. Ajoutez au job `envoi` ce jeton d'essai :
+
+```yaml
+  id_tokens:
+    JETON_DOC:
+      aud: ???
+```
+
+Le nom `JETON_DOC` est libre : GitLab crée dans le job une variable de ce nom,
+qui contient le jeton. L'audience dit à quel service le jeton est destiné.
+Complétez le `???` pour un jeton que cosign pourra présenter à Sigstore.
+
+<details><summary>Réponse</summary>
+
+`aud: sigstore`. Cosign lit le jeton tout seul quand la variable s'appelle
+`SIGSTORE_ID_TOKEN` : c'est le nom à donner au jeton dans le challenge.
+
+</details>
 
 **Observation** : la règle `if: $CI_COMMIT_TAG` ne garde le job `envoi`
 que dans les pipelines lancés par un tag. Une branche ou une merge request ne
-publie rien. Le job qui signe sans clé a besoin, en plus, d'un jeton OIDC que
-GitLab ne fournit que sur demande : la clé `id_tokens:` déclare ce jeton et son
-audience, `aud: sigstore` pour cosign.
+publie rien. Chaque job repart aussi sans identifiants : le job qui pousse et
+celui qui signe se connectent chacun au registre, avec `podman login` et
+`cosign login`. GitLab leur fournit les variables `$CI_REGISTRY`,
+`$CI_REGISTRY_USER` et `$CI_REGISTRY_PASSWORD`.
 
 ## 🧹 Nettoyage
 
@@ -517,10 +599,11 @@ encore dans `~/essai-ci`, le seul dossier où Trivy est installé :
 trivy clean --vuln-db
 ```
 
-Le prochain scan la téléchargera de nouveau. Retirez ensuite le dossier
-d'essai, et placez-vous dans le dossier du challenge :
+Le prochain scan la téléchargera de nouveau. Retirez l'image de l'exercice 7,
+puis le dossier d'essai, et placez-vous dans le dossier du challenge :
 
 ```bash
+podman rmi docker.io/library/alpine:3.10
 cd ~
 rm -rf ~/essai-ci
 cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
@@ -539,8 +622,14 @@ cd $ANSIBLE_TRAINING/labs/ee/ci-pipeline/challenge/work
 - `ansible-builder create` écrit le contexte de construction, sans construire
   d'image.
 - Trivy ne fait échouer un job qu'avec `--exit-code 1`.
+- `trivy image --input` scanne une archive écrite par `podman save`, et
+  `podman load` la recharge en image.
 - `needs: []` libère un job de toute dépendance.
-- Un fichier ne passe d'un job GitLab à l'autre que déclaré dans `artifacts:`.
+- Un fichier ne passe d'un job GitLab à l'autre que déclaré dans `artifacts:`,
+  et seulement vers les jobs qui l'attendent par `needs:`.
+- Cosign lit seul un jeton OIDC nommé `SIGSTORE_ID_TOKEN`, d'audience
+  `sigstore`.
+- Chaque job GitLab se connecte lui-même au registre où il écrit.
 
 ## 🤔 Questions de réflexion
 
