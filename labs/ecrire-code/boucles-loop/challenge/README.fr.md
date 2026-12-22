@@ -33,13 +33,14 @@ Après son passage, db1.lab est dans cet état :
 2. **`chal_bob` n'existe pas.** Son compte est présent au départ, laissé par un
    passage antérieur à la révocation. Votre playbook le retire.
 3. **`/tmp/loop-result.txt` contient `chal_alice,chal_charlie`** : les comptes
-   actifs, par ordre alphabétique, séparés par une virgule. Ce texte est tiré
-   de la liste par des filtres, pas ressaisi.
+   actifs, par ordre alphabétique, séparés par une virgule.
 4. **Un second passage du playbook ne change rien** : le `PLAY RECAP` affiche
    `changed=0`.
 
-La console reste lisible : chaque itération s'affiche sous le nom du compte,
-pas sous le dict entier.
+Deux bonnes pratiques ne sont pas notées par les tests, mais un relecteur
+les attend : le texte du fichier est tiré de la liste par des filtres, pas
+ressaisi, et chaque itération s'affiche sous le nom du compte, pas sous le
+dict entier.
 
 Les gestes sont ceux des exercices 2 à 4 du cours. Le module change :
 `ansible.builtin.user` au lieu de `ansible.builtin.group`. L'exercice 3 vous a

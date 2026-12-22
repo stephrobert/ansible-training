@@ -168,9 +168,16 @@ The `getent` command of exercise 2 now fails, because the group no longer
 exists:
 
 ```text
+[ERROR]: Task failed: Module failed: The command exited with a non-zero return code.
+Origin: <adhoc 'ansible.builtin.command' task>
+
+{'action': 'ansible.builtin.command', 'args': {'_raw_params': 'getent group atelier_ventes'}, 'timeout': 0, [...]
+
 db1.lab | FAILED | rc=2 >>
 The command exited with a non-zero return code.
 ```
+
+`rc=2` is the return code of `getent` when it does not find the group.
 
 Run the playbook once more: the `PLAY RECAP` shows `changed=0`.
 
@@ -227,17 +234,19 @@ one receives the result of the previous one. Replace the content of `lab.yml`:
 
 Run: two elements remain, `zoe` and `lea`, with all their fields.
 
-**Your turn.** Add the filters one by one, and run again each time:
+`selectattr('present')` keeps the elements where `present` is true.
 
-| Filter to add next | What it does | Result |
+**Your turn.** Add the following filters one by one, each at the end of the
+expression, right before `}}`. Leave the `| list` in place. Run again each
+time:
+
+| Filter to add at the end | What it does | Result |
 | --- | --- | --- |
-| `selectattr('present')` | keeps the elements where `present` is true | two dicts |
 | `map(attribute='prenom')` | keeps only the `prenom` field | `zoe`, `lea` |
 | `sort` | sorts | `lea`, `zoe` |
 | `join(' + ')` | joins into a single string | `lea + zoe` |
 
-Add each filter in place of the final `| list`, which is no longer needed once
-`sort` or `join` ends the chain. The last step shows:
+The last step shows:
 
 ```text
 ok: [db1.lab] => {

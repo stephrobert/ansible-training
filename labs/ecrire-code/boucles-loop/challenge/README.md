@@ -32,13 +32,13 @@ After it runs, db1.lab is in this state:
 2. **`chal_bob` does not exist.** The account is there at the start, left by a
    run that predates the revocation. Your playbook removes it.
 3. **`/tmp/loop-result.txt` contains `chal_alice,chal_charlie`**: the active
-   accounts, in alphabetical order, separated by a comma. This text is derived
-   from the list with filters, not retyped.
+   accounts, in alphabetical order, separated by a comma.
 4. **A second run of the playbook changes nothing**: the `PLAY RECAP` shows
    `changed=0`.
 
-The console stays readable: each iteration is shown under the account name,
-not under the whole dict.
+Two good practices are not graded by the tests, but a reviewer expects them:
+the file text is derived from the list with filters, not retyped, and each
+iteration is shown under the account name, not under the whole dict.
 
 The moves are those of exercises 2 to 4 of the course. The module changes:
 `ansible.builtin.user` instead of `ansible.builtin.group`. Exercise 3 had you
