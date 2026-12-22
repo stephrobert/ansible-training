@@ -8,7 +8,8 @@ three values ended up in clear text in the Git history *and* in the CI console
 output. The audit left you one rule: secrets live encrypted in the repo, they
 are decrypted only at run time, and they appear in **no** Ansible output.
 
-From **control-node.lab**, you build that chain end to end.
+From your workstation, in the training repository, you build that chain end
+to end.
 
 Your mission:
 
@@ -36,9 +37,8 @@ Drop an encrypted application configuration on `db1.lab`, containing
 | Target host | `db1.lab` |
 | Produced file | `/tmp/db1-app.conf` |
 | Permissions | `0600`, owner `root` |
-| Variable `app_db_password` | must appear in the file |
-| Variable `app_jwt_secret` | must appear in the file |
-| Variable `app_redis_token` | must appear in the file |
+| File content | three lines `db_password=…`, `jwt_secret=…`, `redis_token=…` |
+| Variable names (**mandatory**) | `app_db_password`, `app_jwt_secret`, `app_redis_token` |
 | Secrets source | **encrypted YAML file** (`challenge/files/app_secrets.yml`) |
 | Vault password | `challenge/.vault_password` (mode `0600`, gitignored) |
 
@@ -63,17 +63,22 @@ ansible-playbook labs/premiers-pas/ansible-vault/challenge/solution.yml \
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/premiers-pas/ansible-vault/challenge/tests/
+dsoxlab check premiers-pas-ansible-vault
 ```
 
-The `pytest+testinfra` test validates:
+The tests validate:
 
 - `/tmp/db1-app.conf` exists on `db1.lab` with mode `0600` and owner `root`.
 - The 3 variables (`db_password=`, `jwt_secret=`, `redis_token=`) are
   present in the content.
+- These values are those of the vault variables, and none is written in clear
+  text elsewhere in `challenge/` or in your playbook.
 - The `challenge/files/app_secrets.yml` file is indeed **encrypted**
   (starts with `$ANSIBLE_VAULT`).
 - The `challenge/.vault_password` file does have `mode 0600`.
+- No secret shows up in the output: the test replays your playbook with
+  `--check --diff` and a test value for `app_db_password`, which must not
+  appear anywhere.
 - The solution is **idempotent**: a second run reports no change (RHCE criterion).
 
 ### 🧹 Reset
@@ -81,6 +86,11 @@ The `pytest+testinfra` test validates:
 ```bash
 dsoxlab clean premiers-pas-ansible-vault
 ```
+
+`clean` removes `/tmp/db1-app.conf` on db1.lab, **and also** your files
+`challenge/.vault_password` and `challenge/files/app_secrets.yml`. To reset
+only db1.lab without losing your work, run
+`dsoxlab run premiers-pas-ansible-vault` again.
 
 ### 💡 Going further
 

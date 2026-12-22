@@ -220,10 +220,6 @@ _PRE_CLEANUPS = {
 # Args additionnels à passer à ansible-playbook par lab.
 # Les clés sont au format "<section>/<lab>".
 _EXTRA_ARGS = {
-    "premiers-pas/ansible-vault": [
-        "--vault-password-file",
-        "labs/premiers-pas/ansible-vault/challenge/.vault_password",
-    ],
     "ecrire-code/tags": ["--tags", "configuration"],
     "ecrire-code/variables-base": [
         "--extra-vars", "service_name=production-api db_max_connections=500",
@@ -1406,8 +1402,17 @@ def lab_artifact(test_file, relpath):
         test_file: __file__ du test appelant.
         relpath: chemin relatif, ex : "files/app_secrets.yml".
 
+    La référence ne compte que là où elle a pu servir : quand `.vault-pass`
+    est présent. Toutes les références du dépôt sont chiffrées par Vault, et
+    sans ce mot de passe aucune n'a pu être rejouée. L'apprenant ne l'a
+    jamais, et `valider-labs.py` l'écarte pour son premier check. Sans cette
+    condition, un test sur l'en-tête `$ANSIBLE_VAULT` lisait la référence et
+    passait avant tout travail.
+
     Returns:
-        Path de l'artefact en jeu. Skippe le module si aucun n'existe.
+        Path de l'artefact en jeu : `challenge/<relpath>` quand la référence ne
+        compte pas, même s'il n'existe pas encore. C'est au test de dire quoi
+        créer.
     """
     lab_root = _find_lab_root(Path(test_file))
     if lab_root is None:
@@ -1415,9 +1420,9 @@ def lab_artifact(test_file, relpath):
     lab_name = _lab_key(lab_root)
 
     learner = lab_root / "challenge" / relpath
-    if learner.exists():
-        return learner
     reference = REPO_ROOT / "solution" / lab_name / relpath
+    if learner.exists() or not (REPO_ROOT / ".vault-pass").exists():
+        return learner
     if reference.exists():
         return reference
     pytest.skip(
@@ -1457,6 +1462,30 @@ def lab_script(test_file, name="solution.sh"):
     return script
 
 
+def run_solution(test_file, *extra_args):
+    """Joue le playbook du lab, avec les mêmes arguments que le rejeu.
+
+    Même playbook, mêmes args vault, d'inventaire et d'environnement que
+    `replay_solution()`, plus `extra_args` en fin de commande (par exemple
+    `--check`, `--diff`, `-e nom=valeur`). Lève si ansible-playbook échoue.
+
+    Returns:
+        le `CompletedProcess` (stdout et stderr en texte).
+    """
+    lab_root = _find_lab_root(Path(test_file))
+    lab_name = _lab_key(lab_root)
+    playbook, vault_args = lab_playbook(test_file)
+
+    cmd = ["ansible-playbook", *vault_args, str(playbook.relative_to(REPO_ROOT))]
+    cmd += _EXTRA_ARGS.get(lab_name, [])
+    cmd += _INVENTORY_LABS.get(lab_name, lambda *_: [])(lab_name, lab_root)
+    cmd += list(extra_args)
+    env = os.environ.copy()
+    env.update(_roles_path(lab_root))
+    env.update(_EXTRA_ENV.get(lab_name, {}))
+    return _run(cmd, cwd=REPO_ROOT, env=env)
+
+
 def replay_solution(test_file):
     """Rejoue le playbook du lab et retourne le PLAY RECAP parsé.
 
@@ -1466,17 +1495,7 @@ def replay_solution(test_file):
     Returns:
         dict {hôte: {"changed": int, "failed": int, "ok": int}}.
     """
-    lab_root = _find_lab_root(Path(test_file))
-    lab_name = _lab_key(lab_root)
-    playbook, vault_args = lab_playbook(test_file)
-
-    cmd = ["ansible-playbook", *vault_args, str(playbook.relative_to(REPO_ROOT))]
-    cmd += _EXTRA_ARGS.get(lab_name, [])
-    cmd += _INVENTORY_LABS.get(lab_name, lambda *_: [])(lab_name, lab_root)
-    env = os.environ.copy()
-    env.update(_roles_path(lab_root))
-    env.update(_EXTRA_ENV.get(lab_name, {}))
-    res = _run(cmd, cwd=REPO_ROOT, env=env)
+    res = run_solution(test_file)
 
     recap = {}
     for line in res.stdout.splitlines():
@@ -1534,3 +1553,19 @@ _INVENTORY_LABS["rhce/mock-ex294-2"] = _inventory_args
 # L'épreuve A1 fournit un inventaire sans groupe webservers : le compléter
 # fait partie du travail, donc la référence vit chiffrée sous solution/.
 _INVENTORY_LABS["epreuve/converger-un-serveur-web"] = _inventory_args
+
+
+def _mot_de_passe_de_l_apprenant(lab_name: str, lab_root: Path) -> list[str]:
+    """`--vault-password-file` de l'apprenant, s'il l'a créé.
+
+    Le passer sans condition faisait échouer le rejeu de la référence sur un
+    clone neuf, où ce fichier n'existe pas. Ne pas le passer faisait échouer le
+    rejeu d'idempotence de l'apprenant, qui en a besoin pour ses secrets.
+    """
+    fichier = lab_root / "challenge" / ".vault_password"
+    if not fichier.exists():
+        return []
+    return ["--vault-password-file", str(fichier.relative_to(REPO_ROOT))]
+
+
+_INVENTORY_LABS["premiers-pas/ansible-vault"] = _mot_de_passe_de_l_apprenant

@@ -370,3 +370,5 @@ terraform.tfstate.backup
 .mypy_cache/
 .ruff_cache/
 labs/troubleshooting/verbosite/ansible.cfg
+# Dossier d'essai du cours premiers-pas/ansible-vault (secrets d'essai, jamais commités)
+labs/premiers-pas/ansible-vault/essai/
