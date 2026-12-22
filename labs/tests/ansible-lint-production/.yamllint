@@ -4,7 +4,8 @@
 # Attendu (contrôlé par pytest) :
 #   - étendre la config par défaut,
 #   - règle truthy stricte : seuls true/false sont admis (YAML 1.2),
-#   - line-length assoupli à votre convenance (warning).
+#   - line-length : relevez max si besoin. Avec --strict, exigé par le
+#     pre-commit, un warning bloque autant qu'une erreur.
 extends: default
 
 rules: {}

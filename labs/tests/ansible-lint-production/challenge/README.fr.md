@@ -6,21 +6,9 @@ Chaque merge request sur les rôles de l'équipe rouvre le même débat : noms d
 modules courts, tâches sans `name:`, un `shell:` là où un module dédié existe,
 `yes` au lieu de `true`. Les relecteurs en ont assez de servir de linter. Et le
 mois dernier, quelqu'un a commité une clé privée : elle est restée trois jours
-dans l'historique avant que personne ne le remarque. Le style se négocie en
+dans l'historique avant que quelqu'un le remarque. Le style se négocie en
 revue ; une clé qui fuit, non. Les deux relèvent d'une machine, et cette machine
 doit dire non avant que le commit existe.
-
-Votre mission, depuis le répertoire du projet :
-
-1. Épingler le linter sur son **profil le plus strict**, celui qu'on exige d'un
-   code livré en production, et écouter ce qu'il dit du rôle tel qu'il est.
-2. Ajouter par-dessus une politique YAML stricte : les booléens ambigus et le
-   formatage approximatif cessent de passer en revue parce qu'ils cessent de
-   passer l'outil.
-3. Câbler les deux dans un **hook Git** joué à chaque commit, pour qu'aucun code
-   non conforme n'atteigne la branche et que la CI ne fasse que confirmer.
-4. Ajouter un hook qui **bloque les fuites de secrets** dès le commit, clés
-   privées comprises.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/ansible-lint-production-profile/
@@ -29,23 +17,30 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-Le rôle `roles/webserver` est livré **volontairement fautif** : il
-fonctionne, mais `ansible-lint --profile production` y relève une bonne
-dizaine de violations (FQCN manquants, tâche sans nom, mode octal risqué,
-`ignore_errors`, `shell` à la place d'un module...). Les fichiers de
-configuration lint sont livrés en squelette.
+Tout se passe dans `labs/tests/ansible-lint-production/`. Le rôle
+`roles/webserver` y est livré **volontairement fautif** : il fonctionne, mais
+`ansible-lint --profile production` y relève treize violations. Les trois
+fichiers de configuration sont livrés en squelette, avec en commentaire ce qui
+est attendu.
 
-Votre travail, en deux temps :
-
-1. **Écrire la configuration** : `.ansible-lint` (profil production,
-   exclusions), `.yamllint` (truthy strict), `.pre-commit-config.yaml`
-   (hooks de base + yamllint + ansible-lint).
-2. **Corriger le rôle** jusqu'à ce que `ansible-lint --profile production
-   roles/` retourne 0, **sans changer son comportement** (mêmes paquets,
-   même service, même page déployée).
-
-Pytest exécute réellement `ansible-lint --profile production` : le lab
-n'est validé que quand le linter est vert.
+1. **`.ansible-lint`** : le profil `production`, et des `exclude_paths` pour ce
+   que l'équipe n'écrit pas (`.cache/`, `.git/`, `molecule/`, `tests/`). Ni
+   `skip_list`, ni `warn_list`, ni exclusion de `roles/`. Commencez par lui :
+   tant que `profile` vaut `???`, ansible-lint refuse de démarrer
+   (`Invalid configuration file`).
+2. **`.yamllint`** : il étend la configuration `default`, et sa règle `truthy`
+   n'admet que `true` et `false`. ansible-lint vous dira lui-même s'il manque
+   des réglages pour qu'il accepte ce fichier.
+3. **`.pre-commit-config.yaml`** : trois dépôts de hooks, chacun avec un `rev`
+   épinglé sur une version :
+   - `detect-private-key`, dans `pre-commit/pre-commit-hooks` ;
+   - `yamllint`, qui lit votre `.yamllint` et tourne en `--strict` ;
+   - `ansible-lint`, avec le profil `production` dans ses `args`.
+4. **Le rôle** : corrigez `roles/webserver/tasks/main.yml` jusqu'à ce que
+   `ansible-lint --profile production roles/` sorte en 0, **sans changer ce
+   qu'il fait** : mêmes six tâches, même paquet, même template, même page
+   d'accueil, même port ouvert, même service. Aucun `# noqa`. La tâche
+   pare-feu ne doit tolérer qu'un seul échec : l'absence de firewalld.
 
 ### 🧩 Bloqué ?
 
@@ -56,30 +51,37 @@ dsoxlab hint tests-ansible-lint-production
 Les indices sont progressifs et **coûtent des points** : le premier oriente, le
 dernier débloque.
 
-### 📓 Journal de commandes
+### 🚀 Vérifier en cours de route
 
-Quand tout est vert, consignez dans `challenge/solution.sh` les commandes
-exécutées (`ansible-lint ...`, `yamllint roles/`, `pre-commit run
---all-files`). Ce journal doit exister pour que pytest s'exécute :
+Depuis `labs/tests/ansible-lint-production/` :
 
 ```bash
-chmod +x challenge/solution.sh
+ansible-lint --profile production roles/
+yamllint --strict -c .yamllint roles/
 ```
 
-### 🧪 Validation
+Les deux doivent sortir en 0.
+
+### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/tests/ansible-lint-production/challenge/tests/
+dsoxlab check tests-ansible-lint-production
 ```
 
-### 🧹 Reset
+Le contrôle relance réellement ansible-lint et yamllint. Il relance aussi
+ansible-lint sur une copie du rôle avec une configuration neutre : un rôle qui
+ne passe que grâce à une exclusion ou à une règle sautée est refusé.
+
+### 🧹 Repartir de zéro
+
+Les fichiers du challenge sont suivis par git dans votre clone du dépôt de
+formation. Pour retrouver leur version livrée :
 
 ```bash
-dsoxlab clean tests-ansible-lint-production
+git restore labs/tests/ansible-lint-production/
 ```
 
 ### 💡 Pour aller plus loin
 
-- `pre-commit install` : rendre le commit impossible tant que le lint échoue.
-- `ansible-lint --fix` : corrections automatiques (à relire avant commit).
-- Brancher ce même profil dans la CI du lab 69.
+- `ansible-lint --fix` corrige seul une partie des signalements (noms complets des
+  modules, booléens). Relisez le fichier après lui.
