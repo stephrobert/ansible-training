@@ -585,7 +585,12 @@ Complétez le `???` pour un jeton que cosign pourra présenter à Sigstore.
 Chaque job repart aussi sans identifiants : un job qui pousse doit se
 connecter au registre avant `podman push`. Imaginez que `envoi` pousse vers
 `registry.example.com`, avec l'identifiant dans la variable `$REG_USER` et le
-mot de passe dans `$REG_PASSWORD`. Complétez la ligne qui ouvre son `script:` :
+mot de passe dans `$REG_PASSWORD`.
+
+Le `script:` d'`envoi` est écrit entre crochets, `[cat paquet.txt]`, ce qui ne
+laisse pas de place à une seconde commande. Réécrivez-le d'abord en liste, un
+tiret par commande sur sa propre ligne. Ajoutez ensuite, en premier élément,
+cette ligne de connexion, et complétez les `???` :
 
 ```yaml
     - echo "???" | podman login -u ??? --password-stdin ???
@@ -594,7 +599,9 @@ mot de passe dans `$REG_PASSWORD`. Complétez la ligne qui ouvre son `script:` :
 <details><summary>Réponse</summary>
 
 ```yaml
+  script:
     - echo "$REG_PASSWORD" | podman login -u "$REG_USER" --password-stdin registry.example.com
+    - cat paquet.txt
 ```
 
 Le mot de passe arrive par l'entrée standard (`--password-stdin`). Passé en

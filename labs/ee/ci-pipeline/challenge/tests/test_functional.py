@@ -105,6 +105,7 @@ def _graves(texte):
 
 def _commandes(texte):
     """Chaque commande shell d'un texte : une par ligne, et une de plus à chaque `&&` ou `;`."""
+    texte = re.sub(r"\\\n\s*", " ", texte)  # une ligne finie par un antislash continue sur la suivante
     return [c.strip() for ligne in texte.splitlines() for c in re.split(r"&&|;", ligne) if c.strip()]
 
 
@@ -113,7 +114,8 @@ def _gestes(etapes, *environnements):
     gestes = []
     for e in etapes:
         if e.get("uses"):
-            gestes.append(f"uses: {e['uses']} registry: {(e.get('with') or {}).get('registry', '')}")
+            registre = _developper(str((e.get("with") or {}).get("registry", "")), *environnements, e.get("env"))
+            gestes.append(f"uses: {e['uses']} registry: {registre}")
         else:
             gestes += _commandes(_developper(str(e.get("run", "")), *environnements, e.get("env")))
     return gestes
@@ -311,7 +313,7 @@ def test_l_image_part_vers_ghcr():
         _developper(str(e.get("run", "")), config.get("env"), job.get("env"), e.get("env"))
         for e in _etapes(job) if _pousse(e)
     ]
-    cibles = [ligne for p in pousses for ligne in p.splitlines() if re.search(r"\b(docker|podman)\s+push\b", ligne)]
+    cibles = [c for p in pousses for c in _commandes(p) if re.search(r"\b(docker|podman)\s+push\b", c)]
     assert cibles and all("ghcr.io/" in c for c in cibles), message(
         en=f"The image must be pushed to `ghcr.io`. Push commands seen: {cibles}",
         fr=f"L'image doit être poussée vers `ghcr.io`. Commandes de push vues : {cibles}",

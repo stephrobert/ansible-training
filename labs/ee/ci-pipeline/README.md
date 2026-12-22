@@ -578,7 +578,12 @@ for. Fill in the `???` for a token that cosign can present to Sigstore.
 Each job also starts without credentials: a job that pushes must log in to the
 registry before `podman push`. Imagine that `envoi` pushes to
 `registry.example.com`, with the username in the `$REG_USER` variable and the
-password in `$REG_PASSWORD`. Fill in the line that opens its `script:`:
+password in `$REG_PASSWORD`.
+
+The `script:` of `envoi` is written between brackets, `[cat paquet.txt]`,
+which leaves no room for a second command. First rewrite it as a list, one
+dash per command on its own line. Then add this login line as the first item,
+and fill in the `???`:
 
 ```yaml
     - echo "???" | podman login -u ??? --password-stdin ???
@@ -587,7 +592,9 @@ password in `$REG_PASSWORD`. Fill in the line that opens its `script:`:
 <details><summary>Answer</summary>
 
 ```yaml
+  script:
     - echo "$REG_PASSWORD" | podman login -u "$REG_USER" --password-stdin registry.example.com
+    - cat paquet.txt
 ```
 
 The password comes through standard input (`--password-stdin`). Passed as an
