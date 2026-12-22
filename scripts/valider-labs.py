@@ -288,6 +288,11 @@ def _poser_la_solution(lab: Path) -> str | None:
         return "aucune suite de tests sous challenge/tests"
     env = {k: v for k, v in os.environ.items() if k not in ("LAB_NO_REPLAY", "VIRTUAL_ENV")}
     env["DSOXLAB_SNAPSHOT_ISOLATION"] = "0"
+    # La fixture du conftest restaure à la fin du module les squelettes
+    # versionnés que la référence réécrit. Le check qui suit noterait alors
+    # l'état de départ : on lui demande de laisser la solution en place, et
+    # `valider` rend le lab lui-même après le check.
+    env["VALIDER_LABS_RESTAURE_LE_LAB"] = "1"
     proc = subprocess.run(
         [_python_dsoxlab(), "-m", "pytest", str(tests), "-q", "-p", "no:cacheprovider", "--no-header"],
         cwd=RACINE,
@@ -370,6 +375,33 @@ def _git(*args: str) -> list[str]:
     return [ligne for ligne in proc.stdout.splitlines() if ligne.strip()]
 
 
+def _fichiers_suivis(lab: Path) -> list[Path]:
+    """Les fichiers du lab suivis par git."""
+    rel = lab.relative_to(RACINE).as_posix()
+    return [RACINE / f for f in _git("ls-files", "--", rel)]
+
+
+def _photographier(lab: Path) -> dict[Path, bytes]:
+    """Le contenu des fichiers suivis du lab, avant que la solution les réécrive."""
+    photo: dict[Path, bytes] = {}
+    for fichier in _fichiers_suivis(lab):
+        try:
+            photo[fichier] = fichier.read_bytes()
+        except OSError:
+            pass  # suivi mais absent du disque : rien à rendre
+    return photo
+
+
+def _rendre(photo: dict[Path, bytes]) -> None:
+    """Réécrit chaque fichier photographié dont le contenu a changé."""
+    for fichier, contenu in photo.items():
+        try:
+            if not fichier.is_file() or fichier.read_bytes() != contenu:
+                fichier.write_bytes(contenu)
+        except OSError:
+            pass
+
+
 def _etat_fichiers(lab: Path) -> tuple[set[str], set[str]]:
     """(fichiers versionnés modifiés, fichiers non suivis ou ignorés) du lab."""
     rel = lab.relative_to(RACINE).as_posix()
@@ -390,6 +422,7 @@ def travail_en_cours(lab: Path) -> list[str]:
 def valider(identifiant: str, lab: Path) -> Verdict:
     """Le cycle complet sur un lab."""
     v = Verdict(id=identifiant, chemin=lab.relative_to(LABS).as_posix())
+    photo: dict[Path, bytes] = {}
     debut = time.monotonic()
     conteneurs_avant = _conteneurs()
     modifies_avant, hors_suivi_avant = _etat_fichiers(lab)
@@ -441,7 +474,10 @@ def valider(identifiant: str, lab: Path) -> Verdict:
             )
             return v
 
-        # Sens « 100 » : la solution de référence doit tout passer.
+        # Sens « 100 » : la solution de référence doit tout passer. Elle peut
+        # réécrire des squelettes versionnés : ils sont photographiés ici et
+        # rendus dans le `finally`, après le check qui les note.
+        photo = _photographier(lab)
         souci = _poser_la_solution(lab)
         if souci:
             v.verdict = "ROUGE"
@@ -476,6 +512,7 @@ def valider(identifiant: str, lab: Path) -> Verdict:
         v.verdict = "ROUGE"
         v.pourquoi = f"délai dépassé : {erreur}"
     finally:
+        _rendre(photo)
         fin = _dsoxlab("clean", identifiant, timeout=300)
         v.duree_s = round(time.monotonic() - debut, 1)
         _juger_les_traces(v, lab, fin, conteneurs_avant, modifies_avant, hors_suivi_avant)
