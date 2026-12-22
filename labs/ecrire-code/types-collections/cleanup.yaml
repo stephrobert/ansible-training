@@ -6,7 +6,10 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (types-collections)
+    - name: Remove the challenge file and the course file (types-collections)
       ansible.builtin.file:
-        path: "/tmp/services-production.txt"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/services-production.txt
+        - /tmp/tc-comptes.txt

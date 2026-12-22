@@ -1,4 +1,4 @@
 ---
 id: ecrire-code-types-collections
 title: "Types collections : listes, dicts, structures imbriquées"
-description: "Déclarer listes et listes de dicts en YAML, boucler dessus avec loop_control: label, filtrer par when et accéder aux champs imbriqués."
+description: "Déclarer listes, dicts et listes de dicts en YAML, accéder aux champs imbriqués, filtrer avec selectattr et écrire un fichier avec une boucle for Jinja2."

@@ -1,284 +1,476 @@
-# Lab 13 — Types collections (listes, dicts, nested)
+# Types collections : listes, dicts et structures imbriquées
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> Chaque lab de ce dépôt est autonome. Les VM du lab doivent répondre au ping
+> Ansible. Depuis la racine du dépôt :
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.md#-démarrage-rapide) pour les détails).
+> Cinq `pong` sont attendus : `localhost` et les quatre VM. Sinon, lancez à la
+> racine du dépôt :
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Le détail est dans le [README racine](../../../README.md#-démarrage-rapide).
 
 ## 🧠 Rappel
 
 🔗 [**Types collections Ansible : list, dict, nested**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/types-collections/)
 
-Au-delà des types simples (string, int, bool), Ansible utilise massivement des
-**structures complexes** : listes (`[1, 2, 3]`), dictionnaires (`{key: value}`), et
-combinaisons imbriquées (liste de dicts, dict contenant des listes). Ces structures
-sont la base des **inventaires de services**, **configs multi-environnements**, et
-**boucles structurées**. La maîtrise du couple **`loop:` + `loop_control:`** sur ces
-collections est un des marqueurs RHCE EX294.
+Au-delà des chaînes, des nombres et des booléens, Ansible manipule deux
+structures : la **liste** (`[git, curl]`) et le **dict** (`{host: db1.lab,
+port: 5432}`). Elles s'imbriquent : une liste de dicts décrit un parc de
+comptes ou de services, un dict peut porter une liste. On y accède par la
+notation pointée (`compte.nom`) ou par crochets (`compte['nom']`), on les
+filtre avec `selectattr`, on en extrait un champ avec `map`, et on les écrit
+dans un fichier avec une boucle `{% for %}`.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Définir** une liste, un dict, et une **liste de dicts** en YAML.
-2. **Boucler** sur une liste de dicts avec `loop: + loop_control: label:`.
-3. **Filtrer** une boucle avec `when:` sur un champ du dict.
-4. **Accéder** aux champs nested via notation pointée (`item.tags[0]`).
-5. **Diagnostiquer** un cas où la structure attendue ne matche pas (typo, mauvais niveau).
+1. **Déclarer** une liste, un dict et une liste de dicts en YAML.
+2. **Accéder** à un champ imbriqué (`comptes[0].groupes[1]`).
+3. **Choisir** entre notation pointée et crochets.
+4. **Filtrer** une liste de dicts avec `selectattr` et en extraire un champ
+   avec `map`.
+5. **Écrire** un fichier depuis une liste avec une boucle `{% for %}` dans
+   `content:`.
+6. **Diagnostiquer** un accès au mauvais niveau d'imbrication.
 
 ## 🔧 Préparation
 
+Tous les exercices visent **db1.lab**. Placez-vous à la racine du dépôt et
+vérifiez que la machine répond :
+
 ```bash
 cd $ANSIBLE_TRAINING
-ansible web1.lab -m ping
-ansible web1.lab -b -m shell -a "rm -f /tmp/service-*.txt /tmp/tag-*.txt"
+ansible db1.lab -m ansible.builtin.ping
 ```
 
-## 📚 Exercice 1 — Liste simple vs dict simple
+## 📚 Exercice 1 : une liste et un dict
 
-Créez `lab.yml` :
+Créez `labs/ecrire-code/types-collections/lab.yml` :
 
 ```yaml
 ---
-- name: Demo types collections
-  hosts: web1.lab
-  become: true
+- name: Découvrir les collections
+  hosts: db1.lab
+  gather_facts: false
   vars:
-    # Liste simple
-    fruits:
-      - pomme
-      - banane
-      - cerise
-
-    # Dictionnaire simple
-    db_config:
+    paquets:
+      - git
+      - curl
+      - tree
+    base:
       host: db1.lab
       port: 5432
-      name: myapp_db
+      nom: inventaire
   tasks:
-    - name: Iterer sur la liste fruits
+    - name: Afficher chaque paquet
       ansible.builtin.debug:
-        msg: "Fruit : {{ item }}"
-      loop: "{{ fruits }}"
+        msg: "Paquet : {{ item }}"
+      loop: "{{ paquets }}"
 
-    - name: Acceder aux champs du dict
+    - name: Afficher la connexion à la base
       ansible.builtin.debug:
-        msg: "Connect to {{ db_config.host }}:{{ db_config.port }}/{{ db_config.name }}"
+        msg: "{{ base.host }}:{{ base.port }}/{{ base.nom }}"
 ```
 
-**Lancez** :
+**Avant de lancer**, prédisez : combien de lignes `Paquet :` la première tâche
+affiche-t-elle, et quel texte la seconde ?
 
 ```bash
 ansible-playbook labs/ecrire-code/types-collections/lab.yml
 ```
 
-🔍 **Observation** :
+<details><summary>Réponse</summary>
 
-- `loop: "{{ fruits }}"` → **3 itérations**, `item` est une string.
-- `db_config.host` → notation pointée sur un dict simple.
+```text
+TASK [Afficher chaque paquet] **************************************************
+ok: [db1.lab] => (item=git) => {
+    "msg": "Paquet : git"
+}
+ok: [db1.lab] => (item=curl) => {
+    "msg": "Paquet : curl"
+}
+ok: [db1.lab] => (item=tree) => {
+    "msg": "Paquet : tree"
+}
 
-## 📚 Exercice 2 — Liste de dicts (le pattern le plus courant)
-
-Modifiez `lab.yml` pour ajouter une variable `services` :
-
-```yaml
-vars:
-  services:
-    - name: nginx
-      port: 80
-      enabled: true
-      tags: [web, frontend]
-    - name: redis
-      port: 6379
-      enabled: false
-      tags: [cache, backend]
-    - name: postgresql
-      port: 5432
-      enabled: true
-      tags: [database, backend]
+TASK [Afficher la connexion à la base] *****************************************
+ok: [db1.lab] => {
+    "msg": "db1.lab:5432/inventaire"
+}
 ```
 
-Et la tâche associée :
+Trois itérations : `loop:` parcourt la liste, et `item` vaut une chaîne à
+chaque tour. Le dict, lui, ne se parcourt pas ici : on lit ses clés une par
+une, `base.host`, `base.port`, `base.nom`.
+
+</details>
+
+## 📚 Exercice 2 : une liste de dicts
+
+Chaque élément d'une liste peut être un dict, avec ses propres champs, dont une
+liste. Remplacez le contenu de `lab.yml` :
 
 ```yaml
-- name: Poser un marqueur par service active
-  ansible.builtin.copy:
-    dest: "/tmp/service-{{ item.name }}.txt"
-    content: "Service {{ item.name }} sur port {{ item.port }}, tags={{ item.tags | join(',') }}\n"
-    mode: "0644"
-  loop: "{{ services }}"
-  loop_control:
-    label: "{{ item.name }}"
-  when: item.enabled
+---
+- name: Découvrir les collections
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    comptes:
+      - nom: lea
+        shell: /bin/bash
+        groupes: [dev, docker]
+      - nom: omar
+        shell: /bin/sh
+        groupes: [ops]
+      - nom: ines
+        shell: /bin/bash
+        groupes: [ops, backup]
+  tasks:
+    - name: Afficher le shell de chaque compte
+      ansible.builtin.debug:
+        msg: "{{ item.nom }} utilise {{ item.shell }}"
+      loop: "{{ comptes }}"
 ```
 
-**Lancez** :
+**Lancez** le playbook. Chaque ligne affiche le dict entier en en-tête :
+
+```text
+ok: [db1.lab] => (item={'nom': 'lea', 'shell': '/bin/bash', 'groupes': ['dev', 'docker']}) => {
+    "msg": "lea utilise /bin/bash"
+}
+```
+
+Ajoutez à la tâche un `loop_control:` avec `label: "{{ item.nom }}"`, au même
+niveau que `loop:`, et relancez. L'en-tête devient `(item=lea)`.
+
+Ajoutez ensuite une tâche `debug` qui affiche **le deuxième groupe du premier
+compte**. Les listes se comptent à partir de 0.
+
+<details><summary>Réponse</summary>
+
+```yaml
+    - name: Deuxième groupe du premier compte
+      ansible.builtin.debug:
+        msg: "{{ comptes[0].groupes[1] }}"
+```
+
+```text
+TASK [Deuxième groupe du premier compte] ***************************************
+ok: [db1.lab] => {
+    "msg": "docker"
+}
+```
+
+`comptes[0]` est le dict de `lea`, `.groupes` sa liste, `[1]` le deuxième
+élément de cette liste.
+
+</details>
+
+## 📚 Exercice 3 : une clé qui contient un tiret
+
+Remplacez le contenu de `lab.yml` :
+
+```yaml
+---
+- name: Lire une clé avec un tiret
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    limites:
+      max-conn: 100
+      timeout: 30
+  tasks:
+    - name: Afficher le timeout
+      ansible.builtin.debug:
+        msg: "timeout = {{ limites.timeout }}"
+
+    - name: Afficher max-conn
+      ansible.builtin.debug:
+        msg: "max-conn = {{ limites.max-conn }}"
+```
+
+**Lancez** le playbook. La première tâche affiche `timeout = 30`, la seconde
+échoue :
+
+```text
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': object of type 'dict' has no attribute 'max'
+```
+
+Jinja2 a lu `limites.max-conn` comme `limites.max` moins `conn`. La clé `max`
+n'existe pas. Corrigez la seconde tâche pour qu'elle affiche `max-conn = 100`.
+
+<details><summary>Réponse</summary>
+
+```yaml
+        msg: "max-conn = {{ limites['max-conn'] }}"
+```
+
+La notation par crochets prend le nom de la clé comme une chaîne : tiret,
+espace ou chiffre en tête n'y posent aucun problème. Elle accepte aussi une
+variable, `limites[nom_de_cle]`, quand la clé n'est connue qu'à l'exécution.
+La notation pointée reste la plus lisible pour une clé simple.
+
+</details>
+
+## 📚 Exercice 4 : filtrer une liste de dicts
+
+Reprenez la liste `comptes` de l'exercice 2 dans `lab.yml`, et remplacez les
+tâches par celle-ci :
+
+```yaml
+    - name: Noms des comptes du groupe ops
+      ansible.builtin.debug:
+        msg: "{{ comptes | selectattr('groupes', 'contains', 'ops') | map(attribute='nom') }}"
+```
+
+`selectattr('groupes', 'contains', 'ops')` garde les dicts dont le champ
+`groupes` contient `ops`. `map(attribute='nom')` ne garde de chacun que son
+champ `nom`.
+
+**Avant de lancer**, prédisez la liste affichée.
+
+<details><summary>Réponse</summary>
+
+```text
+TASK [Noms des comptes du groupe ops] ******************************************
+ok: [db1.lab] => {
+    "msg": [
+        "omar",
+        "ines"
+    ]
+}
+```
+
+</details>
+
+Ajoutez maintenant une tâche qui affiche **les noms des comptes dont le shell
+est `/bin/bash`**. Le test Jinja2 qui compare un champ à une valeur s'appelle
+`equalto`. Lancez d'abord la tâche sans `map`, pour voir ce que `selectattr`
+garde, puis ajoutez `map`.
+
+<details><summary>Réponse</summary>
+
+```yaml
+    - name: Noms des comptes en bash
+      ansible.builtin.debug:
+        msg: "{{ comptes | selectattr('shell', 'equalto', '/bin/bash') | map(attribute='nom') }}"
+```
+
+Sans `map`, la tâche affiche les deux dicts complets de `lea` et `ines`. Avec
+`map`, il ne reste que leurs noms :
+
+```text
+ok: [db1.lab] => {
+    "msg": [
+        "lea",
+        "ines"
+    ]
+}
+```
+
+</details>
+
+## 📚 Exercice 5 : écrire un fichier avec `{% for %}`
+
+Une boucle Jinja2 dans le `content:` d'une tâche `copy` écrit une ligne par
+élément. Remplacez le contenu de `lab.yml` par un play qui garde la liste
+`comptes`, ajoute `become: true` au niveau du play, et porte cette tâche :
+
+```yaml
+    - name: Écrire la liste des comptes
+      ansible.builtin.copy:
+        dest: /tmp/tc-comptes.txt
+        mode: "0644"
+        content: |
+          {% for c in comptes %}
+          {{ c.nom }}={{ c.shell }}
+          {% endfor %}
+```
+
+`{% ... %}` exécute une instruction, ici la boucle. `{{ ... }}` affiche une
+valeur. Avec `become: true`, le fichier appartient à root, comme celui du
+challenge. Dans `/tmp`, seul son propriétaire ou root peut le supprimer :
+c'est pourquoi le nettoyage passe par `-b`.
+
+**Avant de lancer**, prédisez combien de lignes contiendra
+`/tmp/tc-comptes.txt`. Lancez le playbook, puis lisez le fichier :
 
 ```bash
-ansible-playbook labs/ecrire-code/types-collections/lab.yml
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/tc-comptes.txt"
 ```
 
-🔍 **Observation** :
+<details><summary>Réponse</summary>
 
-- **3 itérations** mais **2 changed** (nginx, postgresql) et **1 skipped** (redis, `enabled: false`).
-- **`loop_control: label:`** affiche `[item=nginx]` au lieu du dict complet — sortie console lisible.
-- **`item.tags | join(',')`** : transforme la liste de tags en string `web,frontend`.
+```text
+db1.lab | CHANGED | rc=0 >>
+lea=/bin/bash
+omar=/bin/sh
+ines=/bin/bash
+```
+
+Trois lignes, sans ligne vide. Les lignes `{% for %}` et `{% endfor %}`
+n'écrivent rien : Ansible supprime le saut de ligne qui suit une instruction
+Jinja2.
+
+</details>
+
+Relancez le playbook. La tâche affiche `ok` et le `PLAY RECAP` `changed=0` :
+le fichier a déjà le contenu demandé, `copy` ne le réécrit pas.
+
+## 📚 Exercice 6 : le piège du mauvais niveau
+
+Créez un second playbook, `labs/ecrire-code/types-collections/piege.yml` :
+
+```yaml
+---
+- name: Le piège du mauvais niveau
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    sites:
+      - nom: boutique
+        port: 443
+        tls:
+          actif: true
+          certificat: /etc/pki/tls/certs/boutique.crt
+  tasks:
+    - name: Afficher le certificat
+      ansible.builtin.debug:
+        msg: "{{ sites[0].certificat }}"
+```
 
 ```bash
-ansible web1.lab -b -m shell -a "ls /tmp/service-*.txt && cat /tmp/service-nginx.txt"
+ansible-playbook labs/ecrire-code/types-collections/piege.yml
 ```
 
-## 📚 Exercice 3 — Accéder aux champs nested
+La tâche échoue :
 
-Testez les **deux notations équivalentes** pour accéder à un champ de dict :
-
-```yaml
-- name: Comparer les deux notations d acces
-  ansible.builtin.debug:
-    msg: |
-      Pointee : {{ services[0].name }}
-      Bracket : {{ services[0]['name'] }}
-      Nested  : {{ services[0].tags[1] }}
+```text
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': object of type 'dict' has no attribute 'certificat'
 ```
 
-🔍 **Observation** : les deux notations donnent le même résultat. **Quand préférer
-laquelle ?**
+Le message dit que le dict lu n'a pas de clé `certificat`. Pour voir ce qu'il
+contient vraiment, ajoutez **avant** la tâche fautive une tâche `debug` avec
+`var: sites[0]` au lieu de `msg:`, et relancez.
 
-- **Pointée** (`var.key`) : plus lisible, mais ne marche pas si la clé contient un
-  tiret, un espace, ou commence par un chiffre (`var.my-key` ❌).
-- **Bracket** (`var['key']`) : marche toujours, et accepte des **expressions**
-  (`var[dynamic_key_name]`).
+<details><summary>Réponse</summary>
 
-**En pratique** : pointée par défaut, bracket si la clé contient des caractères spéciaux
-ou si la clé est dynamique.
-
-## 📚 Exercice 4 — Filtres Jinja2 sur les collections
-
-Sur la liste de dicts `services`, on veut **extraire** uniquement les services activés
-**dans un format simplifié**. Le filtre `selectattr` est l'outil idéal.
-
-```yaml
-- name: Extraire les services actives en liste de noms
-  ansible.builtin.debug:
-    msg: "Actives : {{ services | selectattr('enabled') | map(attribute='name') | list }}"
-
-- name: Filtrer par tag
-  ansible.builtin.debug:
-    msg: "Services backend : {{ services | selectattr('tags', 'contains', 'backend') | map(attribute='name') | list }}"
+```text
+TASK [Afficher la structure du premier site] ***********************************
+ok: [db1.lab] => {
+    "sites[0]": {
+        "nom": "boutique",
+        "port": 443,
+        "tls": {
+            "actif": true,
+            "certificat": "/etc/pki/tls/certs/boutique.crt"
+        }
+    }
+}
 ```
 
-🔍 **Observation** :
+`certificat` est sous `tls`. L'accès correct est
+`{{ sites[0].tls.certificat }}`, qui affiche
+`/etc/pki/tls/certs/boutique.crt`.
 
-- `selectattr('enabled')` garde les dicts où `enabled` est truthy → `[nginx, postgresql]`.
-- `map(attribute='name')` projette sur le champ `name` → `['nginx', 'postgresql']`.
-- `selectattr('tags', 'contains', 'backend')` garde ceux dont `tags` contient `backend`
-  → `[redis, postgresql]`.
+</details>
 
-Les filtres Jinja2 sur les collections sont couverts en détail dans **lab 19 (filtres
-essentiels)** et **lab 27 (filtres avancés)**.
+## 🧹 Nettoyage
 
-## 📚 Exercice 5 — Le piège : faux niveau d'imbrication
-
-Reproduire un cas d'erreur classique. Modifiez la variable `services` :
-
-```yaml
-services:
-  - name: nginx
-    port: 80
-    config:
-      ssl_enabled: true
-      certificate: /etc/ssl/cert.pem
-```
-
-Et tentez :
-
-```yaml
-- name: Faux acces (typo niveau)
-  ansible.builtin.debug:
-    msg: "Cert: {{ services[0].certificate }}"  # ❌ certificate est sous config
-```
-
-**Lancez** :
+Retirez le fichier posé sur db1.lab par l'exercice 5 :
 
 ```bash
-ansible-playbook labs/ecrire-code/types-collections/lab.yml
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/tc-comptes.txt state=absent"
 ```
 
-🔍 **Observation** : erreur `'dict object' has no attribute 'certificate'`. Le champ
-est sous **`services[0].config.certificate`**, pas directement sous `services[0]`.
+Puis supprimez vos deux playbooks d'essai :
 
-**Outil de diagnostic** : utiliser `ansible.builtin.debug: var: services[0]` pour
-**afficher la structure complète** d'un élément avant d'écrire les accès.
-
-```yaml
-- name: Diagnostiquer la structure
-  ansible.builtin.debug:
-    var: services[0]
+```bash
+rm labs/ecrire-code/types-collections/lab.yml labs/ecrire-code/types-collections/piege.yml
 ```
 
 ## 🔍 Observations à noter
 
-- **Liste de dicts** = pattern le plus courant pour décrire un parc (services, users, packages).
-- **`loop_control: label:`** est obligatoire en pratique — sortie illisible sans elle.
-- **`when: item.<key>`** filtre les itérations sans deuxième boucle.
-- **Notation pointée vs bracket** : pointée par défaut, bracket pour clés spéciales / dynamiques.
-- **`selectattr` + `map(attribute=...)`** = l'outil de filtrage / projection sur listes de dicts.
+- La **liste de dicts** décrit un parc : comptes, services, paquets.
+- `loop_control: label:` garde une sortie lisible quand `item` est un dict.
+- Notation pointée par défaut, **crochets** pour une clé à tiret ou une clé
+  dans une variable.
+- `selectattr` garde des éléments, `map(attribute=...)` en extrait un champ.
+- `debug: var:` montre la structure réelle avant d'écrire un accès imbriqué.
 
 ## 🤔 Questions de réflexion
 
-1. Vous avez une liste de 200 services. Vous voulez n'agir que sur ceux dont `tags`
-   contient à la fois `backend` ET `production`. Comment exprimez-vous ce filtre ?
-   (indice : `selectattr` peut être chaîné).
+1. Une liste de 200 services porte un champ `tags`. Vous voulez ceux dont
+   `tags` contient à la fois `backend` et `production`. Comment écrivez-vous
+   ce filtre ?
 
-2. Pourquoi `vars: my_dict: {}` (dict vide) génère-t-il une erreur si vous tentez
-   `my_dict.somekey`, alors que sur un dict non-vide la même expression renvoie
-   "undefined" sans planter ?
+   <details><summary>Réponse</summary>
 
-3. Quelle structure choisiriez-vous pour décrire 50 utilisateurs avec leurs droits :
-   un **dict de dicts** (`users: {alice: {...}, bob: {...}}`) ou une **liste de dicts**
-   (`users: [{name: alice, ...}, {name: bob, ...}]`) ? Quels critères ?
+   En enchaînant deux `selectattr` : le second filtre ce que le premier a
+   gardé.
+   `services | selectattr('tags', 'contains', 'backend') | selectattr('tags', 'contains', 'production')`.
+
+   </details>
+
+2. Comment lire `reglages.port` sans erreur quand la clé `port` peut manquer ?
+
+   <details><summary>Réponse</summary>
+
+   Avec le filtre `default` : `{{ reglages.port | default(8080) }}` affiche
+   `8080` si la clé manque. Sans lui, la tâche échoue avec
+   `object of type 'dict' has no attribute 'port'`, comme à l'exercice 6.
+
+   </details>
+
+3. Pour décrire 50 utilisateurs et leurs droits, choisiriez-vous un dict de
+   dicts (`users: {alice: {...}, bob: {...}}`) ou une liste de dicts
+   (`users: [{name: alice, ...}, {name: bob, ...}]`) ?
+
+   <details><summary>Réponse</summary>
+
+   La liste de dicts se parcourt directement avec `loop:`, se filtre avec
+   `selectattr` et garde l'ordre d'écriture. Le dict de dicts donne un accès
+   direct par nom (`users.alice`) et interdit les doublons, mais il faut
+   `dict2items` pour boucler dessus. On choisit la liste quand on traite tout
+   le parc, le dict quand on cherche souvent un élément par sa clé.
+
+   </details>
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md).
 
 ## 💡 Pour aller plus loin
 
-- **`combine`** : fusionner deux dicts. Utile pour **superposer** une config de base
-  avec un override.
-- **`dict2items`** + **`items2dict`** : convertir un dict en liste de dicts (pour boucler
-  dessus) et inversement (pour le re-construire après filtrage).
-- **`json_query`** : équivalent de `jq` côté Ansible — pour des extractions complexes
-  sur des JSON volumineux (sortie d'un `uri:`).
-- **Pattern `defaults + overrides`** : `vars: { app: '{{ app_defaults | combine(app_overrides, recursive=True) }}' }`
-  — superposer une config par défaut avec un override par environnement.
+- **`combine`** : fusionner deux dicts, par exemple une configuration de base
+  et ses surcharges par environnement
+  (`app_defaults | combine(app_overrides, recursive=True)`).
+- **`dict2items`** et **`items2dict`** : convertir un dict en liste de dicts
+  pour boucler dessus, et inversement.
+- **`json_query`** : extraire des données d'un JSON volumineux, comme la
+  réponse d'un module `uri`. Ce filtre vient de la collection
+  `community.general`.
 
 ## 🔍 Linter avec `ansible-lint`
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Avant de lancer `dsoxlab check`, passez votre solution au linter :
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/ecrire-code/types-collections/lab.yml
-
-# Lint de votre solution challenge
 ansible-lint labs/ecrire-code/types-collections/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
-ansible-lint --profile production labs/ecrire-code/types-collections/challenge/solution.yml
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+Le fichier `.ansible-lint` à la racine du dépôt impose le profil
+`production`. Le linter vérifie notamment les noms de modules complets
+(FQCN), un `name:` sur chaque tâche et les modes de fichier écrits en chaîne.

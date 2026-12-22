@@ -1,7 +1,7 @@
 ---
 id: ecrire-code-types-collections
 title: "Collection types: lists, dicts, nested structures"
-description: "Declare lists and lists of dicts in YAML, loop over them with loop_control: label, filter with when and reach nested fields."
+description: "Declare lists, dicts and lists of dicts in YAML, reach nested fields, filter with selectattr and write a file with a Jinja2 for loop."
 section: ecrire-code
 level: l2
 difficulty: intermediate

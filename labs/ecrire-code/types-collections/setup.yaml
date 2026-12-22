@@ -6,10 +6,13 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (types-collections)
+    - name: Remove the challenge file and the course file (types-collections)
       ansible.builtin.file:
-        path: "/tmp/services-production.txt"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/services-production.txt
+        - /tmp/tc-comptes.txt
 
 - name: Brief the learner (types-collections)
   hosts: lab_db1
@@ -18,5 +21,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Declare lists and lists of dicts in YAML, loop over them with loop_control: label, filter with when and reach nested fields
+          Declare lists, dicts and lists of dicts in YAML, reach nested fields, filter with selectattr and write a file with a Jinja2 for loop
       run_once: true
