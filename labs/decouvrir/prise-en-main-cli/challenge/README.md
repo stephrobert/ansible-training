@@ -48,6 +48,10 @@ header of `vault-secret.yml` with no readable value, the content returned by
 `ansible-vault view --vault-password-file .vault-pass vault-secret.yml`, and the
 absence of any clear-text copy in `work/`.
 
+Run `check` inside the session opened by `run`, or after leaving it with
+`exit`: `exit` closes the session without touching `work/`, and your two files
+stay in place.
+
 ## 🧹 Start over
 
 ```bash

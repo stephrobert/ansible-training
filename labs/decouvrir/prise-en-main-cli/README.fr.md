@@ -14,8 +14,10 @@
 >
 > ```bash
 > mise install
-> dsoxlab provision
+> mise run provision
 > ```
+>
+> `mise run provision` crée les VM puis prépare les managed nodes.
 >
 > Le détail est dans le [README racine](../../../README.md#-démarrage-rapide).
 
@@ -277,19 +279,25 @@ Un secret ne se commite jamais en clair. `ansible-vault` chiffre un fichier en
 AES-256. En automatisation, le mot de passe ne se tape pas au clavier : il vit
 dans un fichier, passé par l'option `--vault-password-file`.
 
-Travaillez dans un dossier d'essai, en dehors du dépôt :
+Les exercices 6 à 9 se font dans un dossier d'essai du lab, `essai/`. Git
+l'ignore, et mise y sert les mêmes versions d'Ansible qu'à la racine du dépôt.
+Hors du dépôt, mise ne s'applique plus : vous tomberiez sur une autre version,
+ou sur aucune. Depuis la racine du dépôt :
 
 ```bash
-mkdir /tmp/essai-cli
-cd /tmp/essai-cli
+cd labs/decouvrir/prise-en-main-cli
+mkdir -p essai
+cd essai
 echo "mot-de-passe-essai" > pass-essai
 chmod 600 pass-essai
 ls -l pass-essai
 ```
 
-La ligne affichée commence par `-rw-------` : vous seul pouvez lire et écrire
-ce fichier. Ansible ne vérifie pas ces droits. C'est à vous de les poser, pour
-que les autres comptes de la machine ne lisent pas le mot de passe.
+Avec `-p`, `mkdir` ne signale rien si le dossier existe déjà, par exemple quand
+vous reprenez le cours. La ligne affichée par `ls` commence par `-rw-------` :
+vous seul pouvez lire et écrire ce fichier. Ansible ne vérifie pas ces droits.
+C'est à vous de les poser, pour que les autres comptes de la machine ne lisent
+pas le mot de passe.
 
 Avec votre éditeur, créez `identifiants.yml` :
 
@@ -363,9 +371,11 @@ ansible-vault view --vault-password-file pass-essai identifiants.yml
 ```
 
 ```text
-[WARNING]: Error in vault password file loading (default): Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
-[ERROR]: Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
+[WARNING]: Error in vault password file loading (default): Problem running vault password script $ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai ([Errno 8] Exec format error: '$ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai'). If this is not a script, remove the executable bit from the file.
+[ERROR]: Problem running vault password script $ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai ([Errno 8] Exec format error: '$ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai'). If this is not a script, remove the executable bit from the file.
 ```
+
+Le chemin complet de votre dépôt apparaît à la place de `$ANSIBLE_TRAINING`.
 
 Un fichier de mot de passe exécutable est lancé comme un programme, qui doit
 afficher le mot de passe. C'est prévu pour aller le chercher dans un coffre de
@@ -374,14 +384,7 @@ demande le message, et vérifiez que `view` affiche de nouveau le contenu.
 
 ## 📚 Exercice 9 : `ansible-lint` sur un petit playbook
 
-`ansible-lint` cherche la racine du projet. Sans dépôt git, il affiche des
-avertissements sur son cache. Créez-en un dans le dossier d'essai :
-
-```bash
-git init
-```
-
-Avec votre éditeur, créez `ping.yml` :
+Restez dans `essai/`. Avec votre éditeur, créez `ping.yml` :
 
 ```yaml
 ---
@@ -399,6 +402,9 @@ ansible-lint ping.yml
 ```
 
 ```text
+INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.
+...
+INFO     Executing syntax check on playbook ping.yml (0.41s)
 WARNING  Listing 1 violation(s) that are fatal
 fqcn[action-core]: Use FQCN for builtin module actions (ping).
 ping.yml:6:7 Use `ansible.builtin.ping` or `ansible.legacy.ping` instead.
@@ -409,15 +415,19 @@ Read documentation for instructions on how to ignore specific rule violations.
 
   1 fqcn profile:production tags:formatting
 
-Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'shared'. Rating: 4/5 star
+Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, but 'shared' profile passed. Rating: 4/5 star
 ```
+
+Les lignes `INFO`, dont six sont remplacées ici par `...`, disent où
+`ansible-lint` a trouvé sa configuration : le fichier `.ansible-lint` à la
+racine du dépôt. Ce fichier exige le profil `production`, le plus strict.
 
 Le message donne la règle (`fqcn[action-core]`), la ligne et la colonne
 (`6:7`), et la correction. **Corrigez** `ping.yml`, puis relancez jusqu'à
-obtenir :
+obtenir, après les mêmes lignes `INFO` :
 
 ```text
-Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'production'.
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, and it passed.
 ```
 
 ## 🧹 Nettoyage
@@ -426,7 +436,7 @@ Revenez à la racine du dépôt et supprimez le dossier d'essai :
 
 ```bash
 cd $ANSIBLE_TRAINING
-rm -rf /tmp/essai-cli
+rm -r labs/decouvrir/prise-en-main-cli/essai
 ```
 
 Rien n'a été modifié sur les VM : les exercices 1 à 5 n'ont fait que lire.
@@ -449,7 +459,9 @@ Rien n'a été modifié sur les VM : les exercices 1 à 5 n'ont fait que lire.
 
    Non. `ping` prouve la connexion SSH et Python, pas `sudo`. La commande
    `ansible all -b -m ansible.builtin.command -a id` doit répondre `uid=0(root)`
-   sur chaque hôte.
+   sur les quatre VM. `localhost` répond avec votre propre compte : l'inventaire
+   du dépôt lui pose `ansible_become: false`, et cette variable d'hôte l'emporte
+   sur `-b`.
 
 2. Un collègue lance la même commande ad hoc que vous, depuis un autre dossier,
    et n'obtient pas root. Que lui faites-vous lancer en premier ?

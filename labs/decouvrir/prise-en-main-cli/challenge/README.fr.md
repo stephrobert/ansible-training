@@ -48,6 +48,10 @@ Vault de `vault-secret.yml` sans aucune valeur lisible, le contenu obtenu par
 `ansible-vault view --vault-password-file .vault-pass vault-secret.yml`, et
 l'absence de toute copie en clair dans `work/`.
 
+Lancez `check` dans la session ouverte par `run`, ou après en être sorti par
+`exit` : `exit` ferme la session sans toucher à `work/`, et vos deux fichiers
+restent en place.
+
 ## 🧹 Repartir de zéro
 
 ```bash

@@ -14,8 +14,10 @@
 >
 > ```bash
 > mise install
-> dsoxlab provision
+> mise run provision
 > ```
+>
+> `mise run provision` creates the VMs, then prepares the managed nodes.
 >
 > The details are in the [root README](../../../README.md#-démarrage-rapide).
 
@@ -275,19 +277,25 @@ A secret is never committed in clear text. `ansible-vault` encrypts a file with
 AES-256. In automation, the password is not typed on the keyboard: it lives in a
 file, passed with the `--vault-password-file` option.
 
-Work in a scratch directory, outside the repository:
+Exercises 6 to 9 take place in a scratch directory of the lab, `essai/`. Git
+ignores it, and mise serves the same Ansible versions there as at the
+repository root. Outside the repository, mise no longer applies: you would get
+another version, or none. From the repository root:
 
 ```bash
-mkdir /tmp/essai-cli
-cd /tmp/essai-cli
+cd labs/decouvrir/prise-en-main-cli
+mkdir -p essai
+cd essai
 echo "mot-de-passe-essai" > pass-essai
 chmod 600 pass-essai
 ls -l pass-essai
 ```
 
-The line shown starts with `-rw-------`: only you can read and write this file.
-Ansible does not check these permissions. Setting them is up to you, so that
-other accounts on the machine cannot read the password.
+With `-p`, `mkdir` says nothing if the directory already exists, for example
+when you resume the course. The line shown by `ls` starts with `-rw-------`:
+only you can read and write this file. Ansible does not check these
+permissions. Setting them is up to you, so that other accounts on the machine
+cannot read the password.
 
 With your editor, create `identifiants.yml`:
 
@@ -360,9 +368,11 @@ ansible-vault view --vault-password-file pass-essai identifiants.yml
 ```
 
 ```text
-[WARNING]: Error in vault password file loading (default): Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
-[ERROR]: Problem running vault password script /tmp/essai-cli/pass-essai ([Errno 8] Exec format error: '/tmp/essai-cli/pass-essai'). If this is not a script, remove the executable bit from the file.
+[WARNING]: Error in vault password file loading (default): Problem running vault password script $ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai ([Errno 8] Exec format error: '$ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai'). If this is not a script, remove the executable bit from the file.
+[ERROR]: Problem running vault password script $ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai ([Errno 8] Exec format error: '$ANSIBLE_TRAINING/labs/decouvrir/prise-en-main-cli/essai/pass-essai'). If this is not a script, remove the executable bit from the file.
 ```
+
+The full path of your repository appears in place of `$ANSIBLE_TRAINING`.
 
 An executable password file is run as a program, which must print the password.
 This is meant for fetching it from a secrets store. Yours is not a program.
@@ -371,14 +381,7 @@ content again.
 
 ## 📚 Exercise 9: `ansible-lint` on a small playbook
 
-`ansible-lint` looks for the project root. Without a git repository, it prints
-warnings about its cache. Create one in the scratch directory:
-
-```bash
-git init
-```
-
-With your editor, create `ping.yml`:
+Stay in `essai/`. With your editor, create `ping.yml`:
 
 ```yaml
 ---
@@ -396,6 +399,9 @@ ansible-lint ping.yml
 ```
 
 ```text
+INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.
+...
+INFO     Executing syntax check on playbook ping.yml (0.41s)
 WARNING  Listing 1 violation(s) that are fatal
 fqcn[action-core]: Use FQCN for builtin module actions (ping).
 ping.yml:6:7 Use `ansible.builtin.ping` or `ansible.legacy.ping` instead.
@@ -406,14 +412,19 @@ Read documentation for instructions on how to ignore specific rule violations.
 
   1 fqcn profile:production tags:formatting
 
-Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'shared'. Rating: 4/5 star
+Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, but 'shared' profile passed. Rating: 4/5 star
 ```
 
+The `INFO` lines, six of which are replaced here by `...`, say where
+`ansible-lint` found its configuration: the `.ansible-lint` file at the
+repository root. That file requires the `production` profile, the strictest.
+
 The message gives the rule (`fqcn[action-core]`), the line and column (`6:7`),
-and the fix. **Fix** `ping.yml`, then run the tool again until you get:
+and the fix. **Fix** `ping.yml`, then run the tool again until you get, after
+the same `INFO` lines:
 
 ```text
-Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'production'.
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, and it passed.
 ```
 
 ## 🧹 Cleanup
@@ -422,7 +433,7 @@ Go back to the repository root and delete the scratch directory:
 
 ```bash
 cd $ANSIBLE_TRAINING
-rm -rf /tmp/essai-cli
+rm -r labs/decouvrir/prise-en-main-cli/essai
 ```
 
 Nothing was changed on the VMs: exercises 1 to 5 only read.
@@ -445,7 +456,9 @@ Nothing was changed on the VMs: exercises 1 to 5 only read.
 
    No. `ping` proves SSH and Python, not `sudo`. The command
    `ansible all -b -m ansible.builtin.command -a id` must answer `uid=0(root)`
-   on every host.
+   on the four VMs. `localhost` answers with your own account: the repository
+   inventory sets `ansible_become: false` on it, and this host variable wins
+   over `-b`.
 
 2. A colleague runs the same ad hoc command as you, from another directory, and
    does not get root. What do you have them run first?
