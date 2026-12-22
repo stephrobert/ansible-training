@@ -325,6 +325,12 @@ def _destination_du_push(commande):
     return ""
 
 
+def _registre_du_push(commande):
+    """Registre de l'image poussée : ce qui précède le premier `/` de la référence."""
+    image = _destination_du_push(commande)
+    return image.split("/", 1)[0] if "/" in image else ""
+
+
 def test_l_image_part_vers_ghcr():
     config = _workflow()
     job = _job("publier")
@@ -333,7 +339,7 @@ def test_l_image_part_vers_ghcr():
         for e in _etapes(job) if _pousse(e)
     ]
     cibles = [c for p in pousses for c in _commandes(p) if re.search(r"\b(docker|podman)\s+push\b", c)]
-    assert cibles and all(_destination_du_push(c).startswith("ghcr.io/") for c in cibles), message(
+    assert cibles and all(_registre_du_push(c) == "ghcr.io" for c in cibles), message(
         en=f"The image must be pushed to `ghcr.io`. Push commands seen: {cibles}",
         fr=f"L'image doit être poussée vers `ghcr.io`. Commandes de push vues : {cibles}",
     )
