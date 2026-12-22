@@ -90,11 +90,11 @@ ton poste. Tu peux donc commencer sans provisionner quoi que ce soit, et ne
 monter les 4 VMs qu'au moment d'aborder les labs `vm`.
 
 > ⚠️ **`mise run provision`, et non `dsoxlab provision` seul.** La CLI monte les
-> VMs, mais elle les livre **nues** : cloud-init pose le compte et la clé, rien
-> de plus. Les labs, eux, ciblent des managed nodes équipés (`firewalld`,
-> `python3-firewall`, `chrony`). Sans cette préparation, tout lab touchant au
-> pare-feu échoue sur « Failed to import the required Python library (firewall) ».
-> La tâche `mise` enchaîne le provisioning et l'amorçage.
+> VM, et son cloud-init installe déjà firewalld et `python3-firewall`. Les labs
+> supposent en plus `chrony` actif, les paquets Python des modules, des entrées
+> dans `/etc/hosts`, SELinux en enforcing et le fuseau Europe/Paris. Le playbook
+> `bootstrap/prepare-managed-nodes.yml` les pose, et la tâche `mise` enchaîne le
+> provisioning et ce playbook.
 >
 > Pour rejouer la seule préparation : `mise run bootstrap-nodes`.
 
