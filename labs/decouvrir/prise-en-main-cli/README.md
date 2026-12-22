@@ -418,6 +418,8 @@ Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profil
 The `INFO` lines, six of which are replaced here by `...`, say where
 `ansible-lint` found its configuration: the `.ansible-lint` file at the
 repository root. That file requires the `production` profile, the strictest.
+Two of these lines also show that `ansible-lint` first installs the roles and
+collections of `requirements.yml`: the first run needs the network.
 
 The message gives the rule (`fqcn[action-core]`), the line and column (`6:7`),
 and the fix. **Fix** `ping.yml`, then run the tool again until you get, after
@@ -444,8 +446,10 @@ Nothing was changed on the VMs: exercises 1 to 5 only read.
   commands.
 - `ansible-doc` reads the documentation shipped with the installed modules. It
   therefore always matches your version.
-- The `ansible.cfg` of the current directory changes the behaviour of every
-  command. `ansible-config dump --only-changed` shows it.
+- The repository's `ansible.cfg` changes the behaviour of every command.
+  Inside the repository, mise points `ANSIBLE_CONFIG` at that file: it also
+  applies from a subdirectory such as `essai/`.
+  `ansible-config dump --only-changed` shows it.
 - `ansible-vault encrypt` encrypts a whole file. For a single variable in a
   clear-text file, there is `ansible-vault encrypt_string`.
 
@@ -460,12 +464,13 @@ Nothing was changed on the VMs: exercises 1 to 5 only read.
    inventory sets `ansible_become: false` on it, and this host variable wins
    over `-b`.
 
-2. A colleague runs the same ad hoc command as you, from another directory, and
-   does not get root. What do you have them run first?
+2. A colleague runs the same ad hoc command as you, from a directory outside
+   the repository, and does not get root. What do you have them run first?
 
-   `ansible-config dump --only-changed`, from their directory. Without the
-   repository's `ansible.cfg`, `DEFAULT_BECOME` keeps its default value,
-   `False`.
+   `ansible-config dump --only-changed`, from their directory. Outside the
+   repository, mise no longer sets `ANSIBLE_CONFIG`: the command prints
+   `CONFIG_FILE() = None`. Without the repository's `ansible.cfg`,
+   `DEFAULT_BECOME` keeps its default value, `False`.
 
 3. You want to encrypt a single password in a `vars.yml` that holds ten other
    non-sensitive variables. Is `ansible-vault encrypt` the right tool?

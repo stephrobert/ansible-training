@@ -421,6 +421,8 @@ Failed: 1 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profil
 Les lignes `INFO`, dont six sont remplacées ici par `...`, disent où
 `ansible-lint` a trouvé sa configuration : le fichier `.ansible-lint` à la
 racine du dépôt. Ce fichier exige le profil `production`, le plus strict.
+Deux de ces lignes montrent aussi qu'`ansible-lint` installe d'abord les rôles
+et collections de `requirements.yml` : le premier lancement a besoin du réseau.
 
 Le message donne la règle (`fqcn[action-core]`), la ligne et la colonne
 (`6:7`), et la correction. **Corrigez** `ping.yml`, puis relancez jusqu'à
@@ -447,8 +449,10 @@ Rien n'a été modifié sur les VM : les exercices 1 à 5 n'ont fait que lire.
   commandes différentes.
 - `ansible-doc` lit la documentation livrée avec les modules installés. Elle
   correspond donc toujours à votre version.
-- Le `ansible.cfg` du dossier courant change le comportement de toutes les
-  commandes. `ansible-config dump --only-changed` le montre.
+- Le `ansible.cfg` du dépôt change le comportement de toutes les commandes.
+  Dans le dépôt, mise pose `ANSIBLE_CONFIG` sur ce fichier : il s'applique
+  aussi depuis un sous-dossier comme `essai/`.
+  `ansible-config dump --only-changed` le montre.
 - `ansible-vault encrypt` chiffre un fichier entier. Pour une seule variable
   dans un fichier en clair, il existe `ansible-vault encrypt_string`.
 
@@ -463,12 +467,13 @@ Rien n'a été modifié sur les VM : les exercices 1 à 5 n'ont fait que lire.
    du dépôt lui pose `ansible_become: false`, et cette variable d'hôte l'emporte
    sur `-b`.
 
-2. Un collègue lance la même commande ad hoc que vous, depuis un autre dossier,
-   et n'obtient pas root. Que lui faites-vous lancer en premier ?
+2. Un collègue lance la même commande ad hoc que vous, depuis un dossier
+   hors du dépôt, et n'obtient pas root. Que lui faites-vous lancer en premier ?
 
-   `ansible-config dump --only-changed`, depuis son dossier. Sans le
-   `ansible.cfg` du dépôt, `DEFAULT_BECOME` reste à sa valeur par défaut,
-   `False`.
+   `ansible-config dump --only-changed`, depuis son dossier. Hors du dépôt,
+   mise ne pose plus `ANSIBLE_CONFIG` : la commande affiche
+   `CONFIG_FILE() = None`. Sans le `ansible.cfg` du dépôt, `DEFAULT_BECOME`
+   reste à sa valeur par défaut, `False`.
 
 3. Vous voulez chiffrer un seul mot de passe dans un `vars.yml` qui contient
    dix autres variables non sensibles. `ansible-vault encrypt` est-il le bon
