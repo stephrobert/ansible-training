@@ -14,7 +14,11 @@ verdict :
   quand le check lève ;
 - un conteneur laissé, un fichier versionné modifié ou une solution restée dans
   `challenge/` rendent le lab ROUGE ;
-- chaque verdict porte la date de son rejeu, et `--check` échoue sur un ROUGE.
+- chaque verdict porte la date de son rejeu, et `--check` échoue sur un ROUGE ;
+- un squelette versionné que la solution réécrit reste en place le temps du
+  second check (`VALIDER_LABS_RESTAURE_LE_LAB=1` pour le conftest), puis il est
+  rendu, même si le check lève, avant le jugement des traces. Sans cela, un lab
+  juste sortait ROUGE 0 -> 0 (tests-ansible-lint-production, 2026-12-22).
 
     pytest tests/test_valider_labs.py -v
 """
@@ -471,3 +475,123 @@ def test_une_reference_en_playbook_ne_pose_aucun_script(vl, monkeypatch):
     (vl.SOLUTIONS / "vault" / "introduction" / "solution.sh").write_text("exit 0\n", encoding="utf-8")
     vl.valider("vault-introduction", vl.LAB)
     assert cli.script_pendant_check == [False, False]
+
+
+# ── Squelettes versionnés : la solution posée reste en place le temps du check ──
+
+VARIABLE_RESTAURE = "VALIDER_LABS_RESTAURE_LE_LAB"
+
+
+def test_la_pose_demande_au_conftest_de_garder_la_solution(vl, monkeypatch) -> None:
+    """Le rejeu de la référence part avec la variable posée."""
+    vrai = _charger()
+    for nom in ("RACINE", "LABS", "SOLUTIONS", "VAULT"):
+        monkeypatch.setattr(vrai, nom, getattr(vl, nom))
+    vus: list[dict[str, str]] = []
+
+    def run(cmd, **kwargs):
+        vus.append(kwargs.get("env") or {})
+        return subprocess.CompletedProcess(cmd, 0, "1 passed", "")
+
+    monkeypatch.setattr(vrai.subprocess, "run", run)
+
+    assert vrai._poser_la_solution(vl.LAB) is None
+    assert vus and vus[0].get(VARIABLE_RESTAURE) == "1"
+
+
+@pytest.fixture
+def squelette(vl, monkeypatch):
+    """Un fichier suivi du lab, que la pose de la solution réécrit."""
+    fichier = vl.LAB / "squelette.yml"
+    fichier.write_text("livré\n", encoding="utf-8")
+    monkeypatch.setattr(vl, "_fichiers_suivis", lambda _lab: [fichier])
+
+    def poser(_lab):
+        fichier.write_text("solution\n", encoding="utf-8")
+
+    monkeypatch.setattr(vl, "_poser_la_solution", poser)
+    return fichier
+
+
+def test_le_second_check_voit_la_solution_puis_le_lab_est_rendu(vl, squelette, monkeypatch) -> None:
+    lus: list[str] = []
+    cli = FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)])
+
+    def dsoxlab(*args, timeout=900):
+        if args[0] == "check":
+            lus.append(squelette.read_text(encoding="utf-8"))
+        return cli(*args, timeout=timeout)
+
+    monkeypatch.setattr(vl, "_dsoxlab", dsoxlab)
+
+    v = vl.valider("vault-introduction", vl.LAB)
+
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert lus == ["livré\n", "solution\n"]
+    assert squelette.read_text(encoding="utf-8") == "livré\n"
+
+
+def test_le_lab_est_rendu_meme_si_le_second_check_leve(vl, squelette, monkeypatch) -> None:
+    cli = FausseCLI(vl, [_sortie(0, 0, 4)])
+
+    def dsoxlab(*args, timeout=900):
+        if args[0] == "check" and not cli.checks:
+            raise subprocess.TimeoutExpired("dsoxlab check", timeout)
+        return cli(*args, timeout=timeout)
+
+    monkeypatch.setattr(vl, "_dsoxlab", dsoxlab)
+
+    v = vl.valider("vault-introduction", vl.LAB)
+
+    assert v.verdict == "ROUGE"
+    assert squelette.read_text(encoding="utf-8") == "livré\n"
+
+
+def test_le_lab_est_rendu_avant_le_jugement_des_traces(vl, squelette, monkeypatch) -> None:
+    """Les traces se jugent sur un lab déjà rendu : sinon la solution posée
+    compterait comme un fichier versionné modifié."""
+    monkeypatch.setattr(vl, "_dsoxlab", FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)]))
+    contenus: list[str] = []
+
+    def etat(_lab):
+        contenus.append(squelette.read_text(encoding="utf-8"))
+        return set(), set()
+
+    monkeypatch.setattr(vl, "_etat_fichiers", etat)
+
+    vl.valider("vault-introduction", vl.LAB)
+
+    assert contenus == ["livré\n", "livré\n"]
+
+def _conftest():
+    """Le conftest racine, celui que pytest charge pour les labs."""
+    sys.path.insert(0, str(RACINE))
+    import conftest
+
+    return conftest
+
+
+class _Requete:
+    def __init__(self) -> None:
+        self.finaliseurs: list = []
+
+    def addfinalizer(self, f) -> None:
+        self.finaliseurs.append(f)
+
+
+def test_le_conftest_ne_restaure_rien_quand_l_appelant_s_en_charge(monkeypatch) -> None:
+    requete = _Requete()
+    monkeypatch.setenv(VARIABLE_RESTAURE, "1")
+
+    _conftest()._protect_lab_tree(requete, RACINE / "labs" / "tests" / "ansible-lint-production")
+
+    assert requete.finaliseurs == []
+
+
+def test_le_conftest_restaure_toujours_sans_la_variable(monkeypatch) -> None:
+    requete = _Requete()
+    monkeypatch.delenv(VARIABLE_RESTAURE, raising=False)
+
+    _conftest()._protect_lab_tree(requete, RACINE / "labs" / "tests" / "ansible-lint-production")
+
+    assert len(requete.finaliseurs) == 1

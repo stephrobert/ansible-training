@@ -409,7 +409,15 @@ def _protect_lab_tree(request, lab_root: Path) -> None:
     Ne tourne qu'en mode replay (formateur/campagne) : en mode apprenant,
     `_apply_lab_state` sort avant, donc on ne restaure jamais par-dessus le
     travail de quelqu'un qui joue le lab.
+
+    Sous `VALIDER_LABS_RESTAURE_LE_LAB=1`, rien n'est restauré ici :
+    `scripts/valider-labs.py` pose la solution par cette fixture, puis la note
+    avec `dsoxlab check`. La restaurer à la fin du module faisait noter l'état
+    de départ, et un lab juste sortait ROUGE 0 -> 0. C'est alors le script qui
+    rend au lab ses fichiers suivis, après le check.
     """
+    if os.environ.get("VALIDER_LABS_RESTAURE_LE_LAB") == "1":
+        return
     res = subprocess.run(
         ["git", "ls-files", "-z", "--", str(lab_root)],
         cwd=REPO_ROOT, capture_output=True,
