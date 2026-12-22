@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-22 14:15:07",
+  "genere_le": "2026-12-22 19:25:11",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
@@ -510,14 +510,14 @@
     "ee-ci-pipeline": {
       "id": "ee-ci-pipeline",
       "chemin": "ee/ci-pipeline",
-      "verdict": "ROUGE",
-      "score_avant": 18,
-      "score_apres": null,
-      "tests": null,
-      "duree_s": 2.7,
+      "verdict": "VALIDE",
+      "score_avant": 0,
+      "score_apres": 100,
+      "tests": "24/24",
+      "duree_s": 10.4,
       "traces": [],
-      "pourquoi": "2 test(s) sur 11 passent AVANT tout travail. Un test vert sur l'état de départ n'est pas un test, c'est une hypothèse du setup.",
-      "date": "2026-12-21"
+      "pourquoi": "",
+      "date": "2026-12-22"
     },
     "ee-debug": {
       "id": "ee-debug",
