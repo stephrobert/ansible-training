@@ -12,6 +12,7 @@ vont plus loin que la forme :
 """
 
 import re
+import shlex
 import shutil
 import subprocess
 from itertools import pairwise
@@ -306,6 +307,24 @@ def test_la_publication_se_connecte_au_registre_avant_de_pousser():
     )
 
 
+def _destination_du_push(commande):
+    """Premier argument de `docker push` ou `podman push` qui n'est pas une option.
+
+    C'est l'image poussée. Une image `evil.example/ghcr.io/x` contient `ghcr.io/`
+    mais part ailleurs : seul le début de la référence nomme le registre.
+    """
+    try:
+        mots = shlex.split(commande)
+    except ValueError:
+        return ""
+    for rang, (avant, mot) in enumerate(pairwise(mots)):
+        if avant in ("docker", "podman") and mot == "push":
+            for arg in mots[rang + 2:]:
+                if not arg.startswith("-"):
+                    return arg
+    return ""
+
+
 def test_l_image_part_vers_ghcr():
     config = _workflow()
     job = _job("publier")
@@ -314,7 +333,7 @@ def test_l_image_part_vers_ghcr():
         for e in _etapes(job) if _pousse(e)
     ]
     cibles = [c for p in pousses for c in _commandes(p) if re.search(r"\b(docker|podman)\s+push\b", c)]
-    assert cibles and all("ghcr.io/" in c for c in cibles), message(
+    assert cibles and all(_destination_du_push(c).startswith("ghcr.io/") for c in cibles), message(
         en=f"The image must be pushed to `ghcr.io`. Push commands seen: {cibles}",
         fr=f"L'image doit être poussée vers `ghcr.io`. Commandes de push vues : {cibles}",
     )
