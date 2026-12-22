@@ -19,7 +19,7 @@ skills:
   - firewalld
 distros:
   - alma9
-doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/epreuves/converger-un-serveur-web/
+doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/parcours/
 runtime:
   type: vm
   targets:
