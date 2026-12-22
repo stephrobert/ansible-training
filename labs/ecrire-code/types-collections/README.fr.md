@@ -300,7 +300,9 @@ Une boucle Jinja2 dans le `content:` d'une tâche `copy` écrit une ligne par
 ```
 
 `{% ... %}` exécute une instruction, ici la boucle. `{{ ... }}` affiche une
-valeur.
+valeur. Avec `become: true`, le fichier appartient à root, comme celui du
+challenge. Dans `/tmp`, seul son propriétaire ou root peut le supprimer :
+c'est pourquoi le nettoyage passe par `-b`.
 
 **Avant de lancer**, prédisez combien de lignes contiendra
 `/tmp/tc-comptes.txt`. Lancez le playbook, puis lisez le fichier :

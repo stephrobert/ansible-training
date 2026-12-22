@@ -79,7 +79,9 @@ dsoxlab check ecrire-code-types-collections
 
 The tests check that the file exists, that it contains neither `search` nor
 `metrics`, that its lines are exactly the three expected ones in that order,
-and that a second run of your playbook changes nothing.
+and that a second run of your playbook changes nothing. One test also runs
+your playbook again with another catalogue, passed with `-e`: the file must
+follow, then it is put back in the state the mission describes.
 
 ## 🧹 Start over
 
@@ -92,9 +94,9 @@ course (`/tmp/tc-comptes.txt`).
 
 ## 💡 Going further
 
-- **Without `selectattr`**: the Jinja2 loop accepts a condition,
-  `{% for s in services if s.tier == 'production' %}`. Handy when the filter
-  combines several fields.
+- **Without `selectattr`**: the Jinja2 loop accepts a condition. On the
+  course's `comptes` list: `{% for c in comptes if c.shell == '/bin/bash' %}`.
+  Handy when the filter combines several fields.
 - **Sorting**: add `| sort(attribute='port')` after the filter to order the
   services by port. Mind that this challenge's tests expect catalogue order.
 - **`dict2items` filter**: to loop over a dict of dicts rather than a list of

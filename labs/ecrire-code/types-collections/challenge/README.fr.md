@@ -81,7 +81,9 @@ dsoxlab check ecrire-code-types-collections
 
 Les tests vérifient que le fichier existe, qu'il ne contient ni `search` ni
 `metrics`, que ses lignes sont exactement les trois attendues dans cet ordre,
-et qu'un second passage de votre playbook ne change rien.
+et qu'un second passage de votre playbook ne change rien. Un test rejoue aussi
+votre playbook avec un autre catalogue, passé en `-e` : le fichier doit suivre,
+puis il est remis dans l'état de l'énoncé.
 
 ## 🧹 Repartir de zéro
 
@@ -94,9 +96,9 @@ cours (`/tmp/tc-comptes.txt`).
 
 ## 💡 Pour aller plus loin
 
-- **Sans `selectattr`** : la boucle Jinja2 accepte une condition,
-  `{% for s in services if s.tier == 'production' %}`. Pratique quand le
-  filtre combine plusieurs champs.
+- **Sans `selectattr`** : la boucle Jinja2 accepte une condition. Sur la
+  liste `comptes` du cours : `{% for c in comptes if c.shell == '/bin/bash' %}`.
+  Pratique quand le filtre combine plusieurs champs.
 - **Tri** : ajoutez `| sort(attribute='port')` après le filtre pour ranger les
   services par port. Attention, les tests de ce challenge attendent l'ordre du
   catalogue.

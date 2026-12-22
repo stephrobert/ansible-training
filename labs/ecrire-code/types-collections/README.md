@@ -301,6 +301,9 @@ adds `become: true` at play level, and holds this task:
 ```
 
 `{% ... %}` runs a statement, here the loop. `{{ ... }}` prints a value.
+With `become: true`, the file belongs to root, like the challenge one. In
+`/tmp`, only its owner or root can delete it: that is why the cleanup uses
+`-b`.
 
 **Before running it**, predict how many lines `/tmp/tc-comptes.txt` will hold.
 Run the playbook, then read the file:
