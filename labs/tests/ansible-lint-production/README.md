@@ -347,6 +347,31 @@ Both hooks pass and the commit is created.
 deleted. The only safe fix is then to revoke it. The hook keeps you from getting
 there.
 
+Now add yamllint. In `.pre-commit-config.yaml`, declare a second repository
+under `repos`: `https://github.com/adrienverge/yamllint`, with `rev: v1.38.0`
+and the `yamllint` hook. A hook accepts an `args` key, the list of options
+passed to the tool. Give it your rules file (`-c .yamllint`) and `--strict`, so
+that a warning blocks the commit too.
+
+Put `actif: yes` back in `reglages.yml`, then run `git add .` and
+`git commit -m "Hook yamllint"`. **Predict** which hook will fail. On the first
+run, pre-commit first installs the yamllint hook, then:
+
+```text
+detect private key.......................................................Passed
+check yaml...............................................................Passed
+yamllint.................................................................Failed
+- hook id: yamllint
+- exit code: 1
+
+reglages.yml
+  2:8       error    truthy value should be one of [false, true]  (truthy)
+```
+
+`git log --oneline` still only shows "Premier essai": nothing was committed.
+Put `true` back, run `git add .` and the same `git commit` again: all three
+hooks pass.
+
 The hook only lives in this repository's `.git/hooks/`: everyone who clones a
 project has to run `pre-commit install` once. To check everything at once,
 without a commit, there is `pre-commit run --all-files`.
