@@ -1,209 +1,330 @@
-"""Tests des pipelines CI EE écrits par l'apprenant (lab 87).
+"""Tests du lab ee-ci-pipeline : les deux pipelines de l'EE de l'équipe.
 
-Les deux pipelines (GitHub Actions et GitLab CI) sont livrés en squelette :
-ces tests ne passent que lorsque l'apprenant les a réellement écrits
-(build, scan Trivy bloquant, push, signature cosign, épinglage SHA).
-actionlint est exécuté en plus si le binaire est présent sur le poste.
+Le produit du lab est un fichier de pipeline, donc on lit sa STRUCTURE YAML,
+jamais son texte : un commentaire qui cite `cosign` ne signe rien. Deux contrôles
+vont plus loin que la forme :
+
+- actionlint est joué sur le workflow (outil épinglé dans mise.toml) ;
+- chaque `uses:` est confronté aux tags réels de l'action par `git ls-remote` :
+  le SHA doit être celui du COMMIT d'un tag. Le SHA de l'objet d'un tag annoté
+  a lui aussi 40 caractères, et un test qui ne compte que les caractères le
+  laisse passer.
 """
 
 import re
 import shutil
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 
-import pytest
 import yaml
 
 from conftest import message
 
 LAB_DIR = Path(__file__).resolve().parents[2]
-GH_WORKFLOW = LAB_DIR / ".github" / "workflows" / "build-ee.yml"
-GITLAB_CI = LAB_DIR / ".gitlab-ci.yml"
+WORK = LAB_DIR / "challenge" / "work"
+WORKFLOW = WORK / ".github" / "workflows" / "build-ee.yml"
+GITLAB_CI = WORK / ".gitlab-ci.yml"
+
+STAGES = ["controle", "build", "scan", "push", "sign"]
+GITLAB_RESERVES = {"stages", "variables", "default", "include", "workflow", "image", "services"}
 
 
-def _etapes(workflow):
-    """Toutes les étapes (`steps`) déclarées dans le workflow, tous jobs confondus.
-
-    On parcourt la STRUCTURE YAML et jamais le texte : les tests qui faisaient
-    `"cosign" in content` étaient satisfaits par le CAHIER DES CHARGES en
-    commentaire du squelette, qui cite justement les chaînes attendues. Cinq
-    tests sur onze passaient donc sans qu'une ligne soit écrite.
-    """
-    config = yaml.safe_load(workflow.read_text()) or {}
-    etapes = []
-    for job in (config.get("jobs") or {}).values():
-        etapes.extend(job.get("steps") or [])
-    return etapes
+def _yaml(chemin):
+    assert chemin.is_file(), message(
+        en=f"{chemin.relative_to(LAB_DIR)} is missing: run `dsoxlab run ee-ci-pipeline` again.",
+        fr=f"{chemin.relative_to(LAB_DIR)} manque : relancez `dsoxlab run ee-ci-pipeline`.",
+    )
+    donnees = yaml.safe_load(chemin.read_text())
+    assert isinstance(donnees, dict), message(
+        en=f"{chemin.name} is not a YAML mapping.",
+        fr=f"{chemin.name} n'est pas un dictionnaire YAML.",
+    )
+    return donnees
 
 
-def test_github_workflow_exists():
-    assert GH_WORKFLOW.is_file(), message(
-        en="The .github/workflows/build-ee.yml file must exist (a skeleton is provided)",
-        fr="Le fichier .github/workflows/build-ee.yml doit exister (squelette livré)",
+def _workflow():
+    return _yaml(WORKFLOW)
+
+
+def _job(nom):
+    jobs = _workflow().get("jobs") or {}
+    job = jobs.get(nom)
+    assert isinstance(job, dict), message(
+        en=f"The workflow has no `{nom}` job. Seen: {sorted(jobs)}",
+        fr=f"Le workflow n'a pas de job `{nom}`. Vu : {sorted(jobs)}",
+    )
+    return job
+
+
+def _etapes(job):
+    return [e for e in (job.get("steps") or []) if isinstance(e, dict)]
+
+
+def _texte(etape):
+    return (str(etape.get("uses", "")) + " " + str(etape.get("run", ""))).lower()
+
+
+def _rang(etapes, predicat):
+    for i, etape in enumerate(etapes):
+        if predicat(etape):
+            return i
+    return None
+
+
+def _scan_bloquant(etape):
+    if "trivy" not in _texte(etape):
+        return False
+    avec = etape.get("with") or {}
+    return str(avec.get("exit-code", "")) == "1" or "--exit-code 1" in str(etape.get("run", ""))
+
+
+def _pousse(etape):
+    return bool(re.search(r"\b(docker|podman)\s+push\b", str(etape.get("run", ""))))
+
+
+def _signe(etape):
+    return "cosign sign" in str(etape.get("run", ""))
+
+
+# --- GitHub Actions --------------------------------------------------------------
+
+
+def test_le_workflow_passe_actionlint():
+    """actionlint lit le workflow comme GitHub le lirait."""
+    assert shutil.which("actionlint"), message(
+        en="actionlint is not installed: run `mise install` at the root of the repository.",
+        fr="actionlint n'est pas installé : lancez `mise install` à la racine du dépôt.",
+    )
+    resultat = subprocess.run(
+        ["actionlint", "-no-color", str(WORKFLOW)],
+        capture_output=True, text=True, check=False,
+    )
+    assert resultat.returncode == 0, message(
+        en=f"actionlint rejects the workflow:\n{resultat.stdout}{resultat.stderr}",
+        fr=f"actionlint refuse le workflow :\n{resultat.stdout}{resultat.stderr}",
     )
 
 
-def test_github_workflow_pins_actions_by_sha():
-    content = GH_WORKFLOW.read_text()
-    uses = re.findall(r"uses:\s+(\S+)", content)
-    assert uses, message(
-        en="No 'uses:' action found: has the workflow been completed?",
-        fr="Aucune action 'uses:' trouvée : le workflow est-il complété ?",
+def test_le_workflow_part_des_pr_et_des_tags():
+    """Une PR déclenche le contrôle, un tag v* la publication, un push de branche rien."""
+    config = _workflow()
+    on = config.get("on", config.get(True))
+    assert isinstance(on, dict), message(
+        en=f"`on:` must list the triggers as a mapping. Seen: {on!r}",
+        fr=f"`on:` doit lister les déclencheurs sous forme de dictionnaire. Vu : {on!r}",
     )
-    for ref in uses:
-        assert "@" in ref, message(
-            en=f"Action with no reference: {ref}",
-            fr=f"Action sans référence : {ref}",
-        )
-        sha = ref.rsplit("@", 1)[1]
-        assert re.fullmatch(r"[0-9a-f]{40}", sha), message(
-            en=f"Action not pinned by a 40 character SHA: {ref} "
-            "(a tag can be moved, a SHA cannot)",
-            fr=f"Action non épinglée par SHA de 40 caractères : {ref} "
-            "(un tag peut être déplacé, un SHA non)",
-        )
-
-
-def test_github_workflow_has_minimal_permissions():
-    config = yaml.safe_load(GH_WORKFLOW.read_text())
-    assert config.get("permissions") == {}, message(
-        en="Global permissions must be {}: least privilege is then widened job "
-        "by job (contents, packages, id-token)",
-        fr="Les permissions globales doivent être {} : le moindre privilège se "
-        "réélargit ensuite job par job (contents, packages, id-token)",
+    assert "pull_request" in on, message(
+        en="The workflow must start on `pull_request`.",
+        fr="Le workflow doit démarrer sur `pull_request`.",
+    )
+    push = on.get("push") or {}
+    assert push.get("tags") == ["v*"] and not push.get("branches"), message(
+        en=f"`push:` must only react to tags `v*`, with no branch. Seen: {push!r}",
+        fr=f"`push:` ne doit réagir qu'aux tags `v*`, sans branche. Vu : {push!r}",
     )
 
 
-def test_github_workflow_job_grants_id_token_for_cosign():
-    config = yaml.safe_load(GH_WORKFLOW.read_text())
-    jobs = config.get("jobs", {})
-    granted = any(
-        job.get("permissions", {}).get("id-token") == "write"
-        for job in jobs.values()
-        if isinstance(job, dict)
-    )
-    assert granted, message(
-        en="Keyless cosign signing (OIDC) requires 'id-token: write' in the "
-        "build job's permissions",
-        fr="La signature cosign keyless (OIDC) exige 'id-token: write' dans les "
-        "permissions du job de build",
+def test_les_permissions_globales_sont_vides():
+    assert _workflow().get("permissions") == {}, message(
+        en="The global `permissions:` must be `{}`: each job then asks for what it uses.",
+        fr="Les `permissions:` globales doivent valoir `{}` : chaque job demande ensuite ce qu'il utilise.",
     )
 
 
-def test_github_workflow_uses_persist_credentials_false():
-    """Le `with:` du checkout doit porter persist-credentials: false."""
+def test_le_controle_ne_fait_que_lire():
+    """Le job qui tourne sur les PR ne reçoit que la lecture du dépôt."""
+    droits = _job("controler").get("permissions")
+    assert droits == {"contents": "read"}, message(
+        en=f"The `controler` job must only get `contents: read`. Seen: {droits!r}",
+        fr=f"Le job `controler` ne doit recevoir que `contents: read`. Vu : {droits!r}",
+    )
+
+
+def test_le_controle_genere_le_contexte_de_la_recette():
+    etapes = _etapes(_job("controler"))
+    assert any("ansible-builder create" in str(e.get("run", "")) for e in etapes), message(
+        en="The `controler` job must run `ansible-builder create` on the recipe.",
+        fr="Le job `controler` doit lancer `ansible-builder create` sur la recette.",
+    )
+
+
+def test_la_publication_attend_le_controle_et_un_tag():
+    job = _job("publier")
+    besoins = job.get("needs")
+    besoins = [besoins] if isinstance(besoins, str) else (besoins or [])
+    assert "controler" in besoins, message(
+        en=f"`publier` must wait for `controler` (`needs:`). Seen: {job.get('needs')!r}",
+        fr=f"`publier` doit attendre `controler` (`needs:`). Vu : {job.get('needs')!r}",
+    )
+    condition = str(job.get("if", "")).replace('"', "'").replace(" ", "")
+    assert "startsWith(github.ref,'refs/tags/" in condition and "!" not in condition, message(
+        en=f"`publier` must only run for a tag (`if:` on github.ref). Seen: {condition!r}",
+        fr=f"`publier` ne doit tourner que pour un tag (`if:` sur github.ref). Vu : {condition!r}",
+    )
+
+
+def test_la_publication_a_juste_ses_droits():
+    droits = _job("publier").get("permissions")
+    attendu = {"contents": "read", "packages": "write", "id-token": "write"}
+    assert droits == attendu, message(
+        en=f"`publier` needs exactly {attendu}. Seen: {droits!r}",
+        fr=f"`publier` a besoin d'exactement {attendu}. Vu : {droits!r}",
+    )
+
+
+def test_aucun_checkout_ne_garde_le_jeton():
     checkouts = [
-        e for e in _etapes(GH_WORKFLOW)
+        (nom, e)
+        for nom, job in (_workflow().get("jobs") or {}).items()
+        if isinstance(job, dict)
+        for e in _etapes(job)
         if "actions/checkout" in str(e.get("uses", ""))
     ]
-    assert checkouts, message(
-        en="No actions/checkout step in the workflow.",
-        fr="Aucune étape actions/checkout dans le workflow.",
+    assert len(checkouts) >= 2, message(
+        en="Each job must check out the repository with actions/checkout.",
+        fr="Chaque job doit récupérer le dépôt avec actions/checkout.",
     )
-    for e in checkouts:
+    for nom, e in checkouts:
         assert (e.get("with") or {}).get("persist-credentials") is False, message(
-            en="actions/checkout must set persist-credentials: false in its "
-            "`with:` (otherwise the token stays readable in .git/config). "
-            f"Seen: {e.get('with')}",
-            fr="actions/checkout doit poser persist-credentials: false dans son "
-            "`with:` (sinon le token reste lisible dans .git/config). "
-            f"Vu : {e.get('with')}",
+            en=f"The checkout of `{nom}` must set `persist-credentials: false`.",
+            fr=f"Le checkout de `{nom}` doit poser `persist-credentials: false`.",
         )
 
 
-def test_github_workflow_runs_trivy_scan():
-    """Une étape doit lancer Trivy, et il doit être BLOQUANT."""
-    trivy = [
-        e for e in _etapes(GH_WORKFLOW)
-        if "trivy" in (str(e.get("uses", "")) + str(e.get("run", ""))).lower()
+def test_le_scan_bloque_avant_la_publication():
+    etapes = _etapes(_job("publier"))
+    scan = _rang(etapes, _scan_bloquant)
+    push = _rang(etapes, _pousse)
+    assert scan is not None, message(
+        en="`publier` must scan the image with Trivy and fail on findings (`exit-code: '1'`).",
+        fr="`publier` doit scanner l'image avec Trivy et échouer s'il trouve (`exit-code: '1'`).",
+    )
+    assert push is not None and scan < push, message(
+        en="The image must be pushed (`docker push` or `podman push`) AFTER the scan.",
+        fr="L'image doit être poussée (`docker push` ou `podman push`) APRÈS le scan.",
+    )
+
+
+def test_l_image_poussee_est_signee():
+    etapes = _etapes(_job("publier"))
+    push = _rang(etapes, _pousse)
+    signe = _rang(etapes, _signe)
+    assert signe is not None and push is not None and push < signe, message(
+        en="`publier` must run `cosign sign` once the image is pushed.",
+        fr="`publier` doit lancer `cosign sign` une fois l'image poussée.",
+    )
+
+
+def _commits_des_tags(depot):
+    """SHA des commits pointés par les tags de github.com/<depot>."""
+    resultat = subprocess.run(
+        ["git", "ls-remote", "--tags", f"https://github.com/{depot}"],
+        capture_output=True, text=True, check=False, timeout=60,
+        env={"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin"},
+    )
+    assert resultat.returncode == 0, message(
+        en=f"git ls-remote cannot read the tags of {depot}: {resultat.stderr.strip()}",
+        fr=f"git ls-remote ne lit pas les tags de {depot} : {resultat.stderr.strip()}",
+    )
+    refs = {
+        ligne.split("\t")[1]: ligne.split("\t")[0]
+        for ligne in resultat.stdout.splitlines() if "\t" in ligne
+    }
+    commits = set()
+    for ref, sha in refs.items():
+        if ref.endswith("^{}"):
+            commits.add(sha)
+        elif ref + "^{}" not in refs:
+            commits.add(sha)  # tag léger : il pointe directement le commit
+    objets = {sha for ref, sha in refs.items() if not ref.endswith("^{}") and ref + "^{}" in refs}
+    return commits, objets
+
+
+def test_chaque_action_est_epinglee_sur_le_commit_d_un_tag():
+    uses = [
+        str(e["uses"])
+        for job in (_workflow().get("jobs") or {}).values() if isinstance(job, dict)
+        for e in _etapes(job) if e.get("uses")
     ]
-    assert trivy, message(
-        en="The Trivy scan of the EE image is missing (no `uses:` nor `run:` "
-        "mentions it).",
-        fr="Il manque l'étape de scan Trivy de l'image EE (aucun `uses:` ni "
-        "`run:` ne la mentionne).",
-    )
-    bloquant = any(
-        str((e.get("with") or {}).get("exit-code", "")) == "1"
-        or "--exit-code 1" in str(e.get("run", ""))
-        for e in trivy
-    )
-    assert bloquant, message(
-        en="Trivy must be BLOCKING: exit-code: '1' on HIGH/CRITICAL, otherwise "
-        "the scan is purely cosmetic and the pipeline stays green on a "
-        "vulnerable image.",
-        fr="Trivy doit être BLOQUANT : exit-code: '1' sur HIGH/CRITICAL, sinon le "
-        "scan est purement cosmétique et le pipeline reste vert sur une image "
-        "vulnérable.",
-    )
-
-
-def test_github_workflow_signs_with_cosign():
-    """Une étape doit réellement signer l'image avec cosign."""
-    cosign = [
-        e for e in _etapes(GH_WORKFLOW)
-        if "cosign" in (str(e.get("uses", "")) + str(e.get("run", ""))).lower()
-    ]
-    assert cosign, message(
-        en="The cosign signature of the image is missing (keyless OIDC "
-        "recommended). No `uses:` nor `run:` mentions cosign.",
-        fr="Il manque la signature cosign de l'image (keyless OIDC recommandé). "
-        "Aucun `uses:` ni `run:` ne mentionne cosign.",
-    )
-
-
-def test_gitlab_ci_exists_and_has_4_stages():
-    assert GITLAB_CI.is_file(), message(
-        en="The .gitlab-ci.yml file must exist (a skeleton is provided)",
-        fr="Le fichier .gitlab-ci.yml doit exister (squelette livré)",
-    )
-    data = yaml.safe_load(GITLAB_CI.read_text())
-    stages = data.get("stages", [])
-    for stage in ("build", "scan", "push", "sign"):
-        assert stage in stages, message(
-            en=f"The '{stage}' stage must be declared in stages: "
-            "(a four-step pipeline: build, scan, push, sign)",
-            fr=f"Le stage '{stage}' doit être déclaré dans stages: "
-            "(pipeline en 4 temps : build, scan, push, sign)",
+    assert uses, message(en="No `uses:` in the workflow.", fr="Aucun `uses:` dans le workflow.")
+    for ref in uses:
+        action, _, sha = ref.partition("@")
+        assert re.fullmatch(r"[0-9a-f]{40}", sha), message(
+            en=f"{ref}: pin the action on a 40 character SHA, a tag can move.",
+            fr=f"{ref} : épinglez l'action sur un SHA de 40 caractères, un tag peut bouger.",
+        )
+        depot = "/".join(action.split("/")[:2])
+        commits, objets = _commits_des_tags(depot)
+        assert sha not in objets, message(
+            en=f"{ref}: this is the SHA of the tag object, not of its commit. "
+            "Ask git ls-remote for the line that ends with ^{}.",
+            fr=f"{ref} : c'est le SHA de l'objet tag, pas celui de son commit. "
+            "Demandez à git ls-remote la ligne qui finit par ^{}.",
+        )
+        assert sha in commits, message(
+            en=f"{ref}: no tag of {depot} points to this commit.",
+            fr=f"{ref} : aucun tag de {depot} ne pointe sur ce commit.",
         )
 
 
-def test_gitlab_ci_has_a_job_per_stage():
-    data = yaml.safe_load(GITLAB_CI.read_text())
-    reserved = {"stages", "variables", "default", "include", "workflow", "image"}
-    jobs = {k: v for k, v in data.items() if k not in reserved and isinstance(v, dict)}
-    used_stages = {job.get("stage") for job in jobs.values()}
-    for stage in ("build", "scan", "push", "sign"):
-        assert stage in used_stages, message(
-            en=f"No job carries stage: {stage}: every declared stage must have "
-            "its job",
-            fr=f"Aucun job ne porte stage: {stage} : chaque stage déclaré doit "
-            "avoir son job",
+# --- GitLab CI -------------------------------------------------------------------
+
+
+def _jobs_gitlab():
+    donnees = _yaml(GITLAB_CI)
+    return donnees, {
+        nom: job for nom, job in donnees.items()
+        if nom not in GITLAB_RESERVES and not nom.startswith(".") and isinstance(job, dict)
+    }
+
+
+def _job_du_stage(jobs, stage):
+    trouves = [nom for nom, job in jobs.items() if job.get("stage") == stage]
+    assert len(trouves) == 1, message(
+        en=f"Stage `{stage}` must have exactly one job. Seen: {trouves}",
+        fr=f"Le stage `{stage}` doit avoir exactement un job. Vu : {trouves}",
+    )
+    return trouves[0]
+
+
+def test_gitlab_cinq_stages_dans_l_ordre():
+    donnees, _ = _jobs_gitlab()
+    assert donnees.get("stages") == STAGES, message(
+        en=f"`stages:` must be {STAGES}, in this order. Seen: {donnees.get('stages')!r}",
+        fr=f"`stages:` doit valoir {STAGES}, dans cet ordre. Vu : {donnees.get('stages')!r}",
+    )
+
+
+def test_gitlab_chaque_job_attend_le_precedent():
+    _, jobs = _jobs_gitlab()
+    for precedent, stage in pairwise(STAGES):
+        nom = _job_du_stage(jobs, stage)
+        attendu = _job_du_stage(jobs, precedent)
+        besoins = [b["job"] if isinstance(b, dict) else b for b in (jobs[nom].get("needs") or [])]
+        assert besoins == [attendu], message(
+            en=f"`{nom}` must only wait for `{attendu}` (`needs: [{attendu}]`). Seen: {besoins}",
+            fr=f"`{nom}` ne doit attendre que `{attendu}` (`needs: [{attendu}]`). Vu : {besoins}",
         )
 
 
-def test_ee_yaml_uses_v3():
-    data = yaml.safe_load((LAB_DIR / "execution-environment.yml").read_text())
-    assert data.get("version") == 3, message(
-        en="execution-environment.yml must declare version: 3 (builder v3 schema)",
-        fr="execution-environment.yml doit déclarer version: 3 (schéma builder v3)",
+def test_gitlab_le_scan_bloque():
+    _, jobs = _jobs_gitlab()
+    nom = _job_du_stage(jobs, "scan")
+    script = " ".join(str(ligne) for ligne in (jobs[nom].get("script") or []))
+    assert "trivy" in script and "--exit-code 1" in script, message(
+        en=f"`{nom}` must run Trivy with `--exit-code 1`. Seen: {script!r}",
+        fr=f"`{nom}` doit lancer Trivy avec `--exit-code 1`. Vu : {script!r}",
     )
 
 
-def test_github_workflow_passes_actionlint():
-    """Exécute réellement actionlint sur le workflow (skip si absent)."""
-    if shutil.which("actionlint") is None:
-        pytest.skip(
-            "actionlint absent du poste : installez-le "
-            "(https://github.com/rhysd/actionlint) pour valider ce point"
+def test_gitlab_push_et_signature_seulement_sur_un_tag():
+    _, jobs = _jobs_gitlab()
+    for stage in ("push", "sign"):
+        nom = _job_du_stage(jobs, stage)
+        regles = jobs[nom].get("rules") or []
+        conditions = [str(r.get("if", "")) for r in regles if isinstance(r, dict)]
+        assert any(re.fullmatch(r"\$CI_COMMIT_TAG(\s*!=\s*null)?", c.strip()) for c in conditions), message(
+            en=f"`{nom}` must only run for a tag (`rules: - if: $CI_COMMIT_TAG`). Seen: {regles!r}",
+            fr=f"`{nom}` ne doit tourner que pour un tag (`rules: - if: $CI_COMMIT_TAG`). Vu : {regles!r}",
         )
-    result = subprocess.run(
-        ["actionlint", "-no-color", str(GH_WORKFLOW)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, message(
-        en=f"actionlint reports errors in the workflow:\n{result.stdout}{result.stderr}",
-        fr=f"actionlint signale des erreurs dans le workflow :\n{result.stdout}{result.stderr}",
-    )

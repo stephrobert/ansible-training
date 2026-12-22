@@ -1,0 +1,13 @@
+---
+# Pipeline GitLab de l'EE de l'équipe : à compléter.
+# Remplacez chaque ??? et écrivez les jobs qui manquent.
+stages: ???
+
+variables:
+  EE_IMAGE: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+
+controler-recette:
+  stage: ???
+  image: python:3.12-slim
+  script:
+    - ???

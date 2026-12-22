@@ -20,6 +20,13 @@ track:
 runtime:
   type: shell
   workdir: challenge/work
+  fixtures:
+    - .github/workflows/build-ee.yml
+    - .gitlab-ci.yml
+    - execution-environment.yml
+    - requirements.yml
+    - requirements.txt
+    - bindep.txt
 validation:
   functional: true
   security: false

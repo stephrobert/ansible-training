@@ -2,87 +2,64 @@
 
 ## The situation
 
-The custom EE runs everything in production, and it was built on a laptop last
-autumn. Since then its base image has collected critical CVEs, nobody rebuilt it
-because nobody owns the job, and nobody can prove the image on the registry is
-the one that was built: it was pushed from a workstation with a personal token.
-An artefact that runs your whole fleet cannot come from someone's afternoon.
+The team's EE runs all of production. It was built on a laptop last autumn and
+pushed with a personal token. Nobody has rebuilt it since, and nobody can prove
+that the image in the registry is the one that was built.
 
-Your mission, from the project directory:
+The team wants two things from CI:
 
-1. Build the EE in **CI** instead of on a workstation, so a rebuild is a commit
-   away and the CVE clock stops running unattended.
-2. **Scan the image and block on it**: a build that finds high or critical
-   vulnerabilities must fail the pipeline, not warn in a log nobody reads.
-3. **Sign the image** keylessly, so consumers can verify the artefact came from
-   your pipeline and not from a workstation, then publish it.
-4. Harden the pipeline itself: **pin third-party actions by commit SHA**, keep
-   global permissions empty and grant only what each job needs, and leave no
-   credentials behind in the checkout.
+- on every **pull request**, a quick check of the recipe that cannot write
+  anything anywhere;
+- on every **`v*` tag**, a full release: build, blocking scan, push, then
+  signature. It only starts if the check passed.
 
-The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/execution-environments/exec-playbook/#pipeline-github-actions (in French)
+Both pipelines ship as skeletons in `challenge/work/`, next to the EE recipe
+(`execution-environment.yml` and its dependency files).
 
-## 🎯 Challenge — Full CI pipeline to build + sign an EE
+## What is expected
 
-### ✅ Objective
+### `.github/workflows/build-ee.yml`
 
-Write 2 CI pipelines (GitHub Actions + GitLab CI) that build,
-scan and sign a production EE. Both files are delivered as a
-**skeleton** (with `???`): you write each step.
-
-| File | Expectation |
+| Point | Expected |
 | --- | --- |
-| `.github/workflows/build-ee.yml` | External actions pinned by **40-character SHA**. `permissions: {}` globally, re-broadened in the job (including `id-token: write` for cosign). `persist-credentials: false`. **Trivy** scan with `exit-code: '1'`. **`cosign` signature**. |
-| `.gitlab-ci.yml` | 4 stages `build`, `scan`, `push`, `sign`, with one job per stage. |
-| `execution-environment.yml` | Delivered. Must declare `version: 3` (builder v3 schema). |
+| Triggers | `pull_request`, and `push` limited to `v*` tags. A branch push starts nothing. |
+| Permissions | `{}` at workflow level. |
+| `controler` job | Only `contents: read`. It runs `ansible-builder create` on the recipe. |
+| `publier` job | Waits for `controler` (`needs:`), only runs for a tag (`if:` on `github.ref`). Rights: `contents: read`, `packages: write`, `id-token: write`, and nothing else. |
+| Order in `publier` | Build, scan with Trivy blocking on `HIGH` and `CRITICAL`, push to `ghcr.io`, then sign with `cosign sign`. |
+| Checkout | `persist-credentials: false` in every job. |
+| Actions | Every `uses:` pinned on the SHA of the **commit** of a real tag of the action. |
+| Syntax | `actionlint` reports nothing. |
 
-### 🧩 Stuck?
+### `.gitlab-ci.yml`
+
+| Point | Expected |
+| --- | --- |
+| Stages | `controle`, `build`, `scan`, `push`, `sign`, in this order. |
+| Jobs | One job per stage. Each job only waits for the job of the previous stage (`needs:`). |
+| Scan | Trivy with `--exit-code 1`. |
+| Push and signature | Only for a tag: `rules:` with `if: $CI_COMMIT_TAG`. |
+
+The tests read the structure of both files. They also run `actionlint` and
+compare every SHA with the tags of the action, through `git ls-remote`. That
+last check needs access to github.com.
+
+## Stuck?
 
 ```bash
 dsoxlab hint ee-ci-pipeline
 ```
 
-Hints are progressive and **cost points**: the first one points you in the
-right direction, the last one unblocks you.
+Hints are progressive and cost points.
 
-### 🚀 Launch
-
-The pipeline runs on PR / tag, not locally. Validate at least the
-GitHub workflow with `actionlint .github/workflows/build-ee.yml`: pytest
-also runs it if the binary is present.
-
-### 📓 Command log
-
-When both pipelines are ready, record in `challenge/solution.sh`
-the commands you used (searching SHAs via `gh api`, running `actionlint`).
-This log must exist for pytest to run:
+## Validation
 
 ```bash
-chmod +x challenge/solution.sh
+dsoxlab check ee-ci-pipeline
 ```
 
-### 🧪 Validation
-
-```bash
-pytest -v labs/ee/ci-pipeline/challenge/tests/
-```
-
-The test validates the **semantics** of both CI files (SHA pinning,
-permissions, blocking Trivy, cosign, 4 stages) and runs actionlint if
-available.
-
-### 🧹 Reset
+## Reset
 
 ```bash
 dsoxlab clean ee-ci-pipeline
 ```
-
-### 💡 Going further
-
-- **Renovate / Dependabot**: auto-update of pinned SHAs (with PRs).
-- **Reusable workflows**: factor the EE build across several repos.
-- **`cosign` secrets Vault**: prefer the **keyless OIDC** signature
-  (no private key to handle).
-- **SLSA-3 provenance**: add `actions/attest-build-provenance` for
-  the SLSA attestation.

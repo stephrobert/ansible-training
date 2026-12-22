@@ -1,0 +1,21 @@
+---
+# Workflow de l'EE de l'équipe : à compléter.
+# Remplacez chaque ??? et écrivez les étapes qui manquent.
+name: EE de l'équipe
+
+on: ???
+
+permissions: ???
+
+jobs:
+  controler:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+  publier:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
