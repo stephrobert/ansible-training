@@ -230,7 +230,7 @@ est générée : lancez `python3 scripts/render-readme.py` pour la rafraîchir.
 
 <!-- LABS_LIST_START -->
 
-**113 labs** répartis en **23 sections** (source de vérité : [`meta.yml`](./meta.yml)).
+**114 labs** répartis en **24 sections** (source de vérité : [`meta.yml`](./meta.yml)).
 
 ### Bootstrap
 
@@ -459,6 +459,12 @@ Mocks examen complets 4h, 19 tâches chacun, validées par pytest.
 
 - [`rhce-mock-ex294`](./labs/rhce/mock-ex294/) : Examen blanc RHCE EX294 : 18 tâches en 4 heures
 - [`rhce-mock-ex294-2`](./labs/rhce/mock-ex294-2/) : Examen blanc RHCE EX294 #2
+
+### Épreuves
+
+Épreuves notées, sans indice : vous livrez, les tests vérifient l'état des machines.
+
+- [`epreuve-converger-un-serveur-web`](./labs/epreuve/converger-un-serveur-web/) : Épreuve : converger un serveur web par un playbook idempotent
 
 <!-- LABS_LIST_END -->
 
