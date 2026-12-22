@@ -1,316 +1,374 @@
-# Lab 04b — Premiers pas avec `ansible-vault`
+# Premiers pas avec `ansible-vault`
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les VM du lab
+> doivent répondre au ping Ansible.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.md#-démarrage-rapide) pour les détails).
+> Si une machine ne répond pas, lancez `mise run provision` à la racine du
+> dépôt (voir le [README racine](../../../README.fr.md#installation)).
 
 ## 🧠 Rappel
 
 🔗 [**Premiers pas avec Ansible Vault**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premiers-pas-ansible-vault/)
 
-Dès qu'un playbook manipule un **mot de passe**, un **token API** ou une
-**clé privée**, il faut chiffrer ces valeurs avant de les commiter dans
-Git. **`ansible-vault`** est le mécanisme natif Ansible : il chiffre des
-fichiers YAML en **AES-256** avec un mot de passe vault.
+Un playbook qui pose un mot de passe ou un jeton d'API doit trouver la valeur
+quelque part. Si elle est écrite en clair dans le dépôt, elle part dans Git.
+`ansible-vault` chiffre un fichier YAML en AES-256 avec un mot de passe vault.
+Le fichier chiffré se commite sans risque, et `ansible-playbook` le déchiffre
+au moment où il lit les variables.
 
-```text
-$ANSIBLE_VAULT;1.1;AES256
-63373766303831373034386637393762353961...
-6136353338613232633836333261396531376630...
-```
-
-→ Ce blob est **commitable sans risque** sur GitHub public — sans le mot
-de passe vault, le contenu est inaccessible.
-
-| Workflow | Commande |
+| Besoin | Commande |
 | --- | --- |
-| Chiffrer un fichier existant | `ansible-vault encrypt secret.yml` |
-| Visualiser sans modifier | `ansible-vault view secret.yml` |
-| Éditer (déchiffre/re-chiffre auto) | `ansible-vault edit secret.yml` |
-| Déchiffrer (rare, debug) | `ansible-vault decrypt secret.yml` |
-| Lancer un play qui consomme | `ansible-playbook play.yml --vault-password-file=.vault_password` |
+| Chiffrer un fichier existant | `ansible-vault encrypt coffre.yml` |
+| Lire sans modifier | `ansible-vault view coffre.yml` |
+| Modifier | `ansible-vault edit coffre.yml` |
+| Jouer un playbook qui le lit | `ansible-playbook play.yml --vault-password-file .vault_password` |
+
+Chiffrer le fichier ne protège pas tout. La valeur déchiffrée finit dans le
+fichier déposé sur la cible, et elle peut s'afficher dans la sortie
+d'`ansible-playbook`. Ce lab vous fait voir ces deux endroits.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Créer** un mot de passe vault dans un fichier `.vault_password`.
-2. **Chiffrer** un fichier YAML avec `ansible-vault encrypt`.
-3. **Visualiser / éditer** un fichier chiffré sans le déchiffrer sur disque.
-4. **Lancer un playbook** qui consomme un fichier chiffré via `vars_files:`.
-5. Comprendre pourquoi `.vault_password` doit être en **mode `0600`** et
-   **gitignored**.
-6. Différencier `--vault-password-file` (recommandé) de `--ask-vault-pass`
-   (interactif).
+1. Créer un fichier de mot de passe vault lisible par vous seul, et vérifier
+   que Git l'ignore.
+2. Chiffrer un fichier YAML, le lire et le modifier sans le laisser en clair.
+3. Consommer un fichier chiffré avec `vars_files:`.
+4. Repérer l'option qui affiche un secret dans la sortie, et le masquer avec
+   `no_log: true`.
 
 ## 🔧 Préparation
 
+Les exercices se font dans un dossier `essai/` du lab. Le challenge, lui, se
+fait dans `challenge/`.
+
 ```bash
-cd $ANSIBLE_TRAINING
-ansible db1.lab -m ansible.builtin.ping
-ansible-vault --version
+cd $ANSIBLE_TRAINING/labs/premiers-pas/ansible-vault
+mkdir essai
+cd essai
 ```
 
-## ⚙️ Arborescence cible
+Dans ce dossier, `ansible` et `ansible-playbook` utilisent la configuration du
+dépôt : l'inventaire connaît `db1.lab`. Cette configuration ajoute aussi un
+récapitulatif des durées en fin de playbook. Il est retiré des sorties
+ci-dessous, sauf la première.
+
+## 📚 Exercice 1 : un mot de passe lisible par vous seul
+
+Créez le fichier de mot de passe, puis regardez ses droits :
+
+```bash
+echo "essai-du-cours" > .vault_password
+ls -l .vault_password
+```
 
 ```text
-labs/premiers-pas/ansible-vault/
-├── README.md                        ← ce fichier
-├── .vault_password                  ← (à créer, gitignored, mode 0600)
-├── secret.yml                       ← (à créer, puis chiffrer)
-├── lab.yml                          ← (à écrire en suivant les exos)
-└── challenge/
-    ├── README.md                    ← consigne du challenge
-    └── tests/
-        └── test_vault_basics.py
+-rw-rw-r-- 1 vous vous 15 … .vault_password
 ```
 
-## 📚 Exercice 1 — Créer le mot de passe vault
+Le fichier est lisible par tout le monde (`r` dans la dernière colonne). Un
+autre compte de la machine pourrait lire le mot de passe et déchiffrer tous
+vos fichiers. **Avant de lire la suite**, écrivez la commande qui le rend
+lisible et modifiable par vous seul, et prédisez ce qu'affichera `ls -l`.
+
+<details><summary>Réponse</summary>
 
 ```bash
-cd labs/premiers-pas/ansible-vault/
-
-echo "premiers-pas-vault-2026" > .vault_password
-chmod 0600 .vault_password
-ls -la .vault_password
+chmod 600 .vault_password
+ls -l .vault_password
 ```
 
-🔍 **Observation** : `mode 0600` (`-rw-------`) signifie **lisible/inscriptible
-uniquement par le propriétaire**. Sans ça, `ansible-vault` peut accepter
-le fichier mais c'est un anti-pattern majeur (autres users du système
-peuvent voler le mot de passe).
+```text
+-rw------- 1 vous vous 15 … .vault_password
+```
 
-> ⚠️ **Le fichier `.vault_password` ne doit JAMAIS être commité dans Git.**
-> Il est déjà couvert par le `.gitignore` racine du repo. À sauvegarder
-> dans un gestionnaire de mots de passe externe (Bitwarden, 1Password).
+`6` donne lecture et écriture au propriétaire, les deux `0` ne donnent rien au
+groupe ni aux autres.
 
-## 📚 Exercice 2 — Créer un fichier de secrets en clair
+</details>
 
-Créez `secret.yml` :
+Ce fichier ne doit jamais partir dans Git. Vérifiez que le dépôt l'ignore :
+
+```bash
+git check-ignore -v .vault_password
+```
+
+```text
+.gitignore:311:labs/**/.vault_password	.vault_password
+```
+
+La commande donne la règle qui l'ignore. Si elle n'affichait rien et sortait
+en 1, le fichier serait commitable.
+
+## 📚 Exercice 2 : chiffrer, lire, modifier
+
+Créez `coffre.yml` avec votre éditeur :
 
 ```yaml
 ---
-db_password: "Sup3rSecretP@ss2026!"
-api_token: "tok_demo_abc123xyz789"
+smtp_password: "Mail-Essai-42"
+webhook_token: "whk_essai_0099"
 ```
+
+Chiffrez-le :
 
 ```bash
-cat secret.yml         # contenu en clair, lisible
+ansible-vault encrypt coffre.yml --vault-password-file .vault_password
 ```
 
-## 📚 Exercice 3 — Chiffrer le fichier
-
-```bash
-ansible-vault encrypt secret.yml --vault-password-file=.vault_password
-cat secret.yml | head -3
+```text
+Encryption successful
 ```
 
-Sortie :
+**Prédisez** ce qu'affichent les deux premières lignes du fichier, puis
+vérifiez avec `head -2 coffre.yml`.
+
+<details><summary>Réponse</summary>
 
 ```text
 $ANSIBLE_VAULT;1.1;AES256
-63373766303831373034386637393762353961...
-6136353338613232633836333261396531376630...
+37353235386664356432306331393237383364626262373465363666653162393861353530396334
 ```
 
-🔍 **Observation** : le fichier est **transformé sur place**. Le contenu
-en clair n'existe plus sur disque. Seul `ansible-vault` (avec le bon mot
-de passe) peut le relire.
+Le fichier a été remplacé sur place. L'en-tête `$ANSIBLE_VAULT;1.1;AES256`
+dit à Ansible que le contenu est chiffré, la suite est le contenu chiffré en
+hexadécimal. Vos caractères seront différents : le chiffrement tire un sel
+au hasard à chaque fois.
 
-## 📚 Exercice 4 — Visualiser sans modifier
+</details>
+
+Lisez le contenu sans le modifier :
 
 ```bash
-ansible-vault view secret.yml --vault-password-file=.vault_password
+ansible-vault view coffre.yml --vault-password-file .vault_password
 ```
 
-Sortie :
+Le contenu en clair s'affiche dans le pager (`q` pour sortir). Relancez
+`head -2 coffre.yml` : la deuxième ligne n'a pas bougé, `view` n'écrit rien.
+
+Ajoutez maintenant une ligne `smtp_port: 2525` avec `edit` :
+
+```bash
+ansible-vault edit coffre.yml --vault-password-file .vault_password
+```
+
+Votre éditeur s'ouvre sur le contenu en clair. Ajoutez la ligne, enregistrez,
+quittez. **Prédisez** : la deuxième ligne de `head -2 coffre.yml` est-elle la
+même qu'avant ?
+
+<details><summary>Réponse</summary>
+
+Non. `edit` déchiffre le contenu dans un fichier temporaire, sous
+`~/.ansible/tmp/`, en `0600`. Il ouvre votre éditeur sur ce fichier, puis
+rechiffre le résultat dans `coffre.yml` avec un nouveau sel, et supprime le
+fichier temporaire. Le contenu en clair a donc existé sur votre disque pendant
+l'édition, mais dans un fichier que vous seul pouviez lire.
+
+</details>
+
+Vérifiez avec `ansible-vault view` que `smtp_port: 2525` est bien là.
+
+## 📚 Exercice 3 : un playbook qui lit le fichier chiffré
+
+Créez `essai.yml` :
 
 ```yaml
 ---
-db_password: "Sup3rSecretP@ss2026!"
-api_token: "tok_demo_abc123xyz789"
-```
-
-🔍 **Observation** : `view` déchiffre **en mémoire** pour affichage,
-**sans modifier** le fichier sur disque. Le fichier reste chiffré.
-
-## 📚 Exercice 5 — Éditer un fichier chiffré
-
-```bash
-ansible-vault edit secret.yml --vault-password-file=.vault_password
-```
-
-Cette commande :
-
-1. Déchiffre le fichier **en mémoire**.
-2. Ouvre votre `$EDITOR` (vim/nano).
-3. Vous éditez normalement (ajoutez par exemple `app_secret: "xyz"`).
-4. À la sauvegarde, **re-chiffre automatiquement**.
-
-Le fichier sur disque reste chiffré tout du long.
-
-🔍 **Observation** : workflow ergonomique pour les modifications
-quotidiennes — pas besoin de `decrypt` puis `encrypt` manuels.
-
-## 📚 Exercice 6 — Écrire un playbook qui consomme le secret
-
-Créez `lab.yml` :
-
-```yaml
----
-- name: Premiers pas vault — déposer un secret sur db1
+- name: Déposer la configuration SMTP sur db1
   hosts: db1.lab
   become: true
   gather_facts: false
   vars_files:
-    - secret.yml         # ← Ansible déchiffre automatiquement au runtime
+    - coffre.yml
 
   tasks:
-    - name: Déposer la config DB avec le mot de passe déchiffré
+    - name: Écrire /tmp/essai-smtp.conf
       ansible.builtin.copy:
-        dest: /tmp/db-config.txt
+        dest: /tmp/essai-smtp.conf
         content: |
-          # Lab 04b — vault déchiffrement OK
-          db_password={{ db_password }}
-          api_token={{ api_token }}
+          smtp_password={{ smtp_password }}
+          webhook_token={{ webhook_token }}
         owner: root
         group: root
         mode: "0600"
-      no_log: true           # ← keyword au niveau task (pas dans le module)
 ```
 
-🔍 **Observation** :
-
-- `vars_files: [secret.yml]` charge le fichier — **chiffré ou non** —
-  Ansible détecte le header `$ANSIBLE_VAULT` automatiquement.
-- `no_log: true` empêche que les variables sensibles soient affichées
-  dans la sortie Ansible (bonne pratique avec vault).
-- `mode: "0600"` sur le fichier déposé évite que d'autres users le lisent.
-
-## 📚 Exercice 7 — Lancer le playbook avec déchiffrement
+`vars_files:` charge `coffre.yml` comme n'importe quel fichier de variables.
+Ansible reconnaît l'en-tête `$ANSIBLE_VAULT` et déchiffre le contenu en
+mémoire. **Prédisez** ce qui se passe si vous lancez le playbook sans donner
+le mot de passe, puis lancez-le :
 
 ```bash
-ansible-playbook lab.yml --vault-password-file=.vault_password
+ansible-playbook essai.yml
 ```
 
-Sortie :
+<details><summary>Réponse</summary>
 
 ```text
-PLAY [Premiers pas vault — déposer un secret sur db1] ********
+[ERROR]: Invalid vars_files file '…/essai/coffre.yml': Attempting to decrypt but no vault secrets found.
+```
 
-TASK [Déposer la config DB avec le mot de passe déchiffré] ***
+Le code de sortie vaut 1 et aucune tâche ne tourne. Sans mot de passe, Ansible
+refuse de jouer plutôt que de continuer avec des variables manquantes.
+
+</details>
+
+Relancez avec le mot de passe :
+
+```bash
+ansible-playbook essai.yml --vault-password-file .vault_password
+```
+
+```text
+PLAY [Déposer la configuration SMTP sur db1] ***********************************
+
+TASK [Écrire /tmp/essai-smtp.conf] *********************************************
 changed: [db1.lab]
 
-PLAY RECAP ***************************************************
-db1.lab : ok=1 changed=1 unreachable=0 failed=0
+PLAY RECAP *********************************************************************
+db1.lab                    : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+
+TASKS RECAP ********************************************************************
+===============================================================================
+Écrire /tmp/essai-smtp.conf --------------------------------------------- 1.32s
+
+PLAYBOOK RECAP *****************************************************************
+Playbook run took 0 days, 0 hours, 0 minutes, 1 seconds
 ```
 
-🔍 **Observation** : Ansible déchiffre `secret.yml` **en mémoire au
-runtime**, sans jamais écrire le contenu en clair sur disque. Le
-résultat sur `db1.lab` :
+Regardez ce qui est arrivé sur db1 :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "sudo cat /tmp/db-config.txt"
+ansible db1.lab -m ansible.builtin.command -a "ls -l /tmp/essai-smtp.conf"
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/essai-smtp.conf"
 ```
-
-Sortie attendue :
 
 ```text
-# Lab 04b — vault déchiffrement OK
-db_password=Sup3rSecretP@ss2026!
-api_token=tok_demo_abc123xyz789
+-rw-------. 1 root root 57 … /tmp/essai-smtp.conf
 ```
-
-## 📚 Exercice 8 — Que se passe-t-il sans le mot de passe ?
-
-```bash
-ansible-playbook lab.yml         # → SANS --vault-password-file
-```
-
-Sortie :
 
 ```text
-ERROR! Attempting to decrypt but no vault secrets found
+smtp_password=Mail-Essai-42
+webhook_token=whk_essai_0099
 ```
 
-🔍 **Observation** : Ansible **refuse de tourner** sans le mot de passe.
-**Sécurité par défaut**. Pour un workflow interactif :
+Sur la cible, le secret est en clair. C'est normal : l'application qui lira ce
+fichier a besoin de la valeur. Vault protège le fichier du dépôt, pas le
+fichier déposé. Ce sont `owner`, `group` et `mode: "0600"` qui protègent ce
+dernier.
+
+## 📚 Exercice 4 : la sortie qui montre le secret
+
+Supprimez le fichier sur db1, puis rejouez en `-v` :
 
 ```bash
-ansible-playbook lab.yml --ask-vault-pass
+ansible db1.lab -m ansible.builtin.file -a "path=/tmp/essai-smtp.conf state=absent"
+ansible-playbook essai.yml --vault-password-file .vault_password -v
 ```
 
-Vous serez invité à taper le mot de passe au clavier (utile en démo,
-**pas en CI/CD** où le fichier est plus pratique).
+**Avant de regarder**, prédisez si `Mail-Essai-42` apparaît dans la sortie.
 
-## 🔍 Observations à noter
+<details><summary>Réponse</summary>
 
-- **Toujours** chiffrer les fichiers de secrets **avant** le premier
-  commit Git.
-- **`.vault_password`** : mode `0600`, **gitignored**, sauvegardé
-  ailleurs.
-- **`vars_files: [secret.yml]`** suffit — Ansible détecte le format
-  vault automatiquement.
-- **`no_log: true`** sur les tâches qui manipulent des secrets, sinon
-  ils apparaissent dans `ansible-playbook -v`.
-- **`--vault-password-file`** > `--ask-vault-pass` pour la CI/CD ;
-  l'inverse en démo.
+Non. `-v` affiche le résultat du module `copy` : somme de contrôle, taille,
+droits, et le chemin du fichier temporaire par lequel le contenu est passé
+sur db1. Pas le contenu.
+
+```text
+changed: [db1.lab] => {"changed": true, "checksum": "f98fc7ab22e3ee642af5ef93233f18a57b72f6e0", "dest": "/tmp/essai-smtp.conf", … "size": 57, "src": "/home/ansible/.ansible/tmp/ansible-tmp-…/.source.conf", "state": "file", "uid": 0}
+```
+
+</details>
+
+L'option qui montre le contenu est `--diff` : elle affiche ce qu'une tâche
+change dans un fichier. Lancez :
+
+```bash
+ansible-playbook essai.yml --vault-password-file .vault_password --diff
+```
+
+Le résultat est `ok`, sans diff : le fichier sur db1 est déjà le bon, il n'y a
+rien à changer, donc rien à montrer. Pour forcer un changement sans toucher à
+db1, jouez en `--check` (rien n'est modifié) et remplacez la valeur avec `-e`,
+qui passe au-dessus de `vars_files:` :
+
+```bash
+ansible-playbook essai.yml --vault-password-file .vault_password --check --diff -e smtp_password=autre-valeur
+```
+
+```text
+TASK [Écrire /tmp/essai-smtp.conf] *********************************************
+--- before: /tmp/essai-smtp.conf
++++ after: /tmp/essai-smtp.conf
+@@ -1,2 +1,2 @@
+-smtp_password=Mail-Essai-42
++smtp_password=autre-valeur
+ webhook_token=whk_essai_0099
+
+changed: [db1.lab]
+```
+
+Les deux secrets sont à l'écran : l'ancien mot de passe et le jeton. Dans un
+job de CI, cette sortie est conservée dans les journaux.
+
+Ajoutez `no_log: true` à la tâche, au même niveau que `ansible.builtin.copy:`
+et non à l'intérieur : c'est un mot-clé de la tâche, pas un paramètre du
+module. **Prédisez** ce qu'affiche la même commande, puis relancez-la.
+
+<details><summary>Réponse</summary>
+
+```text
+TASK [Écrire /tmp/essai-smtp.conf] *********************************************
+changed: [db1.lab]
+```
+
+Plus de diff. En `-v`, le résultat est remplacé par
+`"censored": "the output has been hidden due to the fact that 'no_log: true' was specified for this result"`.
+Le test du challenge fait exactement ce contrôle, avec une valeur d'essai pour
+`app_db_password`.
+
+</details>
+
+## 📚 Exercice 5 : nettoyer
+
+Retirez le fichier de db1 et le dossier d'essai :
+
+```bash
+ansible db1.lab -m ansible.builtin.file -a "path=/tmp/essai-smtp.conf state=absent"
+cd ..
+rm -r essai
+ansible db1.lab -m ansible.builtin.stat -a "path=/tmp/essai-smtp.conf"
+```
+
+La dernière commande sort en 0 et affiche `"exists": false`.
 
 ## 🤔 Questions de réflexion
 
-1. Pourquoi `.vault_password` doit-il avoir `mode 0600` ? Que se passe-t-il
-   si je laisse `0644` ?
-
-2. Comment **détecter** qu'un secret a été commité en clair par accident ?
-   (Indice : `gitleaks`, `git-secrets`, `pre-commit detect-private-key`.)
-
-3. Imaginez : votre `.vault_password` a fuité. Que faut-il faire **dans
-   l'ordre** ?
-
-4. Pourquoi `no_log: true` est-il combiné avec vault dans les tâches qui
-   manipulent des variables sensibles ?
+1. Votre `.vault_password` a fuité. Que faites-vous, et dans quel ordre ?
+   Pensez aux fichiers déjà commités avec l'ancien mot de passe.
+2. Un collègue propose de mettre `no_log: true` sur toutes les tâches du
+   playbook. Que perdez-vous le jour où une tâche échoue ?
+3. Le fichier déposé sur la cible est en clair. Qu'est-ce qui empêche un autre
+   compte de db1 de le lire ?
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md).
+Voir [`challenge/README.fr.md`](challenge/README.fr.md).
 
 ## 💡 Pour aller plus loin
 
-- **`ANSIBLE_VAULT_PASSWORD_FILE=.vault_password`** : variable d'env qui
-  évite de répéter `--vault-password-file` à chaque commande.
-- **Variable inline `!vault`** (lab 78) : alternative pour chiffrer
-  **une seule variable** au lieu d'un fichier complet.
-- **Multi vault-id** (lab 79) : un mot de passe différent par
-  environnement (dev/staging/prod).
-- **Vault dans un rôle** (lab 81) : `defaults/main.yml` (clair) +
-  `vars/main.yml` (chiffré).
-- **Intégration HashiCorp Vault / OpenBao** (labs 82-83) : externaliser
-  les secrets dans un vault enterprise.
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
-
-```bash
-ansible-lint labs/premiers-pas/ansible-vault/lab.yml
-ansible-lint labs/premiers-pas/ansible-vault/challenge/solution.yml
-ansible-lint --profile production labs/premiers-pas/ansible-vault/challenge/solution.yml
-```
-
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre
-code est conforme aux bonnes pratiques : FQCN explicite, `name:` sur
-chaque tâche, modes de fichier en chaîne, idempotence respectée, modules
-dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un
-> hook pre-commit pour bloquer tout commit qui introduirait des
-> anti-patterns.
+- **`ANSIBLE_VAULT_PASSWORD_FILE`** : variable d'environnement qui évite de
+  répéter `--vault-password-file` à chaque commande.
+- Lab `vault-chiffrer-fichier-variable` : chiffrer une seule variable avec
+  `!vault` au lieu d'un fichier entier.
+- Lab `vault-id-multiples` : un mot de passe par environnement.
+- Lab `vault-dans-roles` : des secrets chiffrés dans un rôle.
+- Labs `vault-integration-hashicorp` et `vault-integration-passbolt` : lire
+  les secrets dans un gestionnaire externe.

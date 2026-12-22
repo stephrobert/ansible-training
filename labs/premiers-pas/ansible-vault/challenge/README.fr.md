@@ -76,6 +76,9 @@ Le test `pytest+testinfra` valide :
 - Le fichier `challenge/files/app_secrets.yml` est bien **chiffré**
   (commence par `$ANSIBLE_VAULT`).
 - Le fichier `challenge/.vault_password` a bien `mode 0600`.
+- Aucun secret n'apparaît dans la sortie : le test rejoue votre playbook en
+  `--check --diff` avec une valeur d'essai pour `app_db_password`, qui ne doit
+  apparaître nulle part.
 - La solution est **idempotente** : un second passage n'annonce aucun changement (critère RHCE).
 
 ### 🧹 Reset

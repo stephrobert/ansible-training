@@ -8,7 +8,7 @@
   tasks:
     - name: Reset path, state (ansible-vault)
       ansible.builtin.file:
-        path: "/tmp/db-config.txt"
+        path: "/tmp/essai-smtp.conf"
         state: "absent"
       failed_when: false
     - name: Reset path, state (ansible-vault)

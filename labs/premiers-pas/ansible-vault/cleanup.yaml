@@ -8,7 +8,7 @@
   tasks:
     - name: Reset path, state (ansible-vault)
       ansible.builtin.file:
-        path: "/tmp/db-config.txt"
+        path: "/tmp/essai-smtp.conf"
         state: "absent"
       failed_when: false
     - name: Reset path, state (ansible-vault)
@@ -32,3 +32,8 @@
       loop:
         - .vault_password
         - files/app_secrets.yml
+
+    - name: Remove the course scratch folder (ansible-vault)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent
