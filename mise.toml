@@ -54,17 +54,25 @@
 "pipx:yamllint" = "1.35"
 
 # Molecule et ansible-navigator servent les sections molecule/ et ee/.
-# molecule-plugins apporte les drivers docker et libvirt.
-# La 25 était épinglée, la 26 est installée : le pin ne tenait pas, et la
-# différence n'est pas cosmétique (molecule 6+ a retiré les drivers podman et
-# docker intégrés, les scénarios passent par le driver `default` + create.yml).
-"pipx:molecule" = "26"
-"pipx:ansible-navigator" = "25"
+# Versions EXACTES, la dernière publiée au 2026-12-22 : un pin sur la majeure
+# (« 26 », « 25 ») laissait mise servir n'importe quelle mineure, et le verdict
+# d'un lab ne disait plus sur quoi il portait. Le pin sur la majeure ne tenait
+# pas non plus : la 25 était épinglée quand la 26 était installée.
+#
+# ansible-navigator est au programme d'EX294 (lancer un playbook, chercher un
+# module, modifier ansible-navigator.yml, jouer dans un conteneur de
+# développement Ansible). molecule et ansible-builder n'y sont pas : leurs labs
+# sont rangés « au-delà d'EX294 ».
+#
+# molecule 6+ a retiré les drivers podman et docker intégrés : les scénarios
+# passent par le driver `default` et un create.yml.
+"pipx:molecule" = "26.12.0"
+"pipx:ansible-navigator" = "26.11.1"
 
-# Construit les execution environments : les 5 labs de la section ee en
-# dépendent. Il était absent de ce fichier alors qu'ils l'exigent : chez un
-# contributeur neuf, ces labs skippaient sans que rien ne le signale.
-"pipx:ansible-builder" = "3"
+# Construit les execution environments : les labs de la section ee en
+# dépendent. Mesuré le 2026-12-22 : la recette de ee-builder-custom se
+# construit en 3.2.0 comme en 3.1.1, avec le même contenu d'image.
+"pipx:ansible-builder" = "3.2.0"
 
 # Exigés par les tests de labs, et absents de ce fichier : ils skippaient donc
 # chez tout contributeur neuf, en silence. actionlint n'était installé ici que
