@@ -2,141 +2,105 @@
 
 ## La situation
 
-Le catalogue de services tient dans une seule liste : nom, port, tier. Quatre
+Le catalogue de services tient dans une seule liste : nom, port, tier. Cinq
 entrées aujourd'hui, quarante au prochain trimestre. Le fichier qui alimente
 la supervision de production est maintenu à la main depuis cette liste, et la
-dernière mise à jour y a discrètement glissé un port de staging. Personne ne
-l'a vu jusqu'à ce que la supervision réveille quelqu'un à 3 heures du matin
-pour une base de dev. Le catalogue va bien : c'est la recopie manuelle qui
-échoue. Depuis **control-node.lab**, vous générez la vue production depuis le
-catalogue lui-même.
+dernière mise à jour y a glissé un port de staging. Personne ne l'a vu jusqu'à
+ce que la supervision réveille quelqu'un à 3 heures du matin pour un service
+qui n'était pas en production. Le catalogue est juste : c'est la recopie à la
+main qui échoue. Vous générez donc la vue production depuis le catalogue
+lui-même.
 
-Votre mission :
-
-1. Déclarer le catalogue sur `db1.lab` sous forme de **liste de dicts**, chaque
-   entrée portant son nom, son port et son tier.
-2. Générer `/tmp/services-production.txt` ne contenant **que** le tier
-   `production`, un `<nom>:<port>` par ligne.
-3. Filtrer **dans la donnée**, pas à la main : les entrées staging et dev ne
-   doivent jamais atteindre le fichier, quel que soit l'ordre du catalogue.
-4. Vérifier que le résultat tient en exactement les deux lignes attendues, et
-   rien d'autre, en accédant aux champs imbriqués pour composer chaque ligne.
+Vous écrivez le playbook depuis **control-node.lab**.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/types-collections/
 
-## 🎯 Challenge — Filtrer une liste de dicts avec `selectattr`
+## ✅ Mission
 
-### ✅ Objectif
-
-Écrire `challenge/solution.yml` qui sur **db1.lab** :
-
-1. Déclare dans `vars:` une **liste de dicts** `services` (4 services).
-2. Pose `/tmp/services-production.txt` qui contient **uniquement** les services
-   du tier `production`, au format `<name>:<port>` (un par ligne).
-
-### 🧩 Données d'entrée
-
-À copier dans le `vars:` du play :
+Écrivez `challenge/solution.yml`. Il vise **db1.lab** et porte ce catalogue
+dans ses variables, sans le modifier :
 
 ```yaml
 services:
-  - { name: api, port: 8080, tier: production }
-  - { name: web, port: 80, tier: staging }
-  - { name: cache, port: 6379, tier: production }
-  - { name: dev-db, port: 5432, tier: dev }
+  - { name: gateway, port: 8443, tier: production }
+  - { name: search, port: 9200, tier: staging }
+  - { name: billing, port: 8081, tier: production }
+  - { name: metrics, port: 9090, tier: dev }
+  - { name: queue, port: 5672, tier: production }
 ```
 
-### 🧩 Sortie attendue
+Après son passage, db1.lab est dans cet état :
 
-Le fichier `/tmp/services-production.txt` doit contenir **exactement** :
+1. **`/tmp/services-production.txt` existe** et ne contient que les services
+   du tier `production`, une ligne `<nom>:<port>` par service, dans l'ordre du
+   catalogue, et rien d'autre.
+2. **Les services `search` et `metrics` n'y figurent pas.** Le filtre se fait
+   sur le champ `tier` de la liste, pas en retirant des lignes à la main : si
+   le catalogue change, le fichier suit.
+3. **Un second passage du playbook ne change rien** : le `PLAY RECAP` affiche
+   `changed=0`.
 
-```text
-api:8080
-cache:6379
-```
+Les gestes sont ceux des exercices 4 et 5 du cours : un filtre sur un champ,
+puis une boucle `{% for %}` dans le `content:` d'une tâche `copy`.
 
-Les services `web` (staging) et `dev-db` (dev) sont **exclus**.
+## 🚀 Lancement
 
-### 🧩 Outils Jinja2 à connaître
-
-Trois filtres à combiner pour traiter une liste de dicts :
-
-| Filtre | Effet |
-| --- | --- |
-| `selectattr('attr', 'equalto', 'value')` | Garde les éléments dont `attr == value` |
-| `map(attribute='name')` | Extrait le champ `name` de chaque élément |
-| `join(',')` | Concatène une liste en chaîne |
-
-> 💡 Ici on cherche à **filtrer** sur `tier == "production"`, puis à itérer
-> dans un template `content:` pour produire `<name>:<port>` ligne par ligne.
-> Vous pouvez le faire avec une **boucle Jinja2** (`{% for ... %}`) directement
-> dans la chaîne `content:`.
-
-### 🧩 Squelette
-
-```yaml
----
-- name: Challenge - filtrer services production
-  hosts: ???
-  become: ???
-
-  vars:
-    services:
-      # ... copier la liste ci-dessus ...
-
-  tasks:
-    - name: Poser /tmp/services-production.txt (production seulement)
-      ansible.builtin.copy:
-        dest: ???
-        mode: "0644"
-        content: |
-          {% for s in services | ??? %}
-          {{ s.??? }}:{{ s.??? }}
-          {% endfor %}
-```
-
-> 💡 **Pièges** :
->
-> - **Boucle Jinja2 dans `content:`** : utilisez `{% for ... %}` (avec `%`,
->   pas `{{ }}` qui sert à l'évaluation simple).
-> - **`selectattr` retourne un generator**, pas une liste — bien chaîner
->   avec `| list` si vous voulez `length` ou indexer.
-> - **Indentation YAML** : le `content: |` (block scalar) préserve la
->   structure brute. Les `{% for %}` peuvent rester en début de ligne, ce
->   qui est lisible mais introduit un saut de ligne entre items. C'est OK
->   pour ce challenge.
-> - **Test exact** : la sortie doit contenir `api:8080` ET `cache:6379`,
->   et **PAS** `web:80` ni `dev-db:5432`. Vérifiez bien la syntaxe
->   `selectattr('tier', 'equalto', 'production')`.
-
-### 🚀 Lancement
+Depuis la racine du dépôt :
 
 ```bash
 ansible-playbook labs/ecrire-code/types-collections/challenge/solution.yml
+```
+
+Lisez le fichier produit :
+
+```bash
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/services-production.txt"
 ```
 
-### 🧪 Validation automatisée
-
-```bash
-pytest -v labs/ecrire-code/types-collections/challenge/tests/
+```text
+db1.lab | CHANGED | rc=0 >>
+gateway:8443
+billing:8081
+queue:5672
 ```
 
-### 🧹 Reset
+## 🧩 Bloqué ?
+
+```bash
+dsoxlab hint ecrire-code-types-collections
+```
+
+Chaque indice coûte des points sur la note finale.
+
+## 🧪 Validation
+
+```bash
+dsoxlab check ecrire-code-types-collections
+```
+
+Les tests vérifient que le fichier existe, qu'il ne contient ni `search` ni
+`metrics`, que ses lignes sont exactement les trois attendues dans cet ordre,
+et qu'un second passage de votre playbook ne change rien.
+
+## 🧹 Repartir de zéro
 
 ```bash
 dsoxlab clean ecrire-code-types-collections
 ```
 
-### 💡 Pour aller plus loin
+Supprime `/tmp/services-production.txt` et le fichier de l'exercice 5 du
+cours (`/tmp/tc-comptes.txt`).
 
-- **Sans `selectattr`** : reproduire le filtre avec un `for` + `if`
-  (`{% for s in services if s.tier == "production" %}`). C'est plus verbeux
-  mais utile quand on a plusieurs conditions complexes.
-- **Tri** : ajoutez un `| sort(attribute='port')` après `selectattr` pour trier
-  par numéro de port croissant.
-- **Lookup `dict2items`** : pour itérer sur un dict de dicts plutôt que sur
+## 💡 Pour aller plus loin
+
+- **Sans `selectattr`** : la boucle Jinja2 accepte une condition,
+  `{% for s in services if s.tier == 'production' %}`. Pratique quand le
+  filtre combine plusieurs champs.
+- **Tri** : ajoutez `| sort(attribute='port')` après le filtre pour ranger les
+  services par port. Attention, les tests de ce challenge attendent l'ordre du
+  catalogue.
+- **Filtre `dict2items`** : pour boucler sur un dict de dicts plutôt que sur
   une liste de dicts.
 - **Lint** :
 
