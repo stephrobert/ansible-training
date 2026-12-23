@@ -1,8 +1,14 @@
 ---
 # Playbook de préparation des managed nodes du lab.
-# Joué une fois après `dsoxlab provision`. Cloud-init n'a posé que le user
-# `ansible` + sa clé SSH ; ce playbook fait le reste, ce qui matérialise
-# le principe "Ansible se prépare lui-même".
+# Joué une fois après `dsoxlab provision`, par `mise run provision` ou
+# `mise run bootstrap-nodes`. Le cloud-init de dsoxlab pose déjà les comptes
+# `ansible` et `student`, firewalld, python3-firewall, lvm2 et quelques outils,
+# et active sshd et firewalld. Ce playbook ajoute ce que les labs supposent en
+# plus : chrony, les paquets Python des modules, /etc/hosts, SELinux en
+# enforcing et le fuseau horaire.
+#
+# Le lab bootstrap-prepare-managed-nodes en fait écrire une version réduite
+# par l'apprenant.
 #
 # Idempotent : un second passage doit afficher changed=0.
 
@@ -30,13 +36,8 @@
       - tar
       - rsync
 
-    # Les nœuds du lab viennent de l'inventaire, leurs adresses des facts.
-    # AUCUNE IP n'est écrite ici : Terraform les attribue, et la table figée qui
-    # traînait à cet emplacement (10.10.20.10/.21/.22/.31) ne correspondait à
-    # AUCUNE machine. Chaque nœud se retrouvait avec un /etc/hosts pointant
-    # quatre adresses mortes, alors que l'objectif du lab est justement qu'ils
-    # se résolvent entre eux. Le test grepait les mêmes constantes fausses : il
-    # était vert et ne prouvait rien.
+    # Les nœuds du lab viennent de l'inventaire, leurs adresses des facts :
+    # Terraform attribue les adresses, aucune n'est écrite ici.
     lab_nodes: "{{ groups['control'] + groups['rhce_lab'] }}"
 
   tasks:
@@ -72,8 +73,11 @@
         line: >-
           {{ hostvars[item].ansible_default_ipv4.address }}
           {{ item }} {{ item.split('.')[0] }}
-        # Ancrage sur l'adresse : rejouer ne duplique pas la ligne (idempotence).
-        regexp: "^{{ hostvars[item].ansible_default_ipv4.address | regex_escape }}\\s"
+        # Ancrage sur le NOM : la ligne d'une machine qui a changé d'adresse est
+        # remplacée, au lieu de rester à côté de la nouvelle. Les lignes de
+        # loopback posées par cloud-init (127.x et ::1 sur le nom de la machine
+        # elle-même) sont exclues : elles doivent rester.
+        regexp: "^(?!127\\.)(?!::1\\b)\\S+\\s+{{ item | regex_escape }}(\\s|$)"
         state: present
         owner: root
         group: root

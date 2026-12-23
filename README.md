@@ -38,24 +38,66 @@ is installed **separately**: it is not part of this repo.
 - **KVM/libvirt**: the labs need 4 AlmaLinux 9 VMs (1 control node, 3 managed
   nodes). Budget around 6 GB of RAM. The VM disks add up to 60 GB, allocated on
   demand: about 1.5 GB is used right after creation.
+- **Terraform** 1.5+ (see below)
 
 ## Installation
 
+### 1. Prepare the machine (Debian or Ubuntu)
+
 ```bash
-# 1. The dsoxlab CLI (external tool, stays out of this repo)
+# Build packages: the libvirt Python module is compiled during `mise install`,
+# and ansible-core fails to install without them
+sudo apt install git pkg-config libvirt-dev gcc python3-dev
+
+# libvirt and QEMU (the OVMF EFI firmware comes along as a recommended package)
+sudo apt install libvirt-daemon-system qemu-system-x86
+
+# Use libvirt without sudo
+sudo usermod -aG libvirt $USER
+
+# `default` storage pool: a fresh libvirt install has none
+sudo virsh pool-define-as default dir --target /var/lib/libvirt/images
+sudo virsh pool-build default
+sudo virsh pool-start default
+sudo virsh pool-autostart default
+```
+
+Then install **Terraform** (1.5 or later) from the
+[official HashiCorp repository](https://developer.hashicorp.com/terraform/install):
+`dsoxlab provision` uses it to create the VMs. Its commands use `wget`, `gpg`
+and `lsb_release`, which a minimal Debian lacks: run
+`sudo apt install wget gpg lsb-release` first.
+
+`dsoxlab doctor` checks all of this and prints the command for each missing
+step.
+
+### 2. Install the catalog and bring up the VMs
+
+```bash
+# The dsoxlab CLI (external tool, stays out of this repo)
 uv tool install dsoxlab        # or: pipx install dsoxlab
 
-# 2. This lab catalog
+# This lab catalog
 git clone https://github.com/stephrobert/ansible-training.git
 cd ansible-training
 
-# 3. The Ansible toolchain, at exam versions
+# The Ansible toolchain, at exam versions
 mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, molecule, yamllint
 
-# 4. The 4 VMs, prepared (~5 min)
+# Activate mise in your shell, otherwise `ansible` answers "command not found".
+# Then open a new terminal. Without activation: `mise exec -- ansible …`
+echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+
+# The catalog's Ansible collections
+mise exec -- ansible-galaxy collection install -r requirements.yml
+
+# The SSH key dsoxlab puts on the VMs
+dsoxlab instructor bootstrap
+
+# The 4 VMs, prepared (~5 min)
 mise run provision
 
-# 5. Browse and play
+# Browse and play
 dsoxlab list-labs
 dsoxlab run <lab-id>
 dsoxlab check <lab-id>
@@ -236,7 +278,7 @@ generated: run `python3 scripts/render-readme.py` to refresh it.
 
 ### Bootstrap
 
-System preparation of the managed nodes, played by `dsoxlab provision`.
+System preparation of the managed nodes, played by `mise run provision`.
 
 - [`bootstrap-prepare-managed-nodes`](./labs/bootstrap/prepare-managed-nodes/): Prepare Ansible managed nodes
 
@@ -253,7 +295,7 @@ First contact: declarative versus imperative, installation, the CLI, configurati
 
 A first playbook, and first vault secrets.
 
-- [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/): First playbook: install nginx on the webservers
+- [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/): First playbook: serving a web page
 - [`premiers-pas-ansible-vault`](./labs/premiers-pas/ansible-vault/): First steps with ansible-vault
 
 ### Write Ansible code
@@ -433,7 +475,7 @@ ansible-navigator, ansible-builder, a custom EE, the CI pipeline, debugging.
 
 Verbosity, the interactive debugger, idempotence and performance.
 
-- [`troubleshooting-verbosite`](./labs/troubleshooting/verbosite/): Verbosity levels and callback plugins
+- [`troubleshooting-verbosite`](./labs/troubleshooting/verbosite/): Verbosity levels, callbacks and no_log
 - [`troubleshooting-debugger`](./labs/troubleshooting/debugger/): Interactive debugger: debugger: on_failed
 - [`troubleshooting-idempotence-perfs`](./labs/troubleshooting/idempotence-perfs/): Fix broken idempotence and tune performance
 

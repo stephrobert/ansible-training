@@ -20,7 +20,7 @@ sections:
   - id: bootstrap
     title: "Bootstrap"
     description: >-
-      Préparation système des managed nodes (jouée par `dsoxlab provision`).
+      Préparation système des managed nodes (jouée par `mise run provision`).
 
   - id: decouvrir
     title: "Découvrir Ansible"
