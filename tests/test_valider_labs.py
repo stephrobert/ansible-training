@@ -292,15 +292,93 @@ def test_une_solution_restee_dans_challenge_rend_le_lab_rouge(vl, monkeypatch) -
     assert reste in v.pourquoi
 
 
-def test_un_autre_fichier_laisse_est_seulement_nomme(vl, monkeypatch) -> None:
+def test_un_fichier_cree_par_le_cycle_est_retire_et_nomme(vl, monkeypatch) -> None:
+    """Ce que la solution crée hors des fichiers suivis (un `build/`, un
+    `.github/`) ne survit pas au cycle : laissé là, il ferait passer les tests
+    AVANT tout travail à la campagne suivante, et le lab sortirait ROUGE."""
     monkeypatch.setattr(vl, "_dsoxlab", FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)]))
-    etats = iter([(set(), set()), (set(), {"labs/vault/introduction/challenge/build/x.tar.gz"})])
-    monkeypatch.setattr(vl, "_etat_fichiers", lambda _lab: next(etats))
+    rel = "labs/vault/introduction/challenge/build/x.tar.gz"
+    cree = vl.RACINE / rel
+    etats = iter([(set(), set()), (set(), {rel})])
+
+    def etat(_lab):
+        suivant = next(etats)
+        if suivant[1]:
+            cree.parent.mkdir(parents=True, exist_ok=True)
+            cree.write_text("archive\n", encoding="utf-8")
+        return suivant
+
+    monkeypatch.setattr(vl, "_etat_fichiers", etat)
 
     v = vl.valider("vault-introduction", vl.LAB)
 
-    assert v.verdict == "VALIDE"
-    assert v.traces == ["fichier : labs/vault/introduction/challenge/build/x.tar.gz"]
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert v.traces == [f"retiré : {rel}"]
+    assert not cree.exists()
+    assert not cree.parent.exists(), "le dossier vidé par le retrait reste"
+    assert (vl.LAB / "challenge").is_dir(), "un dossier du lab a été emporté"
+
+
+def test_un_dossier_vide_cree_par_le_cycle_est_retire(vl, monkeypatch) -> None:
+    """`ansible-galaxy collection init` crée des dossiers vides (`docs/`,
+    `roles/`) que git ne liste pas : un test qui vérifie la présence du dossier
+    de la collection passerait au cycle suivant, avant tout travail."""
+    cli = FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)])
+    vide = vl.LAB / "challenge" / "collection_root" / "student" / "docs"
+    deja_la = vl.LAB / "challenge" / "work"
+    deja_la.mkdir()
+
+    def dsoxlab(*args, timeout=900):
+        if args[0] == "check":
+            vide.mkdir(parents=True, exist_ok=True)
+        return cli(*args, timeout=timeout)
+
+    monkeypatch.setattr(vl, "_dsoxlab", dsoxlab)
+
+    v = vl.valider("vault-introduction", vl.LAB)
+
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert not (vl.LAB / "challenge" / "collection_root").exists()
+    assert deja_la.is_dir(), "un dossier présent avant le cycle a été retiré"
+    assert (vl.LAB / "challenge" / "tests").is_dir()
+
+
+def test_un_depot_git_cree_par_le_cycle_est_retire(vl, monkeypatch) -> None:
+    """Un dépôt imbriqué (le clone d'`ansible-pull`) est listé par git comme
+    un dossier, `repo-pull/` : il part en entier, sans faire planter le cycle."""
+    monkeypatch.setattr(vl, "_dsoxlab", FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)]))
+    rel = "labs/vault/introduction/repo-pull/"
+    depot = vl.RACINE / rel
+    etats = iter([(set(), set()), (set(), {rel})])
+
+    def etat(_lab):
+        suivant = next(etats)
+        if suivant[1]:
+            (depot / ".git").mkdir(parents=True, exist_ok=True)
+            (depot / "site.yml").write_text("- hosts: all\n", encoding="utf-8")
+        return suivant
+
+    monkeypatch.setattr(vl, "_etat_fichiers", etat)
+
+    v = vl.valider("vault-introduction", vl.LAB)
+
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert v.traces == [f"retiré : {rel}"]
+    assert not depot.exists()
+
+
+def test_un_fichier_present_avant_le_cycle_est_garde(vl, monkeypatch) -> None:
+    monkeypatch.setattr(vl, "_dsoxlab", FausseCLI(vl, [_sortie(0, 0, 4), _sortie(100, 4, 4)]))
+    rel = "labs/vault/introduction/challenge/notes.txt"
+    present = vl.RACINE / rel
+    present.write_text("à moi\n", encoding="utf-8")
+    monkeypatch.setattr(vl, "_etat_fichiers", lambda _lab: (set(), {rel}))
+
+    v = vl.valider("vault-introduction", vl.LAB)
+
+    assert v.verdict == "VALIDE", v.pourquoi
+    assert v.traces == []
+    assert present.read_text(encoding="utf-8") == "à moi\n"
 
 
 def test_un_clean_final_en_echec_rend_le_lab_rouge(vl, monkeypatch) -> None:

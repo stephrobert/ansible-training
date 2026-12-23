@@ -3,21 +3,32 @@
 Passbolt authentifie des humains par clé OpenPGP : l'inscription admin,
 la clé et la ressource `lab83-demo` se créent via l'interface web. Ces
 tests ne font donc pas semblant : si le serveur ne répond pas, si la clé
-n'est pas exportée ou si la passphrase manque, le module entier est
-skippé avec la marche à suivre. Quand tout est là, le conftest rejoue le
-playbook de l'apprenant et on vérifie l'état produit, pas le YAML.
+n'est pas exportée ou si la passphrase manque, le module entier échoue
+avec la marche à suivre. Quand tout est là, le module joue le playbook de
+l'apprenant et on vérifie l'état produit, pas le YAML.
 """
 
 import os
 import re
 import ssl
+import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pytest
 
-from conftest import assert_idempotent, lab_solution_text, message
+from conftest import (
+    REPO_ROOT,
+    assert_idempotent,
+    lab_playbook,
+    lab_solution_text,
+    message,
+)
+
+# Le module joue lui-même le playbook (fixture `_jouer_le_playbook`) : le
+# conftest ne doit pas le rejouer une seconde fois.
+pytestmark = pytest.mark.no_replay
 
 LAB_ROOT = Path(__file__).resolve().parents[2]
 SOLUTION = LAB_ROOT / "challenge" / "solution.yml"
@@ -42,44 +53,71 @@ def _passbolt_reachable() -> bool:
         return False
 
 
-if not _passbolt_reachable():
-    pytest.skip(
-        f"Serveur Passbolt injoignable sur {PASSBOLT_URL} : lancez "
-        "`dsoxlab run vault-integration-passbolt` (Docker requis), qui monte "
-        "MariaDB puis Passbolt et crée le compte admin, terminez l'inscription "
-        "via l'interface web, puis relancez pytest.",
-        allow_module_level=True,
-    )
+def _echec(en: str, fr: str) -> None:
+    pytest.fail(message(en=en, fr=fr), pytrace=False)
 
-if not PRIVATE_KEY.exists():
-    pytest.skip(
-        f"Clé OpenPGP absente ({PRIVATE_KEY}) : exportez la clé privée du "
-        "compte Passbolt (cf. challenge/README.md, pré-requis manuels).",
-        allow_module_level=True,
-    )
 
-if not os.environ.get("PASSBOLT_PASSPHRASE"):
-    pytest.skip(
-        "Variable PASSBOLT_PASSPHRASE absente de l'environnement : "
-        "export PASSBOLT_PASSPHRASE='...' puis relancez pytest.",
-        allow_module_level=True,
-    )
+@pytest.fixture(scope="module", autouse=True)
+def _jouer_le_playbook():
+    """Vérifie les prérequis, efface la preuve, puis joue le playbook en jeu.
 
-# L'état observé doit venir de CE run : on efface la preuve avant que le
-# conftest ne rejoue solution.yml.
-try:
-    PROOF.unlink(missing_ok=True)
-except PermissionError:
-    pytest.fail(
-        message(
-        en=f"{PROOF} belongs to root: an earlier run used become. "
-        "The play must declare become: false (ansible.cfg enables it "
-        f"globally). Delete the file: sudo rm {PROOF}",
-        fr=f"{PROOF} appartient à root : un run précédent a tourné avec become. "
-        "Le play doit déclarer become: false (ansible.cfg l'active "
-        f"globalement). Supprimez le fichier : sudo rm {PROOF}",
-    ),
-        pytrace=False,
+    Chaque prérequis manquant fait ÉCHOUER le module avec la marche à suivre :
+    un skip ne note rien, et le lab paraissait non mesuré au lieu de non fait.
+    Le module joue lui-même le playbook (apprenant, sinon référence) : sous
+    `dsoxlab check` (LAB_NO_REPLAY=1), personne d'autre ne le joue, et la
+    preuve effacée ici manquait toujours.
+    """
+    if not _passbolt_reachable():
+        _echec(
+            en=f"Passbolt server unreachable on {PASSBOLT_URL}: run "
+            "`dsoxlab run vault-integration-passbolt` (Docker required), which "
+            "starts MariaDB then Passbolt and creates the admin account, finish "
+            "the registration in the web interface, then run the check again.",
+            fr=f"Serveur Passbolt injoignable sur {PASSBOLT_URL} : lancez "
+            "`dsoxlab run vault-integration-passbolt` (Docker requis), qui monte "
+            "MariaDB puis Passbolt et crée le compte admin, terminez "
+            "l'inscription via l'interface web, puis relancez le check.",
+        )
+    if not PRIVATE_KEY.exists():
+        _echec(
+            en=f"OpenPGP key missing ({PRIVATE_KEY}): export the private key of "
+            "the Passbolt account (see challenge/README.md, manual steps).",
+            fr=f"Clé OpenPGP absente ({PRIVATE_KEY}) : exportez la clé privée du "
+            "compte Passbolt (cf. challenge/README.md, pré-requis manuels).",
+        )
+    if not os.environ.get("PASSBOLT_PASSPHRASE"):
+        _echec(
+            en="PASSBOLT_PASSPHRASE is not set in the environment: "
+            "export PASSBOLT_PASSPHRASE='...' then run the check again.",
+            fr="Variable PASSBOLT_PASSPHRASE absente de l'environnement : "
+            "export PASSBOLT_PASSPHRASE='...' puis relancez le check.",
+        )
+    # L'état observé doit venir de CE run : une preuve laissée par un passage
+    # précédent ferait passer un playbook devenu faux.
+    try:
+        PROOF.unlink(missing_ok=True)
+    except PermissionError:
+        _echec(
+            en=f"{PROOF} belongs to root: an earlier run used become. "
+            "The play must declare become: false (ansible.cfg enables it "
+            f"globally). Delete the file: sudo rm {PROOF}",
+            fr=f"{PROOF} appartient à root : un run précédent a tourné avec "
+            "become. Le play doit déclarer become: false (ansible.cfg "
+            f"l'active globalement). Supprimez le fichier : sudo rm {PROOF}",
+        )
+    playbook, vault_args = lab_playbook(__file__)
+    resultat = subprocess.run(
+        ["ansible-playbook", *vault_args, str(playbook)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultat.returncode == 0, message(
+        en=f"ansible-playbook {playbook.name} failed "
+        f"(rc={resultat.returncode}):\n{resultat.stdout[-1500:]}",
+        fr=f"ansible-playbook {playbook.name} a échoué "
+        f"(rc={resultat.returncode}) :\n{resultat.stdout[-1500:]}",
     )
 
 

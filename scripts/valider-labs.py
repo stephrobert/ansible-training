@@ -65,7 +65,8 @@ script photographie les conteneurs Docker et Podman avant et après, et un lab
 qui en laisse est ROUGE. Il compare aussi les fichiers du répertoire du lab :
 un fichier versionné modifié, ou une solution laissée dans `challenge/` (que
 l'apprenant lirait, et que le check suivant noterait comme son travail), rend
-le lab ROUGE ; les autres fichiers non suivis sont seulement nommés.
+le lab ROUGE. Les autres fichiers que le cycle a créés sont retirés et nommés :
+laissés là, ils feraient passer les tests avant tout travail au passage suivant.
 
 **Le travail en cours.** Un `challenge/solution.yml` ou `challenge/solution.sh`
 présent AVANT le cycle est le travail de quelqu'un : le conftest le jouerait à
@@ -97,6 +98,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -349,6 +351,62 @@ def script_de_reference_pose(lab: Path) -> Iterator[None]:
         script.unlink(missing_ok=True)
 
 
+@contextlib.contextmanager
+def part_manuelle_jouee(lab: Path) -> Iterator[str | None]:
+    """Le temps du bloc, la part manuelle d'un lab est faite, comme par l'apprenant.
+
+    Certains labs demandent des gestes qu'aucun playbook ne fait : une
+    inscription par l'interface web, une clé à exporter, une variable à poser.
+    Leur solution de référence porte alors `preparer.py.vault` : un script
+    Python chiffré par ansible-vault, qui les fait par l'API. L'extension dit
+    ce qu'est le fichier sur le disque, et le tient hors du hook ruff, qui ne
+    lirait que du chiffré. Il est joué depuis la racine du dépôt et rend sur stdout :
+
+    - `NOM=valeur` : une variable ajoutée à l'environnement de la pose et du
+      check, puis retirée ;
+    - `FICHIER=<chemin>` : un fichier qu'il a posé, retiré après le check.
+
+    Rend un message d'erreur si la préparation a échoué, sinon None. Sans
+    `preparer.py.vault`, ne fait rien.
+    """
+    source = SOLUTIONS / lab.relative_to(LABS) / "preparer.py.vault"
+    if not source.is_file():
+        yield None
+        return
+    with tempfile.TemporaryDirectory() as dossier:
+        script = Path(dossier) / "preparer.py"
+        script.write_text(_dechiffrer(source), encoding="utf-8")
+        proc = subprocess.run(
+            [sys.executable, "-I", str(script)],
+            cwd=RACINE,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+    variables: dict[str, str] = {}
+    fichiers: list[Path] = []
+    for ligne in proc.stdout.splitlines():
+        nom, egal, valeur = ligne.partition("=")
+        if not egal:
+            continue
+        if nom == "FICHIER":
+            fichiers.append(Path(valeur))
+        else:
+            variables[nom] = valeur
+    try:
+        if proc.returncode != 0:
+            yield f"la part manuelle n'a pas pu être jouée : {proc.stderr[-400:]}"
+            return
+        os.environ.update(variables)
+        yield None
+    finally:
+        for nom in variables:
+            os.environ.pop(nom, None)
+        for fichier in fichiers:
+            fichier.unlink(missing_ok=True)
+
+
 # ── Traces ───────────────────────────────────────────────────────────────────
 
 
@@ -426,6 +484,7 @@ def valider(identifiant: str, lab: Path) -> Verdict:
     debut = time.monotonic()
     conteneurs_avant = _conteneurs()
     modifies_avant, hors_suivi_avant = _etat_fichiers(lab)
+    dossiers_avant = _dossiers(lab)
 
     try:
         nettoyage = _dsoxlab("clean", identifiant, timeout=300)
@@ -478,14 +537,19 @@ def valider(identifiant: str, lab: Path) -> Verdict:
         # réécrire des squelettes versionnés : ils sont photographiés ici et
         # rendus dans le `finally`, après le check qui les note.
         photo = _photographier(lab)
-        souci = _poser_la_solution(lab)
-        if souci:
-            v.verdict = "ROUGE"
-            v.pourquoi = souci
-            return v
+        with part_manuelle_jouee(lab) as souci_manuel:
+            if souci_manuel:
+                v.verdict = "ROUGE"
+                v.pourquoi = souci_manuel
+                return v
+            souci = _poser_la_solution(lab)
+            if souci:
+                v.verdict = "ROUGE"
+                v.pourquoi = souci
+                return v
 
-        with script_de_reference_pose(lab):
-            second = _check(identifiant)
+            with script_de_reference_pose(lab):
+                second = _check(identifiant)
         if not verdict_check.a_mesure(second):
             v.verdict = verdict_check.SKIP
             v.pourquoi = (
@@ -515,9 +579,55 @@ def valider(identifiant: str, lab: Path) -> Verdict:
         _rendre(photo)
         fin = _dsoxlab("clean", identifiant, timeout=300)
         v.duree_s = round(time.monotonic() - debut, 1)
-        _juger_les_traces(v, lab, fin, conteneurs_avant, modifies_avant, hors_suivi_avant)
+        _juger_les_traces(
+            v, lab, fin, conteneurs_avant, modifies_avant, hors_suivi_avant, dossiers_avant
+        )
 
     return v
+
+
+def _retirer(lab: Path, fichiers: list[str]) -> None:
+    """Retire les fichiers que le cycle a créés dans le lab, puis les dossiers vidés.
+
+    La solution écrit des fichiers que git ne suit pas (un `build/`, un
+    `.github/`, une collection construite) là où l'apprenant écrit les siens,
+    hors du `workdir` que `clean` vide. Laissés là, ils font passer les tests
+    AVANT tout travail à la campagne suivante. Seuls partent les fichiers
+    absents au début du cycle : ce qui était là avant reste.
+    """
+    racine_lab = lab.resolve()
+    for rel in fichiers:
+        fichier = RACINE / rel
+        cible = fichier.resolve()
+        if cible == racine_lab or not cible.is_relative_to(racine_lab):
+            continue  # jamais hors du lab, jamais le lab lui-même
+        if fichier.is_dir() and not fichier.is_symlink():
+            # Un dépôt git imbriqué (le clone d'`ansible-pull`) : git le liste
+            # comme un dossier, `repo-pull/`, et il part en entier.
+            shutil.rmtree(fichier)
+        else:
+            fichier.unlink(missing_ok=True)
+        dossier = fichier.parent
+        while dossier.resolve() != racine_lab and dossier.is_dir() and not any(dossier.iterdir()):
+            dossier.rmdir()
+            dossier = dossier.parent
+
+
+def _dossiers(lab: Path) -> set[Path]:
+    """Les dossiers du lab, que git ne liste pas quand ils sont vides."""
+    return {d for d in lab.rglob("*") if d.is_dir()}
+
+
+def _retirer_les_dossiers_vides(lab: Path, avant: set[Path]) -> None:
+    """Retire les dossiers vides apparus pendant le cycle, les plus profonds d'abord.
+
+    `ansible-galaxy collection init` crée des dossiers vides (`docs/`,
+    `roles/`) : git ne les voit pas, mais un test qui vérifie la présence du
+    dossier de la collection passerait au cycle suivant, avant tout travail.
+    """
+    for dossier in sorted(_dossiers(lab) - avant, key=lambda d: len(d.parts), reverse=True):
+        if dossier.is_dir() and not any(dossier.iterdir()):
+            dossier.rmdir()
 
 
 def _juger_les_traces(
@@ -527,6 +637,7 @@ def _juger_les_traces(
     conteneurs_avant: set[str],
     modifies_avant: set[str],
     hors_suivi_avant: set[str],
+    dossiers_avant: set[Path] | None = None,
 ) -> None:
     """Ce que le lab a laissé derrière lui, et ce qui en fait un lab ROUGE."""
     # Les conteneurs préfixés `dsoxlab-` sont ceux que l'outil gère et arrête
@@ -540,7 +651,17 @@ def _juger_les_traces(
     racine_lab = lab.relative_to(RACINE).as_posix()
     solutions_laissees = [f for f in nouveaux if f in {f"{racine_lab}/{t}" for t in TRAVAIL_APPRENANT}]
 
-    v.traces = [*laisses, *(f"modifié : {f}" for f in touches), *(f"fichier : {f}" for f in nouveaux)]
+    retires = [f for f in nouveaux if f not in solutions_laissees]
+    _retirer(lab, retires)
+    if dossiers_avant is not None:
+        _retirer_les_dossiers_vides(lab, dossiers_avant)
+
+    v.traces = [
+        *laisses,
+        *(f"modifié : {f}" for f in touches),
+        *(f"fichier : {f}" for f in solutions_laissees),
+        *(f"retiré : {f}" for f in retires),
+    ]
     if v.verdict != "VALIDE":
         return
     if fin.returncode != 0:

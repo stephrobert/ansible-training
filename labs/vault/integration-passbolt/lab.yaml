@@ -41,7 +41,9 @@ runtime:
       ready_timeout: 120
 
     - name: app
-      image: passbolt/passbolt:latest-ce
+      # Épinglée sur la version mesurée (CE 5.19.0, 2026-12-23) : latest-ce
+      # changeait de version sous le lab sans que rien ne le dise.
+      image: passbolt/passbolt:5.19.0-1-ce
       ports: ["8443:443"]
       env:
         APP_FULL_BASE_URL: https://localhost:8443

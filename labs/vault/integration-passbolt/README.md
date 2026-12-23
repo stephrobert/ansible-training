@@ -81,7 +81,7 @@ services:
     image: mariadb:11.4
     ready_exec: ["healthcheck.sh", "--connect"]   # ask the server, don't guess
   - name: app
-    image: passbolt/passbolt:latest-ce
+    image: passbolt/passbolt:5.19.0-1-ce
     ports: ["8443:443"]
     env:
       DATASOURCES_DEFAULT_HOST: db                # by name: services share a network

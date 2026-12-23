@@ -7,19 +7,32 @@ skippe chez qui a oublié de le faire.
 
 Les tests lisent les secrets directement via l'API HTTP et vérifient que la
 preuve déposée par le playbook y correspond, sans jamais exposer les valeurs.
-Si le serveur n'est pas celui du lab, le module est skippé avec la raison
+Si le serveur n'est pas celui du lab, le module échoue avec la raison
 exacte : rien ne passe à vide, et rien n'accuse le lab pour un serveur voisin.
 """
 
 import json
 import os
+import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pytest
 
-from conftest import assert_idempotent, lab_solution_text, message
+from conftest import (
+    REPO_ROOT,
+    assert_idempotent,
+    lab_playbook,
+    lab_solution_text,
+    message,
+)
+
+# Le module joue lui-même le playbook (fixture `_jouer_le_playbook`) : le
+# conftest ne doit pas le rejouer une seconde fois. Sous `dsoxlab check`
+# (LAB_NO_REPLAY=1), personne ne le jouait : la preuve, effacée à l'import,
+# manquait toujours, et le lab ne pouvait être réussi par personne.
+pytestmark = pytest.mark.no_replay
 
 LAB_ROOT = Path(__file__).resolve().parents[2]
 SOLUTION = LAB_ROOT / "challenge" / "solution.yml"
@@ -80,7 +93,7 @@ def _vault_du_lab() -> str | None:
 
 @pytest.fixture(scope="module", autouse=True)
 def _exige_le_vault_du_lab(_apply_lab_state):
-    """Skippe le module si le Vault en face n'est pas celui du lab.
+    """Fait échouer le module si le Vault en face n'est pas celui du lab.
 
     Fixture, et non `pytest.skip(allow_module_level=True)` : un skip de module
     s'évalue à l'IMPORT, donc avant toute fixture — donc avant que le conftest
@@ -92,29 +105,49 @@ def _exige_le_vault_du_lab(_apply_lab_state):
     """
     probleme = _vault_du_lab()
     if probleme:
-        pytest.skip(
+        pytest.fail(
             f"{probleme}.\n"
             "Montez le Vault du lab : `dsoxlab run vault-integration-hashicorp` "
             "(Docker requis), qui le démarre et y pose secret/lab82. "
             "Si un autre serveur occupe déjà 8201, arrêtez-le ou pointez "
-            "VAULT_ADDR ailleurs."
+            "VAULT_ADDR ailleurs.",
+            pytrace=False,
         )
 
-# L'état observé doit venir de CE run : on efface la preuve avant que le
-# conftest ne rejoue solution.yml.
-try:
-    PROOF.unlink(missing_ok=True)
-except PermissionError:
-    pytest.fail(
-        message(
-        en=f"{PROOF} belongs to root: an earlier run used become. "
-        "The play must declare become: false (ansible.cfg enables it "
-        f"globally). Delete the file: sudo rm {PROOF}",
-        fr=f"{PROOF} appartient à root : un run précédent a tourné avec become. "
-        "Le play doit déclarer become: false (ansible.cfg l'active "
-        f"globalement). Supprimez le fichier : sudo rm {PROOF}",
-    ),
-        pytrace=False,
+@pytest.fixture(scope="module", autouse=True)
+def _jouer_le_playbook(_exige_le_vault_du_lab):
+    """Efface la preuve, puis joue le playbook en jeu (apprenant, sinon référence).
+
+    L'état observé doit venir de CE run : une preuve laissée par un passage
+    précédent ferait passer un playbook devenu faux.
+    """
+    try:
+        PROOF.unlink(missing_ok=True)
+    except PermissionError:
+        pytest.fail(
+            message(
+                en=f"{PROOF} belongs to root: an earlier run used become. "
+                "The play must declare become: false (ansible.cfg enables it "
+                f"globally). Delete the file: sudo rm {PROOF}",
+                fr=f"{PROOF} appartient à root : un run précédent a tourné avec "
+                "become. Le play doit déclarer become: false (ansible.cfg "
+                f"l'active globalement). Supprimez le fichier : sudo rm {PROOF}",
+            ),
+            pytrace=False,
+        )
+    playbook, vault_args = lab_playbook(__file__)
+    resultat = subprocess.run(
+        ["ansible-playbook", *vault_args, str(playbook)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultat.returncode == 0, message(
+        en=f"ansible-playbook {playbook.name} failed "
+        f"(rc={resultat.returncode}):\n{resultat.stdout[-1500:]}",
+        fr=f"ansible-playbook {playbook.name} a échoué "
+        f"(rc={resultat.returncode}) :\n{resultat.stdout[-1500:]}",
     )
 
 
