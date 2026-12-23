@@ -59,6 +59,23 @@
       changed_when: false
       failed_when: false
 
+# web1 : le cours y crée carla et dan. On repart sans eux, pour que le premier
+# passage de l'exercice 1 crée vraiment les comptes.
+- name: Setup authorized-key lab (exercices du cours sur web1)
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer carla et dan, avec leur dossier personnel
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+        force: true
+      loop:
+        - carla
+        - dan
+
 - name: Brief the learner (authorized-key)
   hosts: lab_db1
   gather_facts: false

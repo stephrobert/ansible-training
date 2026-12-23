@@ -1,12 +1,29 @@
 ---
-# Reset du lab verbosite : rejouable, idempotent, jamais en échec.
+# Nettoyage du lab verbosite : rejouable, idempotent.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
+#
+# db1 : le dossier du jeton posé par le challenge.
+# Le poste : le dossier essai/ du cours.
 - name: Cleanup verbosite lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (verbosite)
+    - name: Retirer le dossier du jeton et l'ancien fichier de profilage
       ansible.builtin.file:
-        path: "/tmp/lab89-profile.txt"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/verbosite
+        - /tmp/lab89-profile.txt
+
+- name: Retirer le dossier d'exercices du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent

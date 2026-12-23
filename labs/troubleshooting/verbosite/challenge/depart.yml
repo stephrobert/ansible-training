@@ -1,0 +1,35 @@
+---
+# Playbook de départ du challenge : ne le corrigez pas sur place.
+# Copiez-le en challenge/solution.yml et corrigez la copie.
+- name: Poser le jeton de l'API sur db1
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  vars:
+    jeton_api: vbt-4f2a-9c71
+  tasks:
+    - name: Créer le dossier du jeton
+      ansible.builtin.file:
+        path: /etc/verbosite
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Poser le jeton
+      ansible.builtin.copy:
+        dest: /etc/verbosite/jeton
+        content: "{{ jeton_apl }}\n"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Relire le jeton
+      ansible.builtin.command: cat /etc/verbosite/jeton
+      register: jeton_lu
+      changed_when: false
+
+    - name: Vérifier le jeton
+      ansible.builtin.assert:
+        that: jeton_lu.stdout == jeton_api
+        success_msg: "Jeton vérifié : {{ jeton_lu.stdout }}"

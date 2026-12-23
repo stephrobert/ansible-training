@@ -1,261 +1,469 @@
-# Lab 04 — First playbook (install nginx on the webservers)
+# First playbook
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Landing on this lab without doing the previous ones?**
+> Every lab in this repository is **self-contained**. The only prerequisite:
+> the lab VMs must answer the Ansible ping.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> If a machine does not answer, run `mise run provision` at the root of the
+> repository (see the [root README](../../../README.md#installation)).
 
-## 🧠 Recap
+## 🧠 Reminder
 
-🔗 [**First Ansible playbook: install nginx, open port 80, start the service**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premier-playbook/) (in French)
+🔗 [**First Ansible playbook: install nginx, open port 80, start the service**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premier-playbook/)
 
-This is your **first real playbook**, the one where you write the YAML yourself. The blog page presents the **anatomy of a playbook**:
+A playbook is a YAML file that describes the desired state of one or more
+machines. It holds one or more **plays**: each names the target machines
+(`hosts:`) and the list of **tasks** to run in order. Each task calls a
+**module**, which does one thing: install a package, start a service, open a
+port.
 
 ```yaml
 ---
-- name: <play name>            # free text, shown in the console
-  hosts: <pattern>             # which managed nodes to target (e.g. webservers, all, web1.lab)
-  become: true                 # sudo (root elevation)
-  gather_facts: true           # gather facts at startup
-
-  tasks:                       # list of tasks, run in order
-    - name: <description>      # always name your tasks!
+- name: <play name>              # free text, shown while it runs
+  hosts: <target machines>       # a name, an inventory group, all
+  become: true                   # become root through sudo
+  gather_facts: false            # skip fact gathering (faster)
+  tasks:
+    - name: <what the task does>
       ansible.builtin.<module>:
-        param1: valeur1
-        param2: valeur2
+        <parameter>: <value>
 ```
 
-Each **task** calls a **module**. A module is a mini-program that does **one single thing** (install a package, copy a file, start a service...). You will use 5 of them in this lab: `dnf`, `systemd`, `firewalld`, `uri`, `debug`.
+| Need | Module |
+| --- | --- |
+| Install or remove a package | `ansible.builtin.dnf` |
+| Start a service, enable it at boot | `ansible.builtin.systemd` |
+| Open a service in firewalld | `ansible.posix.firewalld` |
+| Write a file with a given content | `ansible.builtin.copy` |
+| Delete a file | `ansible.builtin.file` |
+| Run a command | `ansible.builtin.command` |
+| Keep a result, display it | `register:` and `ansible.builtin.debug` |
 
 ## 🎯 Objectives
 
-By the end of this lab, you will know how to:
+By the end of this lab, you will be able to:
 
-1. Write a YAML playbook that **chains 5 tasks**.
-2. Run it with `ansible-playbook` on the `webservers` group.
-3. Read the **`PLAY RECAP`** and identify `ok` / `changed` / `failed`.
-4. Check **idempotence** on the second run (`changed=0`).
-5. Capture a task's output into a variable with **`register:`**.
-6. Test from outside that the web service responds.
+1. Write a playbook and read its `PLAY RECAP`.
+2. Start and enable a service, and spot a task that is not idempotent.
+3. Open a firewalld service now and after a reboot, and check it from another
+   machine.
+4. Write a file with an exact content.
+5. Keep a task's output with `register:` and display it.
+6. Write on your own a playbook that undoes what you set up.
 
-## 🔧 Preparation
+## 🔧 Setup
 
-Check that the 2 webservers are reachable:
+The exercises run on **web2.lab**. The challenge targets db1.lab: leave it
+alone during the course.
 
 ```bash
-cd $ANSIBLE_TRAINING
-ansible webservers -m ansible.builtin.ping
+cd $ANSIBLE_TRAINING/labs/premiers-pas/premier-playbook
+mkdir essai
+cd essai
 ```
 
-Expected response: 2 `pong` (one for `web1.lab`, one for `web2.lab`).
+In this directory, `ansible` and `ansible-playbook` use the repository
+configuration: the inventory knows the four machines. That configuration adds
+a date line under each `TASK` and a timing summary at the end of the playbook.
+The outputs below are shortened: no date lines, no summary, no blank lines.
 
-> 💡 All `ansible-playbook` commands are run **from the repo root**: that is what lets the inventory resolve `{{ inventory_dir }}/../ssh/id_ed25519`.
+## 📚 Exercise 1: a playbook, a package
 
-## ⚙️ Target tree layout (to build yourself)
-
-```text
-labs/premiers-pas/premier-playbook/
-├── README.md          ← this file (already present)
-├── playbook.yml       ← TO CREATE: your first playbook
-└── challenge/
-    ├── README.md      ← final challenge (already present)
-    └── tests/
-        └── test_*.py  ← pytest+testinfra (already present)
-```
-
-## 📚 Exercise 1 — The playbook skeleton
-
-Create `labs/premiers-pas/premier-playbook/playbook.yml` with the skeleton below. The 5 tasks come next, in order.
+Create `cours.yml` in `essai/`:
 
 ```yaml
 ---
-- name: Déployer nginx sur les webservers
-  hosts: webservers
+- name: Course exercises
+  hosts: web2.lab
   become: true
-  gather_facts: true
-
+  gather_facts: false
   tasks:
-    # Vous allez écrire les 5 tâches ci-dessous, dans cet ordre.
+    - name: Install vsftpd
+      ansible.builtin.dnf:
+        name: vsftpd
+        state: present
 ```
 
-🔍 **Observation**: every line of the skeleton matters:
-
-- **`hosts: webservers`** → targets the group defined in `inventory/hosts.yml` (so `web1.lab` + `web2.lab`).
-- **`become: true`** → the whole play runs as root via `sudo`. Without it, `dnf install` fails with "Permission denied".
-- **`gather_facts: true`** → Ansible gathers ~200 variables on each host at startup (OS, IP, memory, etc.). It is the default, but we make it explicit here to mark this step clearly.
-
-## 📚 Exercise 2 — Task 1: install nginx
-
-In `tasks:`, add the first task. The `ansible.builtin.dnf` module installs (or removes) an RPM package.
-
-Hints:
-
-- Module: `ansible.builtin.dnf` (mandatory RHCE FQCN).
-- `name: nginx`
-- `state: present` (present: install if absent, do nothing otherwise).
-
-To help you, run the doc:
+Run it:
 
 ```bash
-ansible-doc ansible.builtin.dnf | less
+ansible-playbook cours.yml
 ```
-
-🔍 **Observation to anticipate**: on the first run, this task will show `changed` (package installed). On the second run, `ok` (already present).
-
-## 📚 Exercise 3 — Task 2: start and enable nginx
-
-The package is installed but **the service is not started** (the `nginx` package on RHEL/AlmaLinux does not auto-start). Add an `ansible.builtin.systemd` task that:
-
-- `name: nginx`
-- `state: started` (start now)
-- `enabled: true` (enable at boot)
-
-🔍 **Observation to anticipate**: `state: started` ≠ `state: restarted`. `started` is **idempotent** (does nothing if already active), `restarted` restarts **on every run**. You will use `restarted` later via **handlers** (lab 06).
-
-## 📚 Exercise 4 — Task 3: open port 80 in firewalld
-
-AlmaLinux 9 has `firewalld` enabled by default, so port 80 is **closed** even if nginx listens on it. Add an `ansible.posix.firewalld` task that opens the `http` service:
-
-- `service: http` (firewalld knows `http` as an alias for port 80/tcp)
-- `permanent: true` (rule persistent across reboot)
-- `immediate: true` (rule applied right away, without `firewall-cmd --reload`)
-- `state: enabled`
-
-> ⚠️ **Classic trap**: if you forget `immediate: true`, the rule is written but **not applied**. The test from your workstation will return `Connection refused` until the next firewall reload.
-
-🔍 **Observation to anticipate**: the `ansible.posix.firewalld` module (not `ansible.builtin`) comes from the `ansible.posix` collection installed in lab 02.
-
-## 📚 Exercise 5 — Task 4: test with `uri` and capture the response
-
-Before declaring victory, you **test**. The `ansible.builtin.uri` module makes an HTTP request **from the managed node**:
-
-- `url: http://localhost`
-- `status_code: 200` (fails if the returned code is not 200)
-- **`register: nginx_response`** (captures the whole response into a variable)
-
-🔍 **Observation to anticipate**: `register:` is the bridge between a task and the next one. The `nginx_response` variable contains a dict with `status`, `url`, `content`, `elapsed`, etc. You use it in the next task.
-
-## 📚 Exercise 6 — Task 5: display the result with `debug`
-
-To confirm everything is OK, display the captured HTTP code. `ansible.builtin.debug` module:
-
-- `msg: "nginx répond avec le code {{ nginx_response.status }} sur {{ inventory_hostname }}"`
-
-Hints:
-
-- `{{ nginx_response.status }}` → the `status` attribute of the dict captured in exercise 5.
-- `{{ inventory_hostname }}` → magic variable = name of the current host in the Ansible loop.
-- The `{{ }}` are Jinja2 interpolation syntax.
-
-## 📚 Exercise 7 — Run the playbook
-
-From the repo root:
-
-```bash
-ansible-playbook labs/premiers-pas/premier-playbook/playbook.yml
-```
-
-🔍 **Observation**: the `PLAY RECAP` on the **first run** looks like:
 
 ```text
+PLAY [Course exercises] ********************************************************
+TASK [Install vsftpd] **********************************************************
+changed: [web2.lab]
 PLAY RECAP *********************************************************************
-web1.lab    : ok=6    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
-web2.lab    : ok=6    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+web2.lab                   : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
 ```
 
-Column breakdown:
+The `PLAY RECAP` counts the tasks of each machine:
 
-- **`ok=6`**: 6 tasks returned an OK status (your 5 tasks + the initial `gather_facts`).
-- **`changed=3`**: 3 tasks **modified** the system state (dnf install, systemd start, firewalld opening). The `uri` and `debug` tasks modify nothing, they are `ok` but not `changed`.
-- **`failed=0`**: no error.
+| Column | What it counts |
+| --- | --- |
+| `ok` | tasks that succeeded, whether they changed something or not |
+| `changed` | tasks that modified the machine |
+| `failed` | tasks that failed; the play stops for that machine |
+| `unreachable` | the machine did not answer over SSH |
+| `skipped` | tasks skipped by a condition |
 
-## 📚 Exercise 8 — Check idempotence
+**Before running the same command again**, predict the `web2.lab` line.
 
-Rerun the same command **immediately**:
-
-```bash
-ansible-playbook labs/premiers-pas/premier-playbook/playbook.yml
-```
-
-🔍 **Observation**: the `PLAY RECAP` must show **`changed=0`**:
+<details><summary>Answer</summary>
 
 ```text
-web1.lab    : ok=6    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+web2.lab                   : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
 ```
 
-This is the **mechanical proof of idempotence** (seen in lab 01). Your 3 "modifying" tasks saw that the desired state was already applied and did **nothing**. That is what makes Ansible safe to rerun 100 times.
+The package is already there: `dnf` notices it and does nothing. A playbook
+you can run again without changing anything is **idempotent**.
 
-## 📚 Exercise 9 — Test from your workstation
+</details>
 
-From your workstation (the control node):
+## 📚 Exercise 2: start and enable a service
+
+Add this task at the end of `cours.yml`, leaving a blank line before it:
+
+```yaml
+    - name: Start and enable vsftpd
+      ansible.builtin.systemd:
+        name: vsftpd
+        state: started
+        enabled: true
+```
+
+`state: started` starts the service now. `enabled: true` starts it every time
+the machine boots. One does not imply the other. Run the playbook, then check:
 
 ```bash
-curl -I http://10.10.20.21
-curl -I http://10.10.20.22
+ansible-playbook cours.yml
+ansible web2.lab -m ansible.builtin.command -a "systemctl is-active vsftpd"
 ```
 
-🔍 **Observation**: you must see `HTTP/1.1 200 OK` and a `Server: nginx/...` header. If you get `Connection refused`, check exercise 4 (firewalld's `immediate: true`).
+```text
+web2.lab                   : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+web2.lab | CHANGED | rc=0 >>
+active
+```
 
-## 🔍 Observations to note
+Now make a deliberate mistake: replace `name: vsftpd` with `name: vsftp` in
+that task, and run again. **Before reading the output**, predict which task
+fails, and what happens to the `ok` column.
 
-- A **minimal playbook** = `name` + `hosts` + `tasks`. `become` and `gather_facts` are options (with defaults).
-- **FQCN** (`ansible.builtin.dnf`) instead of the short name (`dnf`): mandatory for RHCE, recommended everywhere. Guarantees you call the intended module.
-- The **`PLAY RECAP`** is your **dashboard**: `ok`, `changed`, `failed`, `unreachable`. A task can be `ok` without being `changed` (read-only, a check).
-- `state: started` (idempotent) ≠ `state: restarted` (systematic action). Same for `present` / `latest` on `dnf`.
-- **`register:`** + **`{{ var.attribute }}`** = the basic pattern to chain two tasks.
-- `ansible.builtin.*` ships with `ansible-core`. The other collections (e.g. `ansible.posix.firewalld`) must be installed via `ansible-galaxy`.
+<details><summary>Answer</summary>
 
-## 🤔 Reflection questions
+```text
+TASK [Start and enable vsftpd] *************************************************
+[ERROR]: Task failed: Module failed: Could not find the requested service vsftp: host
+Origin: /home/.../essai/cours.yml:12:7
+...
+fatal: [web2.lab]: FAILED! => {"changed": false, "msg": "Could not find the requested service vsftp: host"}
+PLAY RECAP *********************************************************************
+web2.lab                   : ok=1    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+```
 
-1. You change `state: present` to `state: latest` on the `dnf` task. What happens on the second run? Is it still idempotent? Why?
+The `Origin:` line gives the file, line and column of the faulty task. The
+install succeeded (`ok=1`), the start failed (`failed=1`).
 
-2. You forget `become: true` at the play level. Which task fails first, and with what message? (Hint: `dnf install` requires root.)
+</details>
 
-3. You want to **run the `uri` test** only if nginx was just started (and not on every run). Which Ansible keyword allows that? (Hint: you will see it in lab 20, `when:`.)
+Fix the name, then replace `state: started` with `state: restarted`. Run the
+playbook **twice** and compare the two `PLAY RECAP` lines.
+
+<details><summary>Answer</summary>
+
+Both runs show `changed=1`:
+
+```text
+web2.lab                   : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+`restarted` is an action: the service restarts on every run, so the task always
+changes something. `started` is a state: once reached, there is nothing left to
+do.
+
+</details>
+
+Put `state: started` back before going on: the next run shows `changed=0`.
+
+## 📚 Exercise 3: open a service in firewalld
+
+Add this task at the end of `cours.yml`, then run the playbook:
+
+```yaml
+    - name: Open the ftp service
+      ansible.posix.firewalld:
+        service: ftp
+        permanent: true
+        state: enabled
+```
+
+The task shows `changed`. Test port 21 on web2 **from another machine**,
+control-node.lab. The `wait_for` module waits until a port answers:
+
+```bash
+ansible control-node.lab -m ansible.builtin.wait_for -a "host=web2.lab port=21 timeout=5"
+```
+
+```text
+control-node.lab | FAILED! => {
+    "changed": false,
+    "elapsed": 5,
+    "msg": "Timeout when waiting for web2.lab:21"
+}
+```
+
+The output is shortened: the `[ERROR]` line and the task reminder were
+removed. Compare firewalld's running configuration with its saved
+configuration:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.command -a "firewall-cmd --query-service=ftp"
+ansible web2.lab -b -m ansible.builtin.command -a "firewall-cmd --permanent --query-service=ftp"
+```
+
+The first returns `no` (and the command exits with an error), the second
+`yes`. Fix the task so the service is open **right away**, without waiting for
+a reboot, then run the playbook and the test again.
+
+<details><summary>Answer</summary>
+
+Add `immediate: true`:
+
+```yaml
+    - name: Open the ftp service
+      ansible.posix.firewalld:
+        service: ftp
+        permanent: true
+        immediate: true
+        state: enabled
+```
+
+The task shows `changed`: the rule was saved, it is now active. The test
+answers:
+
+```text
+control-node.lab | SUCCESS => {
+    "changed": false,
+    "elapsed": 0,
+    ...
+    "port": 21,
+    "search_regex": null,
+    "state": "started"
+}
+```
+
+`permanent: true` writes the rule for the next boots. `immediate: true` applies
+it now. You need both.
+
+</details>
+
+## 📚 Exercise 4: write a file with an exact content
+
+Add a task that writes the file `/tmp/premier-playbook.txt` on web2, with mode
+`0644` and this exact content, followed by a newline:
+
+```text
+This file comes from my first playbook.
+```
+
+The module is `ansible.builtin.copy`. Its `dest`, `content` and `mode`
+parameters are enough. Run the playbook, then read the file:
+
+```bash
+ansible web2.lab -m ansible.builtin.command -a "cat /tmp/premier-playbook.txt"
+```
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Write a note
+      ansible.builtin.copy:
+        dest: /tmp/premier-playbook.txt
+        content: "This file comes from my first playbook.\n"
+        mode: "0644"
+```
+
+The `\n` inside double quotes is the newline. The mode is quoted: without
+quotes, YAML would read a number.
+
+</details>
+
+Add a line to the file by hand:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.lineinfile -a "path=/tmp/premier-playbook.txt line=added"
+```
+
+**Predict** what your task does on the next run, then check with `--diff`,
+which shows what a task modifies:
+
+```bash
+ansible-playbook cours.yml --diff
+```
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Write a note] ************************************************************
+--- before: /tmp/premier-playbook.txt
++++ after: /tmp/premier-playbook.txt
+@@ -1,2 +1 @@
+ This file comes from my first playbook.
+-added
+changed: [web2.lab]
+```
+
+`copy` enforces the whole content of the file: the added line is gone. On the
+next run, the task returns `ok`.
+
+</details>
+
+## 📚 Exercise 5: keep a result and display it
+
+Add two tasks:
+
+1. an `ansible.builtin.command` task that runs `systemctl is-active vsftpd`
+   and keeps its result in the `vsftpd_state` variable;
+2. an `ansible.builtin.debug` task that displays `vsftpd is active`, taking
+   the word `active` from `vsftpd_state.stdout`.
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Read the state of vsftpd
+      ansible.builtin.command: systemctl is-active vsftpd
+      register: vsftpd_state
+
+    - name: Display the state
+      ansible.builtin.debug:
+        msg: "vsftpd is {{ vsftpd_state.stdout }}"
+```
+
+```text
+TASK [Read the state of vsftpd] ************************************************
+changed: [web2.lab]
+TASK [Display the state] *******************************************************
+ok: [web2.lab] => {
+    "msg": "vsftpd is active"
+}
+PLAY RECAP *********************************************************************
+web2.lab                   : ok=6    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+</details>
+
+Run the playbook again. All configuration tasks return `ok`, yet the
+`PLAY RECAP` still shows `changed=1`. **Which task**, and why?
+
+<details><summary>Answer</summary>
+
+The `command` task. Ansible does not know what a command does: it counts it as
+a change on every run, even when it only reads. Your playbook is not at fault.
+The `changed_when` option, covered later in the course, tells Ansible.
+
+</details>
+
+## 📚 Exercise 6: undo what you set up
+
+Write `nettoyage.yml`, a playbook that puts web2 back in its starting state:
+
+- vsftpd is no longer installed;
+- the `ftp` service is closed in firewalld, now and after a reboot;
+- `/tmp/premier-playbook.txt` no longer exists.
+
+The values `state` takes in each module are listed by `ansible-doc`, for
+example `ansible-doc ansible.posix.firewalld`.
+
+Run it **twice**. The second run must show `changed=0`, with no error. Then
+check:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.command -a "firewall-cmd --list-services"
+```
+
+The expected answer is `cockpit dhcpv6-client ssh`.
+
+<details><summary>Answer</summary>
+
+```yaml
+---
+- name: Put web2 back in its starting state
+  hosts: web2.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Remove vsftpd
+      ansible.builtin.dnf:
+        name: vsftpd
+        state: absent
+
+    - name: Close the ftp service
+      ansible.posix.firewalld:
+        service: ftp
+        permanent: true
+        immediate: true
+        state: disabled
+
+    - name: Remove the note
+      ansible.builtin.file:
+        path: /tmp/premier-playbook.txt
+        state: absent
+```
+
+The first run shows `changed=3`, the second `changed=0`.
+
+If you started with a `systemd` task that stops vsftpd, the first run
+succeeds, but the second fails:
+
+```text
+fatal: [web2.lab]: FAILED! => {"changed": false, "msg": "Could not find the requested service vsftpd: host"}
+```
+
+On the second run the package is gone, so is the service. Removing the package
+is enough: uninstalling it stops and disables vsftpd.
+
+</details>
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) asks you to **rewrite the same logic** for `nginx` on `db1.lab`, but on the non-standard port **8888** instead of the webservers' port 80. A simple port change surfaces one more lock: SELinux. The `pytest+testinfra` tests will automatically check your solution:
-
-```bash
-pytest -v labs/premiers-pas/premier-playbook/challenge/tests/
-```
-
-This is the chance to test whether you really understood the skeleton, or just copied it.
+The challenge ([`challenge/README.md`](challenge/README.md)) asks you to serve
+a page on **db1.lab** and make it reachable from another machine. It only gives
+the expected state: choosing the tasks is up to you.
 
 ## 💡 Going further
 
-- **`--check` mode** (lab 08): `ansible-playbook playbook.yml --check` simulates without modifying. Very useful in pre-prod.
-- **Tags** (lab 07): tag each task to run selectively (`--tags install` runs only the install task).
-- **Handlers** (lab 06): replace the `state: started` task with a **handler** triggered only when a config file changes. This is the real production pattern.
-- **Variables** (lab 12): externalize `nginx`, `http`, `localhost` into reusable variables.
+- `ansible-playbook cours.yml --check` simulates a run without changing
+  anything.
+- Handlers restart a service only when its configuration changes.
+- Variables avoid repeating `vsftpd` in every task.
 
-## 🔍 Linting with `ansible-lint`
+## 🔍 Lint with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running the check, have `ansible-lint` review your solution:
 
 ```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/premiers-pas/premier-playbook/lab.yml
-
-# Lint your challenge solution
+cd $ANSIBLE_TRAINING
 ansible-lint labs/premiers-pas/premier-playbook/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/premiers-pas/premier-playbook/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
+On a clean solution, the last line is:
 
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+```text
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, and it passed.
+```
+
+The repository configuration requires the `production` profile, the strictest:
+full module names, every task named, file modes quoted.
+
+## 🧹 Cleanup
+
+`dsoxlab clean premiers-pas-premier-playbook` removes what the course and the
+challenge set up: vsftpd and `ftp` on web2, httpd and `http` on db1, and the
+`essai/` directory.

@@ -372,3 +372,12 @@ terraform.tfstate.backup
 labs/troubleshooting/verbosite/ansible.cfg
 # Dossier d'essai du cours premiers-pas/ansible-vault (secrets d'essai, jamais commités)
 labs/premiers-pas/ansible-vault/essai/
+
+# Dossier d'essai du cours premiers-pas/premier-playbook (playbooks d'exercice)
+labs/premiers-pas/premier-playbook/essai/
+
+# Dossier d'essai du cours troubleshooting/verbosite (playbooks d'exercice)
+labs/troubleshooting/verbosite/essai/
+
+# Dossier d'essai du cours modules-utilisateurs/authorized-key (clés et playbooks d'exercice)
+labs/modules-utilisateurs/authorized-key/essai/

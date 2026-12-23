@@ -6,7 +6,7 @@ section: modules-utilisateurs
 level: l2
 difficulty: beginner
 lab_type: lab
-estimated_time: "35m"
+estimated_time: "50m"
 skills:
   - ssh-keys
   - access-provisioning

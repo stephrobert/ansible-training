@@ -154,11 +154,8 @@ dsoxlab clean modules-utilisateurs-authorized-key
 
 - **`exclusive: true`**: replaces **all** the user's keys with the one(s)
   provided. Handy to purge orphan keys in a single run.
-- **`validate_certs:`**: on `manage_dir: false`, does not touch
-  `~/.ssh/` (useful if managed by another tool).
-- **Audit the active keys**: `ansible all -b -m ansible.builtin.shell -a
-  "for u in $(getent passwd | cut -d: -f1); do echo == $u ==; cat
-  /home/$u/.ssh/authorized_keys 2>/dev/null; done"`.
+- **`manage_dir: false`**: does not touch `~/.ssh/` (useful if another tool
+  manages it).
 - **Lint**:
 
    ```bash

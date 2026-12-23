@@ -11,3 +11,34 @@
         rm -f /home/alice/.ssh/authorized_keys /home/bob/.ssh/authorized_keys
       changed_when: false
       failed_when: false
+
+# web1 : les comptes des exercices du cours. force: true, parce qu'une
+# connexion SSH récente laisse un `systemd --user` qui bloque userdel.
+- name: Cleanup authorized-key lab (exercices du cours sur web1)
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer carla et dan, avec leur dossier personnel
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+        force: true
+      loop:
+        - carla
+        - dan
+
+- name: Retirer le dossier d'exercices du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars:
+    ansible_ssh_private_key_file: null
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Supprimer essai/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent

@@ -1,4 +1,4 @@
 ---
 id: troubleshooting-verbosite
-title: "Niveaux de verbosité et callback plugins"
-description: "Choisir le niveau -v adapté au symptôme, activer profile_tasks et la sortie YAML (callback_result_format), et constater ce qu'un no_log manquant laisse fuiter."
+title: "Niveaux de verbosité, callbacks et no_log"
+description: "Lire une erreur à sa ligne Origin, choisir le niveau -v adapté au symptôme, lire les temps de profile_tasks et la sortie YAML, et fermer chaque chemin par lequel un secret fuit : -v, un message, --diff."

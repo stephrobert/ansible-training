@@ -1,323 +1,672 @@
-# Lab 42 — `authorized_key:` module (users' SSH keys)
+# authorized_key module: user SSH keys
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Landing on this lab without doing the previous ones?**
+> Every lab in this repository is **self-contained**. The only prerequisite:
+> the lab VMs must answer the Ansible ping.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> If a machine does not answer, run `mise run provision` at the root of the
+> repository (see the [root README](../../../README.md#installation)).
 
-## 🧠 Recap
+## 🧠 Reminder
 
-🔗 [**Ansible authorized_key module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-authorized-key/) (in French)
+🔗 [**Ansible authorized_key module: user SSH keys**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-authorized-key/)
 
-`ansible.posix.authorized_key:` manages the **public SSH keys** in a user's
-`~/.ssh/authorized_keys` file. It is the tool for **provisioning SSH access**:
-add, remove, or **force the exclusive list** of authorized keys.
+`ansible.posix.authorized_key` manages an account's `~/.ssh/authorized_keys`
+file: it adds a public key, removes one, or enforces the exact list of allowed
+keys. A key present in this file lets you log in to that account over SSH with
+the matching private key.
 
-This module belongs to the **`ansible.posix`** collection (not builtin): on
-Ansible Core 2.20, you need `ansible-galaxy collection install ansible.posix`.
+The module comes from the `ansible.posix` collection, not from
+`ansible.builtin`. The repository installs it with its other collections:
 
-Main options: **`user:`**, **`key:`**, **`state:`**, **`exclusive: true`**
-(replaces all existing keys), **`comment:`**, **`key_options:`**.
+```bash
+ansible-galaxy collection list ansible.posix
+```
+
+```yaml
+- name: <what the task does>
+  ansible.posix.authorized_key:
+    user: <account>               # the account must already exist
+    key: <full public key>        # ssh-ed25519 AAAA... comment
+    state: present                # or absent
+    key_options: <restrictions>   # optional: from=, command=, no-pty...
+    exclusive: true               # optional: keep only these keys
+```
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Add** an SSH key to an existing user.
-2. **Distinguish** `state: present` (add) from `exclusive: true` (replace).
-3. **Restrict** a key with `key_options:` (`from=`, `command=`, `no-pty`).
-4. **Load** a key from a local file (`lookup('file', ...)`).
-5. **Provision** several keys for several users in a single pass with
-   `subelements`.
+1. Create an account, give it a key and log in with it.
+2. Recognise the permissions that make sshd refuse a key.
+3. Restrict a key to a network with `from=`.
+4. Reduce a service key to a single command.
+5. Enforce the exact list of keys with `exclusive: true`, without wiping
+   everything by accident.
+6. Give several keys to several accounts in one task with `subelements`.
+7. Revoke a key and undo what you set up.
 
-## 🔧 Preparation
+## 🔧 Setup
 
-```bash
-cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "for u in alice bob; do userdel -rf \$u 2>/dev/null; useradd \$u -m; done; true"
-mkdir -p labs/modules-utilisateurs/authorized-key/files
-```
-
-Generate a test SSH key (local):
+The exercises run on **web1.lab**, with two accounts, `carla` and `dan`. The
+challenge targets db1.lab: you do not touch it during the course.
 
 ```bash
-ssh-keygen -t ed25519 -f labs/modules-utilisateurs/authorized-key/files/alice.pub.key -N "" -C "alice@laptop"
-ssh-keygen -t ed25519 -f labs/modules-utilisateurs/authorized-key/files/bob.pub.key -N "" -C "bob@laptop"
+cd $ANSIBLE_TRAINING/labs/modules-utilisateurs/authorized-key
+mkdir essai
+cd essai
 ```
 
-(We use `.pub.key` to retrieve the **public key** without the `_rsa`/`_ed25519`
-that could be confused with an SSH config file.)
+Create a key pair for carla:
 
-## 📚 Exercise 1 — Add a key to a user
+```bash
+ssh-keygen -t ed25519 -N '' -f carla -C carla@poste
+```
 
-Create `lab.yml`:
+`carla` is the private key, `carla.pub` the public key: that is the one the
+module puts on web1. The comment `carla@poste` ends the public key line and
+identifies it.
+
+Create three more pairs the same way in `essai/`: `carla2`, `dan` and `robot`,
+with the comments `carla2@poste`, `dan@poste` and `robot@poste`.
+
+In this directory, `ansible` and `ansible-playbook` use the repository
+configuration: the inventory knows the four machines. This configuration adds
+a date line under each `TASK` and a duration summary at the end of the
+playbook. The outputs below are shortened: no date lines, no summary, no blank
+lines. Keys are also cut after `AAAA`.
+
+## 📚 Exercise 1: an account, a key, a login
+
+Create `cours.yml` in `essai/`:
 
 ```yaml
 ---
-- name: Demo authorized_key
-  hosts: db1.lab
+- name: Course exercises
+  hosts: web1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Ajouter la cle d alice
+    - name: Create the carla and dan accounts
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - carla
+        - dan
+
+    - name: Carla's key
       ansible.posix.authorized_key:
-        user: alice
-        key: "{{ lookup('file', 'files/alice.pub.key.pub') }}"
+        user: carla
+        key: "{{ lookup('file', 'carla.pub') }}"
         state: present
 ```
 
-**Run**:
+`lookup('file', 'carla.pub')` reads the file on your workstation and hands its
+content to the module. The file itself is not copied: only the key line lands
+in `authorized_keys`. `become: true` is required, because the module writes in
+another account's home directory.
+
+Run it:
 
 ```bash
-ansible-playbook labs/modules-utilisateurs/authorized-key/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /home/alice/.ssh/authorized_keys'
+ansible-playbook cours.yml
 ```
-
-🔍 **Observation**:
-
-- 1st run: `changed=1`, creation of `/home/alice/.ssh/` with mode `0700` and of
-  `authorized_keys` with mode `0600` (Ansible respects the strict SSH permissions).
-- 2nd run: `changed=0`, the key is already present.
-
-**`file` lookup**: Ansible **reads** the local file on the control node and
-**injects** its content as a string. The key is **not transferred** as a file,
-it is just its content that is added to `authorized_keys`.
-
-## 📚 Exercise 2 — `exclusive: true` (full replacement)
-
-```yaml
-- name: Pre-creer une cle "manuelle" dans authorized_keys
-  ansible.builtin.lineinfile:
-    path: /home/alice/.ssh/authorized_keys
-    line: "ssh-rsa AAAAOLD-MANUAL-KEY old@laptop"
-    create: true
-    owner: alice
-    group: alice
-    mode: "0600"
-
-- name: Forcer la liste exclusive (efface l ancienne cle)
-  ansible.posix.authorized_key:
-    user: alice
-    key: "{{ lookup('file', 'files/alice.pub.key.pub') }}"
-    state: present
-    exclusive: true
-```
-
-**Check**:
-
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /home/alice/.ssh/authorized_keys'
-```
-
-🔍 **Observation**: only the new key is present. **`exclusive: true`** **erases**
-all existing keys to leave only the specified ones.
-
-**Use case**: mass access revoke (a developer leaves the team → rerun the play
-without their key to revoke it everywhere).
-
-**Risk**: if `key:` is empty or the lookup fails, **all the keys are erased**.
-To be used with a prior `assert:`.
-
-## 📚 Exercise 3 — `key_options:` (key restrictions)
-
-```yaml
-- name: Cle restreinte (from=IP + commande forcee)
-  ansible.posix.authorized_key:
-    user: bob
-    key: "{{ lookup('file', 'files/bob.pub.key.pub') }}"
-    state: present
-    key_options: 'from="10.10.20.0/24",command="/usr/local/bin/restricted-cmd",no-pty,no-X11-forwarding'
-```
-
-🔍 **Observation**: the line in `authorized_keys` is prefixed by the restrictions:
 
 ```text
-from="10.10.20.0/24",command="/usr/local/bin/restricted-cmd",no-pty,no-X11-forwarding ssh-ed25519 AAAA... bob@laptop
+PLAY [Course exercises] ********************************************************
+TASK [Create the carla and dan accounts] ***************************************
+changed: [web1.lab] => (item=carla)
+changed: [web1.lab] => (item=dan)
+TASK [Carla's key] *************************************************************
+changed: [web1.lab]
+PLAY RECAP *********************************************************************
+web1.lab                   : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
 ```
 
-**Common restrictions**:
+Look at what the module created:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "namei -l /home/carla/.ssh/authorized_keys"
+```
+
+```text
+web1.lab | CHANGED | rc=0 >>
+f: /home/carla/.ssh/authorized_keys
+dr-xr-xr-x root  root  /
+drwxr-xr-x root  root  home
+drwx------ carla carla carla
+drwx------ carla carla .ssh
+-rw------- carla carla authorized_keys
+```
+
+`namei -l` shows the permissions and owner of each directory in the path, down
+to the file. The `.ssh` directory is `0700` (`drwx------`) and the file `0600`
+(`-rw-------`), both owned by carla. The module created them with these
+permissions.
+
+Now log in as carla, with her private key:
+
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config -i carla carla@web1.lab hostname
+```
+
+```text
+Warning: Permanently added '10.10.20.12' (ED25519) to the list of known hosts.
+web1.lab
+```
+
+`-F` reads the SSH configuration file that dsoxlab generates: it knows the
+address of web1.lab. `-i carla` picks the private key. `hostname` is the
+command run on web1, which answers `web1.lab`. The `Warning` line comes back
+on every login, because this configuration does not keep the fingerprints of
+the lab machines: the following outputs leave it out.
+
+**Before running `ansible-playbook cours.yml` again**, predict the `web1.lab`
+line of the `PLAY RECAP`.
+
+<details><summary>Answer</summary>
+
+```text
+web1.lab                   : ok=2    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+The accounts exist and the key is already in the file: nothing changes.
+
+</details>
+
+## 📚 Exercise 2: the permissions sshd requires
+
+sshd checks the permissions of the key file before reading it. Make carla's
+file readable by everyone:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.file -a "path=/home/carla/.ssh/authorized_keys mode=0644"
+```
+
+**Predict**: does the login from exercise 1 still work? Try it.
+
+<details><summary>Answer</summary>
+
+It works:
+
+```text
+web1.lab
+```
+
+A file readable by everyone is not a problem: it only holds public keys.
+
+</details>
+
+Now make it writable by the group, with `mode=0664`, and log in again.
+
+```text
+carla@10.10.20.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+```
+
+The client does not say why. The reason is in the sshd log, on web1:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "journalctl -u sshd -n 3 -o cat"
+```
+
+```text
+web1.lab | CHANGED | rc=0 >>
+Authentication refused: bad ownership or modes for file /home/carla/.ssh/authorized_keys
+Authentication refused: bad ownership or modes for file /home/carla/.ssh/authorized_keys
+Connection closed by authenticating user carla 10.10.20.1 port 32922 [preauth]
+```
+
+`-n 3` keeps the last three lines, `-o cat` shows only the messages.
+
+A file that other accounts can **modify** is refused: anyone in the group could
+add their own key to it. The same rule applies to the `.ssh` directory: `0755`
+works, `0775` is refused.
+
+**Predict**: if you run `cours.yml` again, does the module put the file back to
+`0600`? Run it, then read the permissions again with the `namei -l` command
+from exercise 1.
+
+<details><summary>Answer</summary>
+
+No. The task reports `ok`, and the file stays `-rw-rw-r--`:
+
+```text
+TASK [Carla's key] *************************************************************
+ok: [web1.lab]
+```
+
+The module sets `0700` and `0600` back only when it **writes** the file, that
+is when the task reports `changed`: on creation, or when a key is added. An
+`ok` task leaves the permissions alone. A file damaged by a `copy` or a manual
+`chmod` therefore stays damaged as long as its keys do not change: set it back
+to `0600` with the `ansible.builtin.file` command from the start of the
+exercise, then check that the login works again.
+
+</details>
+
+## 📚 Exercise 3: restrict a key to a network
+
+`key_options:` adds restrictions at the start of the key line. `from="…"` only
+accepts the key from the listed addresses. Create `dan.yml`:
+
+```yaml
+---
+- name: Dan's restricted key
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Dan's key, limited to one network
+      ansible.posix.authorized_key:
+        user: dan
+        key: "{{ lookup('file', 'dan.pub') }}"
+        key_options: 'from="192.0.2.0/24"'
+        state: present
+```
+
+Run it, then log in as dan with the `dan` key, following the `ssh` command from
+exercise 1.
+
+```text
+dan@10.10.20.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+```
+
+Read the sshd log as in exercise 2.
+
+```text
+web1.lab | CHANGED | rc=0 >>
+/home/dan/.ssh/authorized_keys:1: Authentication tried for dan with correct key but not from a permitted host (host=10.10.20.1, ip=10.10.20.1, required=192.0.2.0/24).
+error: Refused by key options
+Connection closed by authenticating user dan 10.10.20.1 port 39110 [preauth]
+```
+
+The key is the right one, but your workstation comes from the address
+`10.10.20.1`, outside `192.0.2.0/24`.
+
+Fix `dan.yml` to accept the lab network, `10.10.20.0/24`. **Predict** the
+`changed` of the next run, and the number of lines in
+`/home/dan/.ssh/authorized_keys` after it. Run it, read the file with `cat`,
+then log in again.
+
+<details><summary>Answer</summary>
+
+`changed=1`, and the file keeps **one** line:
+
+```text
+from="10.10.20.0/24" ssh-ed25519 AAAA... dan@poste
+```
+
+The module recognises the key by its content: it replaces the options of the
+existing line instead of adding a second one. The login answers `web1.lab`.
+
+</details>
+
+## 📚 Exercise 4: a key that runs only one command
+
+A monitoring robot must read the load of web1 with the dan account, and
+nothing else. These options make it possible:
 
 | Option | Effect |
-|---|---|
-| `from="IP_or_CIDR"` | Limits the allowed source IP |
-| `command="/path"` | Forces the execution of this command (ignores the client SSH command) |
-| `no-pty` | No TTY (forbids interactive `ssh user@host`) |
-| `no-X11-forwarding` | No X11 forwarding |
-| `no-port-forwarding` | No SSH tunnel (`-L`, `-R`) |
-| `no-agent-forwarding` | No SSH agent forwarding |
+| --- | --- |
+| `command="/path"` | runs this command, whatever the client asks for |
+| `no-pty` | refuses a terminal: no interactive session |
+| `no-port-forwarding` | refuses tunnels (`ssh -L`, `ssh -R`) |
+| `no-X11-forwarding` | refuses X11 display forwarding |
+| `no-agent-forwarding` | refuses SSH agent forwarding |
 
-**Security-hardened pattern**: `from="" + command="" + no-pty + no-X11 + no-port`
-for **service keys** (rsync, backup, monitoring): an attacker who steals the key
-can do **nothing** other than the enforced command.
+Write `robot.yml`: it puts `robot.pub` in the dan account, with the forced
+command `/usr/bin/uptime` and the four other restrictions. The options are
+separated by commas, in a single string.
 
-## 📚 Exercise 4 — Multi-user pattern with `subelements`
+Run it, then ask for `hostname` with the `robot` key:
+
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config -i robot dan@web1.lab hostname
+```
+
+**Predict** the answer, then try. Then add `-tt` before `dan@`, which asks for
+a terminal.
+
+<details><summary>Answer</summary>
 
 ```yaml
-- name: Demo provisioning multi-users
-  hosts: db1.lab
+---
+- name: Dan's service key
+  hosts: web1.lab
   become: true
-  vars:
-    team_users:
-      - name: alice
-        ssh_keys:
-          - "ssh-ed25519 AAAA1 alice@laptop"
-          - "ssh-ed25519 AAAA2 alice@server"
-      - name: bob
-        ssh_keys:
-          - "ssh-ed25519 BBBB1 bob@laptop"
+  gather_facts: false
   tasks:
-    - name: Ajouter chaque cle a chaque user (subelements)
+    - name: Robot key, forced command
+      ansible.posix.authorized_key:
+        user: dan
+        key: "{{ lookup('file', 'robot.pub') }}"
+        key_options: 'command="/usr/bin/uptime",no-pty,no-port-forwarding,no-X11-forwarding,no-agent-forwarding'
+        state: present
+```
+
+The client asks for `hostname`, sshd runs `uptime`:
+
+```text
+ 23:53:59 up  1:14,  0 users,  load average: 0.16, 0.03, 0.01
+```
+
+With `-tt`, the terminal is refused:
+
+```text
+PTY allocation request failed on channel 0
+```
+
+The `dan` key of the same account keeps normal access: restrictions apply to
+one line, not to the account. Someone who stole the `robot` key could only read
+the load of web1.
+
+</details>
+
+## 📚 Exercise 5: enforce the list of keys
+
+`exclusive: true` removes from the file every key the task does not provide.
+Create `exclusive.yml`, which wants to leave carla her two keys and only them:
+
+```yaml
+---
+- name: Exclusive list in a loop
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Two keys for carla, with exclusive
+      ansible.posix.authorized_key:
+        user: carla
+        key: "{{ lookup('file', item) }}"
+        exclusive: true
+      loop:
+        - carla.pub
+        - carla2.pub
+```
+
+**Predict** the content of `/home/carla/.ssh/authorized_keys` after one run.
+Run it, read the file, then run the playbook again.
+
+<details><summary>Answer</summary>
+
+Only the second key is left:
+
+```text
+ssh-ed25519 AAAA... carla2@poste
+```
+
+Each loop iteration is a separate task: the second iteration keeps
+`carla2.pub` and erases the key set by the first one. The second run still
+shows `changed` on both iterations: the task is not idempotent.
+
+```text
+changed: [web1.lab] => (item=carla.pub)
+changed: [web1.lab] => (item=carla2.pub)
+```
+
+</details>
+
+Fix the task: without a loop, give both keys in a single `key:`, one per line.
+A YAML `|` block keeps line breaks. The second run must show `changed=0`, and
+the file must hold both keys.
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Carla's two keys, and only those
+      ansible.posix.authorized_key:
+        user: carla
+        key: |
+          {{ lookup('file', 'carla.pub') }}
+          {{ lookup('file', 'carla2.pub') }}
+        exclusive: true
+```
+
+</details>
+
+## 📚 Exercise 6: the empty key file
+
+A key read from an empty file is an empty string. With `exclusive: true`, the
+module then keeps no key at all. Create an empty file and `vide.yml`:
+
+```bash
+touch vide.pub
+```
+
+```yaml
+---
+- name: Exclusive list from a file
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  vars:
+    fichier_cle: vide.pub
+  tasks:
+    - name: Carla's only key
+      ansible.posix.authorized_key:
+        user: carla
+        key: "{{ lookup('file', fichier_cle) }}"
+        exclusive: true
+```
+
+First run it with a file that does not exist, overriding the variable on the
+command line:
+
+```bash
+ansible-playbook vide.yml -e fichier_cle=absent.pub
+```
+
+```text
+fatal: [web1.lab]: FAILED! => {"changed": false, "msg": "Task failed: Finalization of task args for 'ansible.posix.authorized_key' failed: Error while resolving value for 'key': The lookup plugin 'file' failed: Unable to access the file 'absent.pub': File not found. Use -vvvvv to see paths searched."}
+```
+
+The `lookup` fails before the module is called: carla's file has not moved.
+
+**Predict** what `ansible-playbook vide.yml` does now, with the empty file. Run
+it, then log in as carla with the `carla` key.
+
+<details><summary>Answer</summary>
+
+The task succeeds as `changed`, and carla's file is empty: the login is refused
+with both keys. Ansible shows no error. On an admin account, that is access
+disappearing on every machine of the play.
+
+</details>
+
+Protect the task: before it, load the key into a variable with
+`ansible.builtin.set_fact`, then make the play fail with
+`ansible.builtin.assert` if that variable is empty once spaces are removed
+(`trim` and `length` filters). The `authorized_key` task then uses the
+variable. With `vide.pub`, the play must stop on the `assert`.
+
+Then give carla her two keys back by running the fixed `exclusive.yml` again.
+
+<details><summary>Answer</summary>
+
+```yaml
+  tasks:
+    - name: Load the key
+      ansible.builtin.set_fact:
+        cle_carla: "{{ lookup('file', fichier_cle) }}"
+
+    - name: Check that the key is not empty
+      ansible.builtin.assert:
+        that:
+          - cle_carla | trim | length > 0
+        fail_msg: "{{ fichier_cle }} is empty: exclusive would erase every key"
+
+    - name: Carla's only key
+      ansible.posix.authorized_key:
+        user: carla
+        key: "{{ cle_carla }}"
+        exclusive: true
+```
+
+```text
+fatal: [web1.lab]: FAILED! => {
+    "assertion": "cle_carla | trim | length > 0",
+    "changed": false,
+    "evaluated_to": false,
+    "msg": "vide.pub is empty: exclusive would erase every key"
+}
+```
+
+The `authorized_key` task does not run.
+
+</details>
+
+## 📚 Exercise 7: several accounts, several keys, one task
+
+Create a `dan2` pair in `essai/`, as in the setup. Then create `equipe.yml`:
+
+```yaml
+---
+- name: Team keys
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  vars:
+    equipe:
+      - name: carla
+        cles:
+          - carla.pub
+          - carla2.pub
+      - name: dan
+        cles:
+          - dan2.pub
+  tasks:
+    - name: Every key of every account
       ansible.posix.authorized_key:
         user: "{{ item.0.name }}"
-        key: "{{ item.1 }}"
+        key: "{{ lookup('file', item.1) }}"
         state: present
-      loop: "{{ team_users | subelements('ssh_keys') }}"
+      loop: "{{ equipe | subelements('cles') }}"
       loop_control:
-        label: "{{ item.0.name }} key {{ item.1[0:30] }}..."
+        label: "{{ item.0.name }} {{ item.1 }}"
 ```
 
-🔍 **Observation**: `subelements` produces `(parent, child)` pairs, perfect for
-**N users with M keys each**. A single task, idempotent.
+`subelements('cles')` makes one pair per key: `item.0` is the account, `item.1`
+the key. `label` shortens the display of each iteration.
 
-See lab 21 (with_subelements legacy) for the migration from the old syntax.
+**Predict** the status of each of the three iterations, then run the playbook.
 
-## 📚 Exercise 5 — Removing a key (`state: absent`)
+<details><summary>Answer</summary>
+
+```text
+TASK [Every key of every account] **********************************************
+ok: [web1.lab] => (item=carla carla.pub)
+ok: [web1.lab] => (item=carla carla2.pub)
+changed: [web1.lab] => (item=dan dan2.pub)
+```
+
+Carla's two keys are already there since exercise 6. Only `dan2` is new.
+Without `exclusive`, the `dan` and `robot` keys stay in dan's file: check it
+with `cat`.
+
+</details>
+
+## 📚 Exercise 8: revoke a key, then undo everything
+
+Write `revoquer.yml`, which removes the `carla2` key from the carla account
+with `state: absent`. Run it twice, then log in as carla with the `carla2` key,
+then with the `carla` key.
+
+<details><summary>Answer</summary>
 
 ```yaml
-- name: Revoquer la cle d alice
-  ansible.posix.authorized_key:
-    user: alice
-    key: "{{ lookup('file', 'files/alice.pub.key.pub') }}"
-    state: absent
+---
+- name: Revoke
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Remove carla's second key
+      ansible.posix.authorized_key:
+        user: carla
+        key: "{{ lookup('file', 'carla2.pub') }}"
+        state: absent
 ```
 
-🔍 **Observation**: Ansible matches **by key content** (not by comment nor by
-hash). If you generate a new key, the old one remains.
+The first run reports `changed`, the second `ok`. The `carla2` key is refused,
+the `carla` key still works: the module finds the line to remove by the
+content of the key.
 
-**Full revoke pattern**: `state: absent` + `key: "{{ old_key }}"`. If you have
-several keys to revoke, either `loop:` over the keys to remove, or
-`exclusive: true` with the final list.
+</details>
 
-## 📚 Exercise 6 — Load the keys from a folder (`*.pub`)
+Finally, write `nettoyage.yml`, which deletes the carla and dan accounts from
+web1 with their home directory. Run it **twice**: the second run must show
+`changed=0`, with no error.
 
-Real pattern: every developer drops their public key into
-`files/users/<username>.pub`. The playbook loads them automatically.
+<details><summary>Answer</summary>
 
 ```yaml
-- name: Recuperer la liste des fichiers .pub
-  ansible.builtin.find:
-    paths: "{{ inventory_dir }}/../files/users"
-    patterns: '*.pub'
-  delegate_to: localhost
-  register: pub_keys
-
-- name: Provisionner chaque user avec sa cle
-  ansible.posix.authorized_key:
-    user: "{{ item.path | basename | regex_replace('\\.pub$', '') }}"
-    key: "{{ lookup('file', item.path) }}"
-    state: present
-  loop: "{{ pub_keys.files }}"
-  loop_control:
-    label: "{{ item.path | basename }}"
+---
+- name: Put web1 back in its initial state
+  hosts: web1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Remove carla and dan, with their home directory
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+        force: true
+      loop:
+        - carla
+        - dan
 ```
 
-🔍 **Observation**: Ansible **derives** the username from the file name
-(`alice.pub` → user `alice`). Adding a new key = just drop `carl.pub` in the
-folder, no need to modify the playbook.
+Without `force: true`, a run that closely follows an SSH login fails:
 
-## 📚 Exercise 7 — The trap: strict SSH permissions
-
-If you create `~/.ssh/authorized_keys` **manually** (or via `copy:`) with
-permissions that are too open, **SSH refuses** the key.
-
-```yaml
-# ❌ Bad: no strict mode
-- ansible.builtin.copy:
-    content: "ssh-ed25519 AAAA... alice@laptop\n"
-    dest: /home/alice/.ssh/authorized_keys
-    owner: alice
-    group: alice
-    # Default mode: 0644 → SSH REFUSES
-
-# ✅ Good
-- ansible.builtin.copy:
-    content: "ssh-ed25519 AAAA... alice@laptop\n"
-    dest: /home/alice/.ssh/authorized_keys
-    owner: alice
-    group: alice
-    mode: "0600"
+```text
+failed: [web1.lab] (item=dan) => {"ansible_loop_var": "item", "changed": false, "item": "dan", "msg": "userdel: user dan is currently used by process 6858\n", "name": "dan", "rc": 8}
 ```
 
-🔍 **Observation**: `~/.ssh/` must be **`0700`**, `~/.ssh/authorized_keys`
-**`0600`**. Otherwise `sshd` refuses silently (logs `Authentication refused: bad
-ownership or modes`). **`authorized_key:`** handles this automatically, one of
-the reasons to **prefer this module to a raw `copy:`**.
+That process is dan's `systemd --user`, started by his last login, which
+survives for a few seconds. `force: true` deletes the account anyway.
 
-## 🔍 Observations to note
-
-- **`ansible.posix.authorized_key:` module** (not builtin, collection required).
-- **`exclusive: true`** = replaces all keys (useful for mass revoke).
-- **`key_options:`** = SSH restrictions (`from=`, `command=`, `no-pty`).
-- **`lookup('file', ...)`** = load the key from a local file (control node).
-- **`subelements` pattern** = N users × M keys in a single task.
-- **`authorized_key:`** automatically handles the **strict SSH permissions**
-  (700/600).
-
-## 🤔 Reflection questions
-
-1. You want to **revoke** the key of a developer who leaves the team on 100
-   servers. Which pattern: `state: absent` + exact key, or `exclusive: true`
-   with the final list? Advantages of each?
-
-2. You give a **backup key** to an external script. How do you restrict it so
-   that it can **only** run `/usr/local/bin/backup.sh`? (combination of
-   `key_options:`).
-
-3. You have 50 developers and 10 servers. Should it be **`loop:` over the users**
-   or **`loop:` over the servers**? (hint: `subelements` + `delegate_to`).
+</details>
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+The challenge ([`challenge/README.md`](challenge/README.md)) asks you to set up
+three accesses on **db1.lab**: an unrestricted key, a key limited to a network
+and without a terminal, and a service key that only runs a script. The keys
+already in place must stay.
 
 ## 💡 Going further
 
-- **`manage_dir: false`**: do not create `~/.ssh/` automatically. To be used if
-  the home is on NFS or a shared FS that must manage its own permissions.
-- **`path:`**: force a custom path instead of `~/.ssh/authorized_keys`. For
-  cases where SSH looks for the keys elsewhere (custom sshd config).
-- **`validate_certs:`**: for keys from HTTPS URLs, TLS verification of the server.
-- **`git pull` + deployed key pattern**: the key provided by the module serves
-  an automated git pull. Combine with `key_options: command="git-shell -c"`.
-- **Lab 43 (sudoers)**: complement the SSH keys with the sudo rights.
+- `path:` writes the keys to a file other than `~/.ssh/authorized_keys`, when
+  sshd is configured to look for them elsewhere.
+- `manage_dir: false` leaves the `~/.ssh` directory as it is, for a home
+  directory managed by another tool.
+- `key:` also accepts a URL, such as `https://github.com/<account>.keys`,
+  which lists the public keys of a GitHub account.
 
-## 🔍 Linting with `ansible-lint`
+## 🔍 Lint with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running the check, have `ansible-lint` review your solution:
 
 ```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/modules-utilisateurs/authorized-key/lab.yml
-
-# Lint your challenge solution
+cd $ANSIBLE_TRAINING
 ansible-lint labs/modules-utilisateurs/authorized-key/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/modules-utilisateurs/authorized-key/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
+On a clean solution, the last line is:
 
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+```text
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Profile 'production' was required, and it passed.
+```
+
+## 🧹 Cleanup
+
+`dsoxlab clean modules-utilisateurs-authorized-key` removes what the course and
+the challenge set up: the carla and dan accounts on web1, alice's and bob's key
+files on db1, and the `essai/` directory.

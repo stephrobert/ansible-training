@@ -70,9 +70,15 @@ CONNUES_HORS_CONFIG = {
 
 
 def _variables_reconnues() -> set[str]:
-    """Ce que l'ansible-core installé reconnaît, d'après lui-même."""
+    """Ce que l'ansible-core installé reconnaît, d'après lui-même.
+
+    `-t all` ajoute aux réglages de base les options des plugins (callbacks,
+    connexions, become…). Sans lui, une variable réelle comme
+    `ANSIBLE_CALLBACK_RESULT_FORMAT` (callback default) ou
+    `ANSIBLE_SSH_VERBOSITY` (connexion ssh) passait pour inventée.
+    """
     out = subprocess.run(
-        ["ansible-config", "list"], capture_output=True, text=True, check=False
+        ["ansible-config", "list", "-t", "all"], capture_output=True, text=True, check=False
     ).stdout
     if not out:
         pytest.skip("ansible-config indisponible : impossible de valider les variables")

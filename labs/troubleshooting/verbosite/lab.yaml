@@ -1,12 +1,12 @@
 ---
 id: troubleshooting-verbosite
-title: "Verbosity levels and callback plugins"
-description: "Pick the -v level that matches the symptom, enable profile_tasks and YAML output (callback_result_format), and see what a missing no_log leaks."
+title: "Verbosity levels, callbacks and no_log"
+description: "Read an error from its Origin line, pick the -v level that matches the symptom, read the profile_tasks timings and the YAML output, and close every path through which a secret leaks: -v, a message, --diff."
 section: troubleshooting
 level: l2
 difficulty: intermediate
 lab_type: lab
-estimated_time: "40m"
+estimated_time: "45m"
 skills:
   - verbosity
   - callback-plugins

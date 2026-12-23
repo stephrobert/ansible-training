@@ -103,6 +103,3 @@ seulement db1.lab en état sans perdre votre travail, relancez
   toucher au contenu (rotation périodique).
 - **Précédence des secrets** : `vars_files:` > `defaults/main.yml` —
   attention aux collisions.
-- **`ansible-lint --profile production`** détecte les fichiers de
-  secrets non chiffrés et le manque de `no_log:` sur les tâches
-  sensibles.
