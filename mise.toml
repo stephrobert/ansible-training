@@ -13,8 +13,10 @@
 #             qui n'ont donc rien à faire ici.
 #
 # Ce que mise ne peut PAS gérer, et qui reste à la charge de la distribution :
-# libvirt, qemu-kvm (daemons + appartenance au groupe libvirt), à installer
-# avec le gestionnaire de paquets de la distribution.
+# libvirt, qemu-kvm (daemons + appartenance au groupe libvirt), le pool de
+# stockage libvirt `default`, et Terraform (dépôt officiel d'HashiCorp), dont
+# `dsoxlab provision` se sert pour créer les VMs. Le README en donne les
+# commandes, mesurées sur une Debian 13 neuve.
 #
 #   mise install     # installe toute la chaîne, versions pinées
 #   mise tasks       # liste les tâches
@@ -32,8 +34,11 @@
 # libvirt. La collection était bien déclarée dans requirements.yml, la
 # bibliothèque Python qu'elle importe ne l'était nulle part.
 #
-# Elle se compile (aucune wheel sur PyPI) : libvirt-dev et pkg-config doivent
-# être installés par la distribution, comme libvirt et qemu-kvm ci-dessus.
+# Elle se compile (aucune wheel sur PyPI) : pkg-config, libvirt-dev, gcc et
+# python3-dev doivent être installés par la distribution, comme libvirt et
+# qemu-kvm ci-dessus. Il manque l'un des quatre, et ansible-core ne s'installe
+# pas : « pkg-config binary is required », « Package libvirt was not found »,
+# « x86_64-linux-gnu-gcc » introuvable ou « Python.h: No such file ».
 #
 # hvac suit la même logique : les lookups de community.hashi_vault
 # (vault/integration-hashicorp) tournent sur le CONTRÔLEUR et l'importent.
@@ -106,11 +111,11 @@ ANSIBLE_TRAINING = "{{ config_root }}"
 
 [tasks.provision]
 description = "Monte les 4 VMs, prépare les managed nodes et rend le lab utilisable (hosts + ssh)"
-# `dsoxlab provision` crée des VMs NUES : cloud-init pose le compte et la clé,
-# rien de plus. Or les labs ciblent des managed nodes équipés : sans
-# python3-firewall, tout lab touchant au pare-feu échoue sur « Failed to import
-# the required Python library (firewall) ». Mesuré : 133 tests en échec sans
-# cette étape, 17 avec.
+# `dsoxlab provision` crée des VM que son cloud-init équipe déjà en partie
+# (comptes, firewalld, python3-firewall, lvm2, sshd et firewalld actifs). Les
+# labs supposent en plus chrony, les paquets Python des modules, /etc/hosts,
+# SELinux en enforcing et le fuseau horaire : c'est le playbook
+# bootstrap/prepare-managed-nodes.yml.
 #
 # Le contrat dsoxlab n'a pas de crochet post-provision : le dépôt enchaîne donc
 # lui-même. `dsoxlab provision` seul reste valide, il laisse juste les nodes
@@ -124,14 +129,14 @@ description = "Monte les 4 VMs, prépare les managed nodes et rend le lab utilis
 # et `mise run setup-ssh` ; pour défaire : `mise run remove-hosts` / `remove-ssh`.
 run = [
     "dsoxlab provision",
-    "ansible-playbook -i inventory/hosts.yml labs/bootstrap/prepare-managed-nodes/playbook.yml",
+    "ansible-playbook -i inventory/hosts.yml bootstrap/prepare-managed-nodes.yml",
     "./scripts/manage-hosts.sh add",
     "./scripts/manage-ssh-config.sh add",
 ]
 
 [tasks.bootstrap-nodes]
 description = "Rejoue seulement la préparation des managed nodes (sans re-provisionner)"
-run = "ansible-playbook -i inventory/hosts.yml labs/bootstrap/prepare-managed-nodes/playbook.yml"
+run = "ansible-playbook -i inventory/hosts.yml bootstrap/prepare-managed-nodes.yml"
 
 [tasks.setup-hosts]
 description = "Rend les noms du lab résolvables (/etc/hosts)"

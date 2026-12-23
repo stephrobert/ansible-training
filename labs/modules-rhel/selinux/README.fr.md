@@ -74,7 +74,9 @@ ansible db1.lab -b -m shell -a "rm -rf /var/www/myapp; mkdir -p /var/www/myapp"
           policy : {{ ansible_selinux.type | default('unknown') }}
 ```
 
-🔍 **Observation** : `Enforcing` sur AlmaLinux par défaut. Les facts
+🔍 **Observation** : une AlmaLinux installée démarre en `Enforcing`. Sur
+db1.lab, vous lisez `Permissive` : le lab a désactivé la protection, et c'est à
+vous de la remettre dans le challenge. Les facts
 `ansible_selinux.*` sont collectés automatiquement (`gather_facts: true`).
 
 **3 modes possibles** :
@@ -274,8 +276,7 @@ Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+test
   8118, 8123, 10001-10010). Tout autre port doit être étiqueté, sinon le bind
   échoue sur « Permission denied ». Attention au piège : **8080 marche déjà
   sans rien faire** (il est dans `http_cache_port_t`), donc ce n'est pas un bon
-  exemple. Le lab `premiers-pas/premier-playbook` utilise 8888, qui lui est
-  vraiment refusé par défaut. Vérifiez la politique de votre machine :
+  exemple. 8888, lui, est vraiment refusé par défaut. Vérifiez la politique de votre machine :
   `semanage port -l | grep -E '^http_(port|cache_port)_t'`.
 - **`audit2allow -a`** : générer un **module SELinux custom** depuis les
   violations loguées. Outil de **dépannage** — pas de production aveugle.

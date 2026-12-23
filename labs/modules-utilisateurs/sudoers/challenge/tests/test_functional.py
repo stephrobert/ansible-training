@@ -26,6 +26,7 @@ def host():
     "lab-rhce-alice-as-deploy",
 ])
 def test_sudoers_file_exists_with_perms(host, name):
+    _garde_visudo_global_validation(host)
     f = host.file(f"/etc/sudoers.d/{name}")
     assert f.exists, message(
         en=f"/etc/sudoers.d/{name} is missing. The three rules are three "
@@ -52,6 +53,7 @@ def test_sudoers_file_exists_with_perms(host, name):
 
 
 def test_alice_full_sudo(host):
+    _garde_visudo_global_validation(host)
     content = host.file("/etc/sudoers.d/lab-rhce-alice").content_string
     assert content.startswith("alice ALL="), message(
         en=f"The rule does not start with « alice ALL= » (seen: "
@@ -78,6 +80,7 @@ def test_alice_full_sudo(host):
 
 
 def test_ops_team_nopasswd(host):
+    _garde_visudo_global_validation(host)
     content = host.file("/etc/sudoers.d/lab-rhce-ops-team").content_string
     assert content.startswith("%ops-team ALL="), message(
         en="The rule does not start with « %ops-team ALL= ». The percent sign "
@@ -104,6 +107,7 @@ def test_bob_member_of_ops_team(host):
     Sans cette appartenance, la règle de groupe est provisionnée mais
     inopérante pour lui.
     """
+    _garde_visudo_global_validation(host)
     assert host.group("ops-team").exists, message(
         en="The ops-team group does not exist. It comes before the sudo rule: "
            "a rule on a group nobody belongs to grants nothing.",
@@ -121,6 +125,7 @@ def test_bob_member_of_ops_team(host):
 
 
 def test_alice_runas_deploy(host):
+    _garde_visudo_global_validation(host)
     content = host.file("/etc/sudoers.d/lab-rhce-alice-as-deploy").content_string
     assert "alice ALL=(deploy)" in content, message(
         en="The rule does not carry « alice ALL=(deploy) ». The identity "
@@ -146,7 +151,10 @@ def test_alice_runas_deploy(host):
     )
 
 
-def test_visudo_global_validation(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_visudo_global_validation(host):
     """visudo -cf doit retourner 0 — pas de regle cassee dans /etc/sudoers."""
     cmd = host.run("sudo visudo -cf /etc/sudoers")
     assert cmd.rc == 0, message(

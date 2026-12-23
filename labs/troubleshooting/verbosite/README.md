@@ -1,277 +1,470 @@
-# Lab 89 — Progressive verbosity (`-v` to `-vvvv`) and callback plugins
+# Verbosity levels, callbacks and `no_log`
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Landing directly on this lab without the previous ones?**
+> Every lab in this repository is **self-contained**. Single prerequisite: the
+> 4 lab VMs must answer the Ansible ping.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
 > ansible all -m ansible.builtin.ping   # → 4 "pong" expected
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> If not, run `mise install && dsoxlab provision` at the root of the repo (see
+> the [root README](../../../README.md#-quick-start) for details).
 
-## 🧠 Recap
+## 🧠 Reminder
 
-🔗 [**Ansible verbosity: -v / -vv / -vvv / -vvvv**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/troubleshooting/verbosite-vvv/) (in French)
+🔗 [**Ansible verbosity: -v / -vv / -vvv / -vvvv**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/troubleshooting/verbosite-vvv/)
 
-When a playbook fails, **the verbosity flags** are your first tools. Each level opens a new notch of information:
+Each `v` added to `ansible-playbook` displays more information:
 
-| Flag | Provides |
+| Option | What it adds |
 | --- | --- |
-| `-v` | Enriched task results |
-| `-vv` | Actual arguments passed to the module (post-Jinja2-template) |
-| `-vvv` | SSH connection details, module tmp path on the target |
-| `-vvvv` | Connection plugin internals, raw scp/sftp, ControlMaster |
+| none | the state of each task (`ok`, `changed`, `failed`); on an error, the `Origin:` lines |
+| `-v` | the full result of each task, and the configuration file in use |
+| `-vv` | the `task path:` line (file and line) of each task, and the Ansible version |
+| `-vvv` | the exact SSH command, and the raw return of the module |
+| `-vvvv` | the plugins loaded and the launch options, before the first play |
 
-On top of that, **callback plugins** like `ansible.posix.profile_tasks` measure the **time per task** without touching the playbook code. Mastering these two levers solves 80% of production errors.
+No level shows the arguments a module receives: that takes
+`ANSIBLE_INJECT_INVOCATION=true`, with `-vvv`.
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Choose** the right `-v` level based on the symptom (Jinja variable vs SSH vs other).
-2. **Enable** a `profile_tasks` callback via `ansible.cfg` to measure performance.
-3. **Distinguish** the **post-template** arguments (`-vv`) from the SSH connections (`-vvv`).
-4. **Enable** `callback_result_format = yaml` for readable multi-line output.
-5. **Leak a secret** by accident **and** understand why `no_log: true` is mandatory.
+1. Read an error from its `Origin:` lines, with no option.
+2. Pick the verbosity level that answers your question.
+3. Display the arguments a module receives.
+4. Read a connection error with `-vvv`.
+5. Find who enables the `profile_tasks` and `timer` callbacks, and read their
+   timings.
+6. Display results in YAML.
+7. Hide a secret with `no_log: true`, on every task that handles it.
 
 ## 🔧 Preparation
 
+The exercises happen in an `essai/` directory of the lab. The lab cleanup
+removes it.
+
 ```bash
-cd $ANSIBLE_TRAINING
-ansible all -m ansible.builtin.ping
-ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/lab89-* state=absent" 2>&1 | tail -2
+cd $ANSIBLE_TRAINING/labs/troubleshooting/verbosite
+mkdir essai
+cd essai
 ```
 
-## ⚙️ Target tree layout
+Every command of the course runs from this directory. The paths shown in the
+outputs are shortened to `…/essai/`.
 
-```text
-labs/troubleshooting/verbosite/
-├── README.md                       ← this file (guided tutorial)
-├── ansible.cfg                     ← (to create in exercise 4)
-└── challenge/
-    ├── README.md                   ← challenge brief with skeleton
-    └── tests/
-        └── test_verbosite.py       ← pytest+testinfra tests
-```
+## 📚 Exercise 1: read an error with no option
 
-The learner writes `lab.yml` (over the exercises) and `challenge/solution.yml` themselves.
-
-## 📚 Exercise 1 — Trigger a Jinja2 error and observe it with `-v`
-
-Create a `lab.yml` with a **misnamed variable**:
+Create `erreur.yml`:
 
 ```yaml
 ---
-- name: Lab 89 — debug verbosité
+- name: Read an error
   hosts: db1.lab
   gather_facts: false
   vars:
-    db_user: "appuser"
+    service_name: chronyd
   tasks:
-    - name: Erreur volontaire — variable inexistante
+    - name: Display the service
       ansible.builtin.debug:
-        msg: "User: {{ db_use }}"     # ← intentional typo (db_use instead of db_user)
+        msg: "Service: {{ service_nam }}"
 ```
 
-Run in normal mode:
+The variable name is misspelled on the last line. **Before running the
+playbook**, predict the line number the error will point to. Then run it, with
+no option at all:
 
 ```bash
-ansible-playbook labs/troubleshooting/verbosite/lab.yml
+ansible-playbook erreur.yml
 ```
 
-Typical output:
+<details><summary>Answer</summary>
+
+Shortened output:
 
 ```text
-fatal: [db1.lab]: FAILED! => {"msg": "The task includes an option with an undefined variable. The error was: 'db_use' is undefined..."}
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': 'service_nam' is undefined
+
+Task failed.
+Origin: …/essai/erreur.yml:8:7
+...
+<<< caused by >>>
+
+Finalization of task args for 'ansible.builtin.debug' failed.
+Origin: …/essai/erreur.yml:9:7
+...
+<<< caused by >>>
+
+Error while resolving value for 'msg': 'service_nam' is undefined
+Origin: …/essai/erreur.yml:10:14
+
+ 8     - name: Display the service
+ 9       ansible.builtin.debug:
+10         msg: "Service: {{ service_nam }}"
+                ^ column 14
 ```
 
-🔍 **Observation**: without `-v`, the message says **where** it breaks but **not** what the variable contained before templating. Not enough for more complex Jinja2 cases.
+Three `Origin:` lines, from the widest to the most precise: the task (line 8),
+the module (line 9), then the faulty value (line 10, column 14). The last one
+tells you where to fix. The message also names the unknown variable:
+`'service_nam' is undefined`.
 
-## 📚 Exercise 2 — See resolved variables with `-vv`
+</details>
 
-```bash
-ansible-playbook labs/troubleshooting/verbosite/lab.yml -vv
-```
+Fix the variable name and run again. The task displays
+`"msg": "Service: chronyd"`.
 
-Additional output:
+## 📚 Exercise 2: find the line of each task with `-vv`
 
-```text
-task path: $ANSIBLE_TRAINING/labs/troubleshooting/verbosite…/lab.yml:7
-The error appears to be in '…': line 7, column 7
-…
-TASK [Erreur volontaire — variable inexistante] ***
-fatal: [db1.lab]: FAILED! => {"msg": "...db_use is undefined..."}
-```
-
-🔍 **Observation**: `-vv` adds the **file:line path** and the **actual arguments** passed to each module. It is the **everyday default** level when developing a playbook.
-
-## 📚 Exercise 3 — Diagnose an SSH failure with `-vvv`
-
-Modify `lab.yml` to target a nonexistent host:
-
-```yaml
-- name: Échec SSH volontaire
-  hosts: nonexistent.lab
-  gather_facts: false
-  tasks:
-    - ansible.builtin.ping:
-```
-
-Run:
-
-```bash
-ansible-playbook labs/troubleshooting/verbosite/lab.yml -vvv
-```
-
-Typical output:
-
-```text
-ESTABLISH SSH CONNECTION FOR USER: ansible
-SSH: EXEC ssh -C -o ControlMaster=auto -o ControlPersist=60s …
-ssh: Could not resolve hostname nonexistent.lab: Name or service not known
-```
-
-🔍 **Observation**: `-vvv` shows the **exact SSH command** Ansible runs. Reproduce it by hand with `ssh -vvv user@host` to bypass Ansible entirely. It is the **essential** level for diagnosing network issues.
-
-## 📚 Exercise 4 — Enable the `profile_tasks` callback
-
-Create `ansible.cfg` at the lab root:
-
-```ini
-[defaults]
-callback_result_format = yaml
-callbacks_enabled = ansible.posix.profile_tasks, ansible.posix.timer
-
-[callback_profile_tasks]
-task_output_limit = 10
-```
-
-With a playbook that runs several tasks:
+`Origin:` lines only show up on an error. Create `arguments.yml`, which the next
+exercises use too:
 
 ```yaml
 ---
-- hosts: db1.lab
+- name: See the arguments of a module
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    conf_name: chrony
+  tasks:
+    - name: Read the configuration file
+      ansible.builtin.stat:
+        path: "/etc/{{ conf_name }}.conf"
+      register: conf
+
+    - name: Display its size
+      ansible.builtin.debug:
+        msg: "Size: {{ conf.stat.size }}"
+```
+
+Run it with `-vv`. Which line shows up under each `TASK`, and which numbers does
+it carry?
+
+<details><summary>Answer</summary>
+
+Shortened output:
+
+```text
+Using /home/.../ansible-training/ansible.cfg as config file
+...
+TASK [Read the configuration file] *********************************************
+task path: …/essai/arguments.yml:8
+...
+TASK [Display its size] ********************************************************
+task path: …/essai/arguments.yml:13
+```
+
+`task path:` gives the file and the line of each task, even when everything
+goes well: lines 8 and 13. The `Using … as config file` line shows up as early
+as `-v`: it tells which `ansible.cfg` was read.
+
+</details>
+
+## 📚 Exercise 3: see the arguments a module receives
+
+The `stat` task receives a path built with a variable. **Predict** the exact
+value of `path` the module receives.
+
+Run `arguments.yml` with `-vvv`, and look for `module_args` in the output:
+
+```bash
+ansible-playbook arguments.yml -vvv | grep -c module_args
+```
+
+The count is `0`: even with `-vvv`, Ansible does not display the arguments of
+the module. Run the same command again with the environment variable
+`ANSIBLE_INJECT_INVOCATION=true` in front of it, then read the `module_args`
+block of the first task.
+
+<details><summary>Answer</summary>
+
+```bash
+ANSIBLE_INJECT_INVOCATION=true ansible-playbook arguments.yml -vvv
+```
+
+Shortened output:
+
+```text
+ok: [db1.lab] => {
+    "changed": false,
+    "invocation": {
+        "module_args": {
+            "checksum_algorithm": "sha1",
+            "follow": false,
+            "get_attributes": true,
+            "get_checksum": true,
+            "get_mime": true,
+            "get_selinux_context": false,
+            "path": "/etc/chrony.conf"
+        }
+    },
+```
+
+The module received `/etc/chrony.conf`: the variable was replaced before
+sending. You also see the options you did not write, with their default value.
+With `-vv` instead of `-vvv`, the `invocation` block does not show up, even with
+the variable.
+
+</details>
+
+## 📚 Exercise 4: read a connection error with `-vvv`
+
+Run a `ping` towards a machine that does not exist. The comma after the name
+tells Ansible this is a list of machines, not an inventory file:
+
+```bash
+ansible all -i absent.lab, -m ansible.builtin.ping -vvv
+```
+
+In the output, find the `ssh` command Ansible ran, then the error `ssh` sent
+back.
+
+<details><summary>Answer</summary>
+
+Shortened output:
+
+```text
+<absent.lab> ESTABLISH SSH CONNECTION FOR USER: ansible
+<absent.lab> SSH: EXEC ssh -o ControlMaster=auto -o ControlPersist=60s ...
+<absent.lab> (255, b'', b'ssh: Could not resolve hostname absent.lab: Name or service not known\r\n')
+...
+absent.lab | UNREACHABLE! => {
+    "changed": false,
+    "msg": "Task failed: Failed to connect to the host via ssh: ssh: Could not resolve hostname absent.lab: Name or service not known",
+    "unreachable": true
+}
+```
+
+The `SSH: EXEC` line gives the exact command. The next line gives the return
+code of `ssh` (255) and its message. Here, the name does not resolve: the
+problem is DNS, not the key nor the account. Running `ssh absent.lab` by hand
+gives the same error, without Ansible.
+
+</details>
+
+## 📚 Exercise 5: the `profile_tasks` and `timer` callbacks
+
+Run `arguments.yml` with no option, and look at the end of the output.
+
+<details><summary>Answer</summary>
+
+Shortened output:
+
+```text
+TASKS RECAP ********************************************************************
+...
+Read the configuration file --------------------------------------------- 0.22s
+Display its size -------------------------------------------------------- 0.02s
+PLAYBOOK RECAP *****************************************************************
+Playbook run took 0 days, 0 hours, 0 minutes, 0 seconds
+```
+
+`TASKS RECAP` comes from the `profile_tasks` callback: it ranks the tasks from
+the slowest to the fastest. `PLAYBOOK RECAP` comes from the `timer` callback,
+which gives the total duration.
+
+</details>
+
+You did not enable them. **Find who did** with
+`ansible-config dump --only-changed`, which lists every changed setting with
+where it comes from. Filter its output on `CALLBACKS`.
+
+<details><summary>Answer</summary>
+
+```bash
+ansible-config dump --only-changed | grep CALLBACKS
+```
+
+```text
+CALLBACKS_ENABLED(/home/.../ansible-training/ansible.cfg) = ['ansible.posix.profile_tasks', 'ansible.posix.timer']
+```
+
+It is the `callbacks_enabled` line of the repository's `ansible.cfg`.
+
+</details>
+
+The `ANSIBLE_CALLBACKS_ENABLED` variable replaces this setting for one command.
+Run `arguments.yml` again with `ANSIBLE_CALLBACKS_ENABLED=ansible.posix.timer`
+in front of the command. **Predict** which of the two recaps disappears.
+
+<details><summary>Answer</summary>
+
+`TASKS RECAP` disappears, and so does the time shown under each `TASK`:
+`profile_tasks` is no longer loaded. `PLAYBOOK RECAP` stays. Do not give this
+variable an empty value: ansible-core 2.21.7 then stops on
+`A non-empty plugin name is required.`
+
+</details>
+
+## 📚 Exercise 6: display results in YAML
+
+Create `lignes.yml`:
+
+```yaml
+---
+- name: Read a long output
+  hosts: db1.lab
   gather_facts: false
   tasks:
-    - ansible.builtin.shell: sleep 2
+    - name: List two files
+      ansible.builtin.command: ls /etc/hostname /etc/chrony.conf
+      register: listing
       changed_when: false
-    - ansible.builtin.shell: sleep 1
-      changed_when: false
-    - ansible.builtin.ping:
+
+    - name: Display the lines
+      ansible.builtin.debug:
+        var: listing.stdout_lines
 ```
 
-Run:
+Run it with `-v`: the result of `command` fits on a single line, in JSON. The
+format changes with `callback_result_format = yaml` in the `[defaults]` section
+of an `ansible.cfg`, or for one command with the
+`ANSIBLE_CALLBACK_RESULT_FORMAT=yaml` variable. Run it again with `-v` and this
+variable.
 
-```bash
-ANSIBLE_CONFIG=labs/troubleshooting/verbosite/ansible.cfg \
-  ansible-playbook labs/troubleshooting/verbosite/lab.yml
-```
+In the result of `command`, what is `stdout_lines`? Is the
+`listing.stdout_lines` variable empty for all that?
 
-Output at the end of the run:
+<details><summary>Answer</summary>
 
-```text
-TASK execution time:
-   1.    sleep 2 ──────────────── 2.05s
-   2.    sleep 1 ──────────────── 1.04s
-   3.    ping ──────────────────── 0.82s
-Playbook run took 0 days, 0 hours, 0 minutes, 4 seconds
-```
-
-🔍 **Observation**: `profile_tasks` sorts tasks by descending duration. **Essential** for spotting the slowest tasks on a production fleet. The `timer` callback adds the playbook's **total time**.
-
-## 📚 Exercise 5 — `callback_result_format = yaml` for readable output
-
-Without the `yaml` callback, a complex `set_fact` shows:
-
-```text
-ok: [db1.lab] => {"ansible_facts": {"my_data": [{"name": "alice", "age": 30}, {"name": "bob", "age": 25}]}}
-```
-
-With `callback_result_format = yaml`:
-
-```yaml
-ok: [db1.lab] => 
-  ansible_facts:
-    my_data:
-      - name: alice
-        age: 30
-      - name: bob
-        age: 25
-```
-
-🔍 **Observation**: **multi-line** output, human-readable, ideal for debugging. Enable it by default in `ansible.cfg`.
-
-## 📚 Exercise 6 — The `-v` trap that leaks a secret
-
-With this playbook (without `no_log:`):
-
-```yaml
-- ansible.builtin.shell: 'echo "Secret token: super_secret_token_42"'
-  register: out
-- debug: var=out.stdout
-```
-
-Run with `-v`:
-
-```bash
-ansible-playbook lab.yml -v
-```
-
-Output:
+Shortened output:
 
 ```text
 ok: [db1.lab] =>
-  out.stdout: "Secret token: super_secret_token_42"
+    changed: false
+    ...
+    stdout: |-
+        /etc/chrony.conf
+        /etc/hostname
+    stdout_lines: <omitted>
+TASK [Display the lines] *******************************************************
+ok: [db1.lab] =>
+    listing.stdout_lines:
+    - /etc/chrony.conf
+    - /etc/hostname
 ```
 
-🔍 **Crucial observation**: **`-v` can reveal secrets** in the output. **Always** add **`no_log: true`** on tasks that handle credentials:
+In YAML, `stdout_lines` shows as `<omitted>` so as not to repeat `stdout`. The
+variable does hold the list: the `debug` task displays it.
+
+</details>
+
+## 📚 Exercise 7: hide a secret with `no_log`
+
+Create `secret.yml`. The first task already carries `no_log: true`:
 
 ```yaml
-- ansible.builtin.shell: 'echo "Secret token: super_secret_token_42"'
-  register: out
-  no_log: true                  # ← blocks the output under -v
+---
+- name: Handle a password
+  hosts: db1.lab
+  gather_facts: false
+  vars:
+    password: mdp-exercice-1234
+  tasks:
+    - name: Read the password
+      ansible.builtin.command: echo "{{ password }}"
+      register: read_back
+      changed_when: false
+      no_log: true
+
+    - name: Display what was read
+      ansible.builtin.debug:
+        var: read_back.stdout
 ```
 
-## 🔍 Observations to note
+**Predict**: with `-v`, does the password show up in the output? Run it to
+check.
 
-- **`-v`** = everyday dev level to see detailed results.
-- **`-vv`** = file path + templated args. Jinja2 bug → use `-vv`.
-- **`-vvv`** = exact SSH command. Network / connection bug → use `-vvv`.
-- **`-vvvv`** = connection plugin internals. Very rare, mostly for ControlMaster.
-- **Callbacks**: `profile_tasks` + `timer` + `callback_result_format=yaml` in `ansible.cfg`.
-- **`no_log: true`** systematically on any task handling a secret.
+<details><summary>Answer</summary>
 
-## 🤔 Reflection questions
+```text
+TASK [Read the password] *******************************************************
+ok: [db1.lab] => {"censored": "the output has been hidden due to the fact that 'no_log: true' was specified for this result", "changed": false}
+TASK [Display what was read] ***************************************************
+ok: [db1.lab] => {
+    "read_back.stdout": "mdp-exercice-1234"
+}
+```
 
-1. At which verbosity level do you see the **Jinja2-substituted arguments**?
-2. Why is `-vvvv` rarely useful in production?
-3. What happens if `no_log: true` is placed on the **module** instead of the **task**?
-4. How do you **disable colors** in the output for a CI log? (Hint: `ANSIBLE_FORCE_COLOR=0` or `--no-color`).
+The password shows up, even without `-v`. `no_log: true` hides the result of
+its own task, not the variable saved by `register:`. The `debug` task that
+displays it has no `no_log`.
+
+</details>
+
+Fix the playbook so that the password no longer shows up, even with `-vvv`.
+`no_log:` goes at the task level, next to `name:`, never among the arguments of
+the module.
+
+<details><summary>Answer</summary>
+
+Add `no_log: true` to the `debug` task. It then displays:
+
+```text
+ok: [db1.lab] => {"censored": "the output has been hidden due to the fact that 'no_log: true' was specified for this result"}
+```
+
+</details>
+
+A secret also leaks through `--diff`. A `copy` task that writes a secret into a
+file shows, with `--diff`, the line added to the file, even without `-v`. The
+rule is therefore the same for all of them: `no_log: true` on every task that
+handles the secret.
+
+## 🔍 Things to remember
+
+- With no option, an error gives its `Origin:` lines: the last one points to the
+  faulty value, with its line and column.
+- `-v` tells which `ansible.cfg` was read; `-vv` gives the line of each task
+  (`task path:`).
+- `-vvv` gives the exact SSH command: the first level to try for a connection
+  problem.
+- The arguments a module receives take `ANSIBLE_INJECT_INVOCATION=true` with
+  `-vvv`.
+- `ansible-config dump --only-changed` tells where each setting comes from.
+- `no_log: true` only hides the result of its own task: put it on every task
+  that handles the secret.
+
+## 🤔 Questions to think about
+
+1. A playbook fails with `Permission denied (publickey)`. Which verbosity level
+   do you try first, and which line do you read?
+2. Why should a CI that publishes its logs be as wary of `--diff` as of `-v`?
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md): create a playbook with **3 tasks measured** by `profile_tasks` that drops a timing file on `db1.lab`.
+See [`challenge/README.md`](challenge/README.md): repair a playbook that writes
+a token on db1, without any output showing it.
 
-## 💡 Going further
+## 🔍 Lint with `ansible-lint`
 
-- **Lab 90**: interactive `(debug)` REPL debugger.
-- **Lab 91**: broken idempotence + forks/pipelining tuning.
-- **`ANSIBLE_DEBUG=1` variable**: Ansible engine debug (very verbose).
-- **`ANSIBLE_KEEP_REMOTE_FILES=1`**: keeps the modules on the target for inspection (lab 91).
-
-## 🔍 Linting with `ansible-lint`
-
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before the check, validate your `challenge/solution.yml`:
 
 ```bash
-ansible-lint labs/troubleshooting/verbosite/lab.yml
+cd $ANSIBLE_TRAINING
 ansible-lint labs/troubleshooting/verbosite/challenge/solution.yml
-ansible-lint --profile production labs/troubleshooting/verbosite/challenge/solution.yml
 ```
 
 If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices.
+follows its rules.
+
+## 🧹 Cleanup
+
+The course changed nothing on db1: all its tasks only read. The lab cleanup
+removes the `essai/` directory and what the challenge set up:
+
+```bash
+dsoxlab clean troubleshooting-verbosite
+```
+
+## 💡 Going further
+
+- `ANSIBLE_SSH_VERBOSITY=3`, with `-vvv`, makes `ssh` itself talk: its `debug1:`
+  lines show up in the output.
+- `ANSIBLE_DEBUG=1` turns on the debug mode of ansible-core. The output is very
+  large: redirect it to a file.
+- `ANSIBLE_KEEP_REMOTE_FILES=1` leaves the modules on the target, to inspect
+  the one that fails.

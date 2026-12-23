@@ -22,14 +22,7 @@ provisioner:
   name: ansible
 
 verifier:
-  # testinfra à la place d'ansible : les assertions quittent verify.yml
-  # pour des tests Python dans molecule/default/tests/. Molecule lance
-  # alors pytest en lui passant l'inventaire du scénario, et chaque test
-  # reçoit l'instance via la fixture « host ».
-  #
-  # Ce qu'on y gagne : la puissance de pytest (paramétrage, fixtures,
-  # -k, assertions introspectées). Ce qu'on y perd : une dépendance et un
-  # second langage dans le dépôt. verify.yml reste le bon choix par
-  # défaut ; testinfra se justifie quand les assertions deviennent
-  # combinatoires, comme la paramétrisation ci-dessous le montre.
-  name: testinfra
+  # À vous : le verifier qui remplace verify.yml par des tests Python
+  # rangés dans molecule/default/tests/. Molecule lance alors pytest en
+  # lui passant l'inventaire du scénario.
+  name: ???

@@ -361,11 +361,9 @@ def lab_inventory_args(test_file):
     args = ["-i", str(resolved.relative_to(REPO_ROOT))]
     if resolved.is_relative_to(REPO_ROOT / "solution"):
         vault_pass = REPO_ROOT / ".vault-pass"
-        if not vault_pass.is_file():
-            pytest.skip(
-                f"[{lab_name}] inventaire de référence chiffré mais .vault-pass "
-                "absent : impossible de le lire."
-            )
+        # Sans .vault-pass, la référence chiffrée ne peut pas servir :
+        # l'inventaire absent est un travail non fait, qui échoue.
+        _exiger_le_travail(lab_name, "inventory/")
         args += ["--vault-password-file", str(vault_pass.relative_to(REPO_ROOT))]
     return args
 
@@ -1316,7 +1314,8 @@ def lab_playbook(test_file):
 
     Returns:
         (Path absolu du playbook, list d'args vault à passer à ansible-playbook).
-        Skippe le module si aucune des deux solutions n'est jouable.
+        Échoue si le travail manque et que la référence ne peut pas servir
+        (pas de .vault-pass) ; skippe si aucune solution n'existe.
     """
     lab_root = _find_lab_root(Path(test_file))
     if lab_root is None:
@@ -1330,11 +1329,9 @@ def lab_playbook(test_file):
     reference = REPO_ROOT / "solution" / lab_name / "solution.yml"
     vault_pass = REPO_ROOT / ".vault-pass"
     if reference.is_file():
-        if not vault_pass.is_file():
-            pytest.skip(
-                f"[{lab_name}] solution de référence chiffrée mais .vault-pass "
-                "absent : impossible de la rejouer."
-            )
+        # Sans .vault-pass, la référence chiffrée ne peut pas servir : le
+        # playbook absent de challenge/ est un travail non fait, qui échoue.
+        _exiger_le_travail(lab_name, "challenge/solution.yml")
         return reference, [
             "--vault-password-file", str(vault_pass.relative_to(REPO_ROOT))
         ]
@@ -1352,6 +1349,29 @@ def lab_playbook(test_file):
         f"[{lab_name}] ni challenge/solution.yml (votre travail), ni "
         f"solution/{lab_name}/solution.yml (référence), ni playbook.yml "
         "(lab démo) : rien à rejouer."
+    )
+
+
+def _exiger_le_travail(lab_name, chemin):
+    """Échoue quand le travail manque et que la référence ne peut pas compter.
+
+    Même règle que `lab_artifact` : la référence n'a pu servir que si
+    `.vault-pass` est présent, puisqu'elle est chiffrée. Sans lui (l'apprenant,
+    ou le premier check de `valider-labs.py`), un fichier absent de challenge/
+    est un travail non fait. Le test doit alors échouer en le disant, pas se
+    mettre en skip : un skip ne note rien, et le lab paraissait non mesuré au
+    lieu de non fait.
+    """
+    if (REPO_ROOT / ".vault-pass").exists():
+        return
+    pytest.fail(
+        message(
+            en=f"[{lab_name}] {chemin} is missing: write it "
+            "(see challenge/README.md).",
+            fr=f"[{lab_name}] {chemin} est absent : écrivez-le "
+            "(voir challenge/README.md).",
+        ),
+        pytrace=False,
     )
 
 
@@ -1376,6 +1396,7 @@ def lab_solution_text(test_file, name="solution.yml"):
     learner = lab_root / "challenge" / name
     if learner.exists():
         return learner.read_text(encoding="utf-8")
+    _exiger_le_travail(lab_name, f"challenge/{name}")
 
     reference = REPO_ROOT / "solution" / lab_name / name
     if not reference.is_file():
@@ -1447,6 +1468,7 @@ def lab_script(test_file, name="solution.sh"):
     learner = lab_root / "challenge" / name
     if learner.exists():
         return learner
+    _exiger_le_travail(lab_name, f"challenge/{name}")
 
     reference = REPO_ROOT / "solution" / lab_name / name
     if not reference.is_file():

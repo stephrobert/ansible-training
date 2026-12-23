@@ -36,10 +36,18 @@ def _git(*args):
 @pytest.fixture(scope="module")
 def solution_executed():
     """Vide challenge/work/ puis exécute réellement le script de l'apprenant."""
+    # Un travail absent est un échec, pas un skip : tout skipper faisait
+    # croire à un poste mal préparé, et le lab ne se mesurait jamais.
     if not SOLUTION.is_file():
-        pytest.skip(
-            "challenge/solution.sh manquant : écrivez le script de release "
-            "(voir challenge/README.md)"
+        pytest.fail(
+            message(
+                en='challenge/solution.sh is missing: write the release script (see challenge/README.md)',
+                fr=(
+                    "challenge/solution.sh manquant : écrivez le script de release "
+                    "(voir challenge/README.md)"
+                ),
+            ),
+            pytrace=False,
         )
     if WORK.exists():
         shutil.rmtree(WORK)

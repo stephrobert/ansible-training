@@ -40,6 +40,8 @@ def _sshd_config(host) -> str:
 
 
 def test_permit_root_login_disabled(host):
+    _garde_sshd_running(host)
+    _garde_sshd_config_valide(host)
     content = _sshd_config(host)
     assert "PermitRootLogin no" in content, message(
         en="sshd_config must contain 'PermitRootLogin no' (lineinfile + regexp + validate).",
@@ -57,6 +59,8 @@ def test_permit_root_login_disabled(host):
 
 def test_max_auth_tries_3(host):
     """MaxAuthTries doit valoir 3 dans la config EFFECTIVE, pas dans un commentaire."""
+    _garde_sshd_running(host)
+    _garde_sshd_config_valide(host)
     conf = _sshd_effectif(host)
     assert conf.get("maxauthtries") == ["3"], message(
         en="sshd must load « MaxAuthTries 3 ». Seen in `sshd -T`: "
@@ -71,6 +75,8 @@ def test_max_auth_tries_3(host):
 
 def test_allow_users_ansible(host):
     """AllowUsers doit être EFFECTIF et porter le compte du lab."""
+    _garde_sshd_running(host)
+    _garde_sshd_config_valide(host)
     conf = _sshd_effectif(host)
     autorises = " ".join(conf.get("allowusers", [])).split()
     assert autorises == ["ansible"], message(
@@ -88,7 +94,10 @@ def test_allow_users_ansible(host):
     )
 
 
-def test_sshd_config_valide(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_sshd_config_valide(host):
     """sshd -t doit retourner 0 (config syntactiquement valide)."""
     cmd = host.run("sudo sshd -t")
     assert cmd.rc == 0, message(
@@ -99,7 +108,10 @@ def test_sshd_config_valide(host):
     )
 
 
-def test_sshd_running(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_sshd_running(host):
     svc = host.service("sshd")
     assert svc.is_running, message(
         en="The sshd service must still be active after the changes.",

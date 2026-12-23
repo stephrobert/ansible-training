@@ -111,7 +111,10 @@ def _sources_chronyd(host):
 # ----------------------------------------------------------------------
 
 
-def test_chronyd_reste_installe_actif_et_active(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_chronyd_reste_installe_actif_et_active(host):
     """chrony reste installé, chronyd démarré ET activé au boot.
 
     Ce test ne discrimine rien (il est déjà vert au départ) : c'est un
@@ -151,6 +154,7 @@ def test_chrony_conf_porte_la_signature_du_role(host):
     chrony.conf livré par AlmaLinux : les trouver prouve que le fichier a été
     remplacé par le rôle, et non édité par un lineinfile posé à côté.
     """
+    _garde_chronyd_reste_installe_actif_et_active(host)
     lignes = [ligne.strip() for ligne in host.file(CHRONY_CONF).content_string.splitlines()]
     assert ROLE_MARKER in lignes, message(
         en=f"{CHRONY_CONF} does not carry the system role's signature "
@@ -203,6 +207,7 @@ def test_peerntp_desactive(host):
     conformité saute silencieusement. Au départ, ce fichier ne contient que
     `# Created by anaconda`.
     """
+    _garde_chronyd_reste_installe_actif_et_active(host)
     lignes = [
         ligne.strip()
         for ligne in host.file(NETWORK_SYSCONFIG).content_string.splitlines()
@@ -285,6 +290,7 @@ def test_chronyd_a_recharge_la_configuration(host):
     sur le pool par défaut, la config n'a jamais été appliquée). Le retry ne
     masque pas un échec, il ne fait que laisser au démon le temps de répondre.
     """
+    _garde_chronyd_reste_installe_actif_et_active(host)
     deadline = time.monotonic() + 20
     sources = set(_sources_chronyd(host))
     while sources != EXPECTED_HOSTNAMES and time.monotonic() < deadline:
@@ -311,6 +317,7 @@ def test_horloge_verrouillee_sur_un_serveur_du_role(host):
     démarrage du lab. C'est l'identité de la source retenue qui rend ce test
     discriminant : elle doit venir de la configuration produite par le rôle.
     """
+    _garde_chronyd_reste_installe_actif_et_active(host)
     attente = host.run("chronyc waitsync 30 0 0 1")
     assert attente.rc == 0, message(
         en="chronyd could not synchronise within 30 s on the configured "

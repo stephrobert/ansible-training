@@ -51,7 +51,13 @@ def _size_bytes(host, dev):
     return int(result.stdout.strip())
 
 
-def test_vdb_existe(host):
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_vdb_existe(host):
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     result = host.run(f"sudo test -b {DEVICE}")
     assert result.rc == 0, message(
         en=f"{DEVICE} must be a block device: it is db1.lab's second disk, "

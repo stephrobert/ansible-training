@@ -1,15 +1,21 @@
 ---
 # Mise en place du lab verbosite : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
+#
+# db1 repart sans le dossier du jeton : chaque test d'état du challenge est
+# faux au départ. /tmp/lab89-profile.txt venait de l'ancien challenge.
 - name: Setup verbosite lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (verbosite)
+    - name: Retirer le dossier du jeton et l'ancien fichier de profilage
       ansible.builtin.file:
-        path: "/tmp/lab89-profile.txt"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/verbosite
+        - /tmp/lab89-profile.txt
 
 - name: Brief the learner (verbosite)
   hosts: lab_db1
@@ -18,5 +24,6 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Pick the -v level that matches the symptom, enable profile_tasks and YAML output (callback_result_format), and see what a missing no_log leaks
+          Fix challenge/depart.yml in challenge/solution.yml: it must write the
+          token on db1, and no output, even with --diff -vvv, may show it.
       run_once: true

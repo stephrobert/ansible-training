@@ -8,5 +8,5 @@
   tasks:
     - name: Reset name, state (package)
       ansible.builtin.dnf:
-        name: "vim-enhanced,bash-completion,tree"
+        name: "vim-enhanced,bash-completion,tree,telnet"
         state: "absent"

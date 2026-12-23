@@ -37,24 +37,66 @@ s'installe **séparément** : elle ne fait pas partie de ce dépôt.
 - **KVM/libvirt** : les labs ont besoin de 4 VMs AlmaLinux 9 (1 control node,
   3 managed nodes). Comptez ~6 Go de RAM. Les disques des VMs totalisent 60 Go,
   alloués à la demande : environ 1,5 Go sont occupés juste après la création.
+- **Terraform** 1.5+ (voir ci-dessous)
 
 ## Installation
 
+### 1. Préparer le poste (Debian ou Ubuntu)
+
 ```bash
-# 1. La CLI dsoxlab (outil externe, hors de ce dépôt)
+# Paquets de compilation : le module Python de libvirt se compile pendant
+# `mise install`, et ansible-core ne s'installe pas sans eux
+sudo apt install git pkg-config libvirt-dev gcc python3-dev
+
+# libvirt et QEMU (le firmware EFI OVMF vient avec, en paquet recommandé)
+sudo apt install libvirt-daemon-system qemu-system-x86
+
+# Accès à libvirt sans sudo
+sudo usermod -aG libvirt $USER
+
+# Pool de stockage `default` : une installation neuve de libvirt n'en a pas
+sudo virsh pool-define-as default dir --target /var/lib/libvirt/images
+sudo virsh pool-build default
+sudo virsh pool-start default
+sudo virsh pool-autostart default
+```
+
+Installe ensuite **Terraform** (1.5 au minimum) depuis le
+[dépôt officiel d'HashiCorp](https://developer.hashicorp.com/terraform/install) :
+`dsoxlab provision` s'en sert pour créer les VMs. Ses commandes utilisent
+`wget`, `gpg` et `lsb_release`, absents d'une Debian minimale :
+`sudo apt install wget gpg lsb-release` d'abord.
+
+`dsoxlab doctor` vérifie tout cela et donne la commande de chaque étape qui
+manque.
+
+### 2. Installer le catalogue et monter les VMs
+
+```bash
+# La CLI dsoxlab (outil externe, hors de ce dépôt)
 uv tool install dsoxlab        # ou : pipx install dsoxlab
 
-# 2. Ce catalogue de labs
+# Ce catalogue de labs
 git clone https://github.com/stephrobert/ansible-training.git
 cd ansible-training
 
-# 3. La chaîne Ansible, aux versions de l'examen
+# La chaîne Ansible, aux versions de l'examen
 mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, molecule, yamllint
 
-# 4. Les 4 VMs, préparées (~5 min)
+# Activer mise dans le shell, sinon `ansible` répond « command not found ».
+# Puis ouvre un nouveau terminal. Sans activation : `mise exec -- ansible …`
+echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+
+# Les collections Ansible du catalogue
+mise exec -- ansible-galaxy collection install -r requirements.yml
+
+# La clé SSH que dsoxlab pose sur les VMs
+dsoxlab instructor bootstrap
+
+# Les 4 VMs, préparées (~5 min)
 mise run provision
 
-# 5. Parcourir et jouer
+# Parcourir et jouer
 dsoxlab list-labs
 dsoxlab run <id-du-lab>
 dsoxlab check <id-du-lab>
@@ -235,7 +277,7 @@ est générée : lancez `python3 scripts/render-readme.py` pour la rafraîchir.
 
 ### Bootstrap
 
-Préparation système des managed nodes (jouée par `dsoxlab provision`).
+Préparation système des managed nodes (jouée par `mise run provision`).
 
 - [`bootstrap-prepare-managed-nodes`](./labs/bootstrap/prepare-managed-nodes/) : Préparer les managed nodes Ansible
 
@@ -252,7 +294,7 @@ Premiers contacts : déclaratif vs impératif, installation, CLI, configuration.
 
 Premier playbook, premiers secrets vault.
 
-- [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/) : Premier playbook : installer nginx sur les webservers
+- [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/) : Premier playbook : servir une page web
 - [`premiers-pas-ansible-vault`](./labs/premiers-pas/ansible-vault/) : Premiers pas avec ansible-vault
 
 ### Écrire du code Ansible
@@ -432,7 +474,7 @@ ansible-navigator, ansible-builder, EE custom, pipeline CI, debug.
 
 Verbosité, debugger interactif, idempotence et performance.
 
-- [`troubleshooting-verbosite`](./labs/troubleshooting/verbosite/) : Niveaux de verbosité et callback plugins
+- [`troubleshooting-verbosite`](./labs/troubleshooting/verbosite/) : Niveaux de verbosité, callbacks et no_log
 - [`troubleshooting-debugger`](./labs/troubleshooting/debugger/) : Débogueur interactif : debugger: on_failed
 - [`troubleshooting-idempotence-perfs`](./labs/troubleshooting/idempotence-perfs/) : Réparer l'idempotence cassée et optimiser les performances
 

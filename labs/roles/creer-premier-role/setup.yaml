@@ -12,6 +12,16 @@
   become: true
   gather_facts: false
   tasks:
+    # premier-playbook installe httpd sur db1 et le fait écouter sur le
+    # port 80. Si l'apprenant n'a pas lancé son clean, httpd tient encore le
+    # port, et nginx ne peut pas démarrer : ce lab échouerait sans que son
+    # playbook soit en cause. Retirer le paquet arrête aussi le service.
+    - name: Libérer le port 80 de db1 (httpd laissé par premier-playbook)
+      ansible.builtin.dnf:
+        name: "httpd"
+        state: "absent"
+      failed_when: false
+
     - name: Reset name, state, enabled (creer-premier-role)
       ansible.builtin.systemd_service:
         name: "nginx"
@@ -27,12 +37,12 @@
         state: "absent"
       failed_when: false
 
-    # Ce lab attend nginx sur le port 80 de db1.lab, or premier-playbook l'y
-    # fait écouter sur 8888. Retirer le paquet `nginx` ne suffit PAS à revenir
+    # Ce lab attend nginx sur le port 80 de db1.lab, or un autre lab a pu l'y
+    # faire écouter sur un autre port. Retirer le paquet `nginx` ne suffit PAS à revenir
     # au port du paquet : /etc/nginx/nginx.conf appartient à `nginx-core`, qui
     # reste installé (dnf ne retire pas les dépendances sans autoremove). Le
     # fichier survit donc à la désinstallation, la réinstallation ne le
-    # remplace pas, et nginx redémarrerait sur 8888. Le lab échouait alors
+    # remplace pas, et nginx redémarrerait sur cet autre port. Le lab échouait alors
     # selon l'ordre dans lequel les labs ont été joués, pas selon le rôle écrit
     # par l'apprenant.
     - name: Reset path, regexp, line (creer-premier-role)

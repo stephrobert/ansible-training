@@ -101,6 +101,3 @@ only db1.lab without losing your work, run
   touching the content (periodic rotation).
 - **Secrets precedence**: `vars_files:` > `defaults/main.yml`,
   watch out for collisions.
-- **`ansible-lint --profile production`** detects unencrypted secrets
-  files and the lack of `no_log:` on sensitive
-  tasks.

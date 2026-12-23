@@ -21,7 +21,10 @@ LAB_DIR = Path(__file__).resolve().parents[2]
 CHALLENGE = LAB_DIR / "challenge"
 
 
-def test_buggy_files_present_for_diagnosis():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_buggy_files_present_for_diagnosis():
     """Les fichiers buggy doivent rester en place pour le diagnostic."""
     for name in (
         "execution-environment-buggy.yml",
@@ -36,7 +39,10 @@ def test_buggy_files_present_for_diagnosis():
         )
 
 
-def test_buggy_yaml_still_broken():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_buggy_yaml_still_broken():
     """Le fichier buggy n'est pas corrigé en place (bug volontaire conservé)."""
     data = yaml.safe_load((LAB_DIR / "execution-environment-buggy.yml").read_text())
     assert "version" not in data, message(
@@ -49,6 +55,8 @@ def test_buggy_yaml_still_broken():
 
 def test_corrected_yaml_has_version_3():
     """Défaut n°1 : le schéma du fichier corrigé doit être explicite."""
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     f = CHALLENGE / "execution-environment.yml"
     assert f.is_file(), message(
         en="challenge/execution-environment.yml missing: write your corrected "
@@ -69,6 +77,8 @@ def test_corrected_yaml_has_version_3():
 
 def test_corrected_yaml_declares_all_dependency_kinds():
     """Défaut n°4 : les trois familles de dépendances doivent être branchées."""
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     data = yaml.safe_load((CHALLENGE / "execution-environment.yml").read_text())
     deps = data.get("dependencies", {})
     for kind in ("galaxy", "python", "system"):
@@ -84,6 +94,8 @@ def test_corrected_yaml_declares_all_dependency_kinds():
 
 def test_corrected_requirements_uses_valid_collection():
     """Défaut n°2 : plus de collection introuvable sur Galaxy."""
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     f = CHALLENGE / "requirements.yml"
     assert f.is_file(), message(
         en="challenge/requirements.yml missing",
@@ -109,6 +121,8 @@ def test_corrected_requirements_uses_valid_collection():
 
 def test_corrected_python_deps_use_real_version():
     """Défaut n°3 : plus de version PyPI introuvable."""
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     f = CHALLENGE / "requirements.txt"
     assert f.is_file(), message(
         en="challenge/requirements.txt missing",
@@ -134,6 +148,8 @@ def test_corrected_python_deps_use_real_version():
 
 def test_corrected_has_bindep():
     """Défaut n°4 : les dépendances système doivent exister."""
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     f = CHALLENGE / "bindep.txt"
     assert f.is_file(), message(
         en="challenge/bindep.txt missing: the collections need system packages "
@@ -154,6 +170,8 @@ def test_corrected_definition_accepted_by_ansible_builder(tmp_path):
     d'image (long, réseau) : suffisant pour prouver que la définition est
     acceptée par l'outil. Skip honnête si le binaire n'est pas installé.
     """
+    _garde_buggy_yaml_still_broken()
+    _garde_buggy_files_present_for_diagnosis()
     if shutil.which("ansible-builder") is None:
         pytest.skip(
             "ansible-builder absent du poste : pipx install ansible-builder "

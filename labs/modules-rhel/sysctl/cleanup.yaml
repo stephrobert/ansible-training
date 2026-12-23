@@ -10,3 +10,15 @@
       ansible.builtin.file:
         path: "/etc/sysctl.d/99-rhce-lab.conf"
         state: "absent"
+
+    # Rendre les valeurs de la distribution : le setup coupe tcp_syncookies,
+    # et la solution laisse ip_forward et swappiness modifiés en mémoire.
+    - name: Recharger les paramètres de la distribution
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+      failed_when: false
+
+    - name: Rétablir tcp_syncookies (valeur du noyau)
+      ansible.builtin.command: sysctl -w net.ipv4.tcp_syncookies=1
+      changed_when: true
+      failed_when: false

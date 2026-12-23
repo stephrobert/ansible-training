@@ -54,7 +54,13 @@ def _device_matches(host, fstab_src, dev):
     return False
 
 
-def test_partitions_presentes(host):
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_partitions_presentes(host):
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     for part in (SWAP_PART, XFS_PART):
         result = host.run(f"sudo test -b {part}")
         assert result.rc == 0, message(

@@ -46,7 +46,13 @@ def _ansible_env_sections(parser):
     ]
 
 
-def test_tox_ini_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_tox_ini_present():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     assert TOX_INI.exists(), message(
         en="tox.ini missing: was the provided skeleton deleted?",
         fr="tox.ini manquant : le squelette livré a-t-il été supprimé ?",

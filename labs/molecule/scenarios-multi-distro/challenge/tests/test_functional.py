@@ -32,6 +32,7 @@ def _vars(family):
 
 
 def test_vars_files_completed():
+    _garde_molecule_syntax_passes()
     for family in ("RedHat", "Debian"):
         data = _vars(family)
         for key in VAR_KEYS:
@@ -43,6 +44,7 @@ def test_vars_files_completed():
 
 
 def test_tasks_uses_include_vars_dynamic():
+    _garde_molecule_syntax_passes()
     content = (ROLE_DIR / "tasks/main.yml").read_text()
     assert "include_vars" in content and "ansible_os_family" in content, message(
         en="tasks/main.yml must load vars/{{ ansible_os_family }}.yml through "
@@ -53,6 +55,7 @@ def test_tasks_uses_include_vars_dynamic():
 
 
 def test_tasks_uses_package_module():
+    _garde_molecule_syntax_passes()
     content = (ROLE_DIR / "tasks/main.yml").read_text()
     assert "ansible.builtin.package:" in content, message(
         en="Use the agnostic ansible.builtin.package module for the install: "
@@ -71,6 +74,7 @@ def test_tasks_uses_package_module():
 
 
 def test_tasks_use_family_variables_not_hardcoded_paths():
+    _garde_molecule_syntax_passes()
     tasks = yaml.safe_load((ROLE_DIR / "tasks/main.yml").read_text())
     dumped = yaml.dump(tasks)
     assert "__webserver_html_dir" in dumped, message(
@@ -94,6 +98,7 @@ def test_tasks_use_family_variables_not_hardcoded_paths():
 
 
 def test_html_dir_diverges_between_distros():
+    _garde_molecule_syntax_passes()
     assert _vars("RedHat")["__webserver_html_dir"] != _vars("Debian")["__webserver_html_dir"], message(
         en="The RHEL and Debian HTML directories must differ: if your two vars "
         "files are identical, portability is not captured",
@@ -103,6 +108,7 @@ def test_html_dir_diverges_between_distros():
 
 
 def test_user_diverges_between_distros():
+    _garde_molecule_syntax_passes()
     assert _vars("RedHat")["__webserver_user"] == "nginx", message(
         en="On the RedHat family, nginx runs as the nginx user",
         fr="Sur la famille RedHat, nginx tourne sous l'utilisateur nginx",
@@ -114,6 +120,7 @@ def test_user_diverges_between_distros():
 
 
 def test_molecule_matrix_has_3_platforms_two_families():
+    _garde_molecule_syntax_passes()
     config = yaml.safe_load((MOLECULE_DIR / "molecule.yml").read_text())
     platforms = config.get("platforms") or []
     assert len(platforms) >= 3, message(
@@ -131,7 +138,10 @@ def test_molecule_matrix_has_3_platforms_two_families():
     )
 
 
-def test_molecule_syntax_passes():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_syntax_passes():
     """Exécute réellement `molecule syntax` sur le scénario refactoré."""
     assert shutil.which("molecule"), message(
         en="molecule is not on this machine: install it (pipx install molecule), "

@@ -11,6 +11,13 @@
         name: "vim-enhanced,bash-completion,tree"
         state: "absent"
 
+    # La mission demande de RETIRER telnet : il doit donc être installé au
+    # départ. Sans cette tâche, le test était vert avant tout travail.
+    - name: Installer telnet, que l'apprenant doit retirer
+      ansible.builtin.dnf:
+        name: "telnet"
+        state: "present"
+
 - name: Brief the learner (package)
   hosts: lab_web1
   gather_facts: false

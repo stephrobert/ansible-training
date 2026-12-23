@@ -72,8 +72,8 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 | Élément | Attente |
 | --- | --- |
 | Cible | `localhost`, `gather_facts: false`, sans `become` |
-| URL | env `PASSBOLT_URL`, défaut `https://localhost:8443`, `verify_ssl` désactivé (dev, self-signed) |
-| Clé privée | lue depuis `.passbolt-private.asc` du lab (lookup `file`) |
+| URL | env `PASSBOLT_URL`, défaut `https://localhost:8443`, vérification TLS désactivée (`PASSBOLT_VERIFY: false`, certificat de dev auto-signé) |
+| Clé privée | lue depuis `.passbolt-private.asc` du lab (lookup `file`) dans `PASSBOLT_PRIVATE_KEY` |
 | Passphrase | env `PASSBOLT_PASSPHRASE`, jamais dans le YAML |
 | Secret | ressource `lab83-demo`, via la lookup `anatomicjc.passbolt.passbolt` |
 | Preuve | `/tmp/lab83-passbolt-lookup.txt`, mode `0600`, contenu `Secret length: <n>` |
@@ -85,24 +85,25 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 ---
 - name: Récupérer un secret Passbolt et en déposer la preuve
   hosts: ???
+  connection: local
   gather_facts: false
   become: false                        # ansible.cfg l'active globalement : pas ici
 
   vars:
     ansible_ssh_private_key_file: null   # localhost n'a pas besoin de la clé SSH du lab
-    passbolt_uri: "{{ lookup('env', 'PASSBOLT_URL') | default('???', true) }}"
-    passbolt_private_key: "{{ lookup('file', '???') }}"
-    passbolt_passphrase: "{{ lookup('env', '???') }}"
 
   tasks:
+    - name: Configurer l'accès à Passbolt
+      ansible.builtin.set_fact:
+        PASSBOLT_BASE_URL: "{{ lookup('env', 'PASSBOLT_URL') | default('???', true) }}"
+        PASSBOLT_PRIVATE_KEY: "{{ lookup('file', ???) }}"
+        PASSBOLT_PASSPHRASE: "{{ lookup('env', '???') }}"
+        PASSBOLT_VERIFY: ???
+      no_log: ???
+
     - name: Récupérer le secret lab83-demo
       ansible.builtin.set_fact:
-        demo_secret: "{{ lookup('anatomicjc.passbolt.passbolt',
-                                '???',
-                                uri=passbolt_uri,
-                                private_key=passbolt_private_key,
-                                passphrase=passbolt_passphrase,
-                                verify_ssl=false).password }}"
+        demo_secret: "{{ lookup('anatomicjc.passbolt.passbolt', '???').password }}"
       no_log: ???
 
     - name: Déposer la preuve (longueur, jamais la valeur)
@@ -114,13 +115,23 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 
 > 💡 **Pièges** :
 >
+> - **La lookup se configure par des variables, pas par ses arguments.** Elle
+>   lit `PASSBOLT_BASE_URL`, `PASSBOLT_PRIVATE_KEY`, `PASSBOLT_PASSPHRASE` et
+>   `PASSBOLT_VERIFY`. Ses arguments nommés (`uri=`, `username=`…) filtrent la
+>   recherche sur les champs de la ressource : `uri=https://localhost:8443`
+>   chercherait une ressource dont l'URI vaut cette adresse.
+> - **`set_fact`, pas `vars:`** : la lookup lit ces variables telles quelles,
+>   sans les évaluer. En `vars:`, elle recevrait le texte
+>   `{{ lookup('file', …) }}` au lieu de la clé, et sortirait sur
+>   « Expected: ASCII-armored PGP data ».
 > - **La clé privée est un fichier, pas une variable en dur** : un YAML qui
 >   embarque un bloc PGP est un YAML qui finit dans Git.
-> - **`no_log: true`** sur le `set_fact` : sans lui, `-v` affiche le secret.
-> - **Chemin de la clé** : `solution.yml` est joué depuis la racine du repo
->   par pytest ; utilisez un chemin relatif à `playbook_dir` ou absolu.
-> - **`verify_ssl=false`** uniquement parce que le certificat de dev est
->   self-signed. En production, jamais.
+> - **`no_log: true`** sur les deux `set_fact` : sans lui, `-v` affiche la
+>   clé, la passphrase et le secret.
+> - **Chemin de la clé** : `solution.yml` est joué depuis la racine du dépôt ;
+>   utilisez un chemin relatif à `playbook_dir` ou absolu.
+> - **`PASSBOLT_VERIFY: false`** uniquement parce que le certificat de dev est
+>   auto-signé. En production, jamais.
 > - **`ansible_ssh_private_key_file: null`** : l'inventaire du lab définit
 >   la clé SSH via `inventory_dir`, que l'implicite `localhost` ne sait pas
 >   résoudre. Sans cette neutralisation, le play plante avant sa 1ère tâche.

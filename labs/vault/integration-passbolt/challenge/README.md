@@ -70,8 +70,8 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 | Element | Expectation |
 | --- | --- |
 | Target | `localhost`, `gather_facts: false`, without `become` |
-| URL | env `PASSBOLT_URL`, default `https://localhost:8443`, `verify_ssl` disabled (dev, self-signed) |
-| Private key | read from the lab's `.passbolt-private.asc` (lookup `file`) |
+| URL | env `PASSBOLT_URL`, default `https://localhost:8443`, TLS check disabled (`PASSBOLT_VERIFY: false`, self-signed dev certificate) |
+| Private key | read from the lab's `.passbolt-private.asc` (lookup `file`) into `PASSBOLT_PRIVATE_KEY` |
 | Passphrase | env `PASSBOLT_PASSPHRASE`, never in the YAML |
 | Secret | resource `lab83-demo`, via the lookup `anatomicjc.passbolt.passbolt` |
 | Proof | `/tmp/lab83-passbolt-lookup.txt`, mode `0600`, content `Secret length: <n>` |
@@ -83,24 +83,25 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 ---
 - name: Récupérer un secret Passbolt et en déposer la preuve
   hosts: ???
+  connection: local
   gather_facts: false
-  become: false                        # ansible.cfg l'active globalement : pas ici
+  become: false                        # ansible.cfg enables it globally: not here
 
   vars:
-    ansible_ssh_private_key_file: null   # localhost n'a pas besoin de la clé SSH du lab
-    passbolt_uri: "{{ lookup('env', 'PASSBOLT_URL') | default('???', true) }}"
-    passbolt_private_key: "{{ lookup('file', '???') }}"
-    passbolt_passphrase: "{{ lookup('env', '???') }}"
+    ansible_ssh_private_key_file: null   # localhost does not need the lab SSH key
 
   tasks:
+    - name: Configurer l'accès à Passbolt
+      ansible.builtin.set_fact:
+        PASSBOLT_BASE_URL: "{{ lookup('env', 'PASSBOLT_URL') | default('???', true) }}"
+        PASSBOLT_PRIVATE_KEY: "{{ lookup('file', ???) }}"
+        PASSBOLT_PASSPHRASE: "{{ lookup('env', '???') }}"
+        PASSBOLT_VERIFY: ???
+      no_log: ???
+
     - name: Récupérer le secret lab83-demo
       ansible.builtin.set_fact:
-        demo_secret: "{{ lookup('anatomicjc.passbolt.passbolt',
-                                '???',
-                                uri=passbolt_uri,
-                                private_key=passbolt_private_key,
-                                passphrase=passbolt_passphrase,
-                                verify_ssl=false).password }}"
+        demo_secret: "{{ lookup('anatomicjc.passbolt.passbolt', '???').password }}"
       no_log: ???
 
     - name: Déposer la preuve (longueur, jamais la valeur)
@@ -112,12 +113,22 @@ export PASSBOLT_PASSPHRASE='<votre passphrase>'
 
 > 💡 **Pitfalls**:
 >
+> - **The lookup is configured by variables, not by its arguments.** It reads
+>   `PASSBOLT_BASE_URL`, `PASSBOLT_PRIVATE_KEY`, `PASSBOLT_PASSPHRASE` and
+>   `PASSBOLT_VERIFY`. Its named arguments (`uri=`, `username=`…) filter the
+>   search on the fields of the resource: `uri=https://localhost:8443` would
+>   look for a resource whose URI is that address.
+> - **`set_fact`, not `vars:`**: the lookup reads these variables as they are,
+>   without evaluating them. In `vars:`, it would receive the text
+>   `{{ lookup('file', …) }}` instead of the key, and stop on
+>   "Expected: ASCII-armored PGP data".
 > - **The private key is a file, not a hardcoded variable**: a YAML that
 >   embeds a PGP block is a YAML that ends up in Git.
-> - **`no_log: true`** on the `set_fact`: without it, `-v` displays the secret.
-> - **Path of the key**: `solution.yml` is played from the repo root
->   by pytest; use a path relative to `playbook_dir` or an absolute one.
-> - **`verify_ssl=false`** only because the dev certificate is
+> - **`no_log: true`** on both `set_fact`: without it, `-v` displays the key,
+>   the passphrase and the secret.
+> - **Path of the key**: `solution.yml` is played from the repo root; use a
+>   path relative to `playbook_dir` or an absolute one.
+> - **`PASSBOLT_VERIFY: false`** only because the dev certificate is
 >   self-signed. In production, never.
 > - **`ansible_ssh_private_key_file: null`**: the lab inventory defines
 >   the SSH key via `inventory_dir`, which the implicit `localhost` cannot

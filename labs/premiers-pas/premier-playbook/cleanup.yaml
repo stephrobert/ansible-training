@@ -1,41 +1,92 @@
 ---
-# Reset du lab premier-playbook : rejouable, idempotent, jamais en échec.
+# Nettoyage du lab premier-playbook : rejouable, idempotent.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
+#
+# db1 : ce que pose le challenge (httpd, sa page, HTTP dans firewalld), et
+# nginx, qu'un autre lab a pu laisser.
+# web2 : ce que posent les exercices du cours (vsftpd, ftp, la note dans /tmp).
+# Le poste : le dossier essai/ du cours.
 - name: Cleanup premier-playbook lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset name, state (premier-playbook)
-      ansible.builtin.systemd_service:
-        name: "nginx"
-        state: "stopped"
-      failed_when: false
-    - name: Reset path, regexp, line (premier-playbook)
-      ansible.builtin.lineinfile:
-        path: "/etc/nginx/nginx.conf"
-        regexp: '^(\s*)listen(\s+)[0-9]+;'
-        line: "        listen       80;"
-      failed_when: false
-    # L'étiquette SELinux du port 8888 est persistante : la laisser rendrait la
-    # tâche seport inutile au prochain passage de ce lab.
-    - name: Reset ports, setype, state (premier-playbook)
-      community.general.seport:
-        ports: 8888
-        proto: tcp
-        setype: http_port_t
+    # nginx est posé sur db1 par d'autres labs : il occuperait le port 80
+    # qu'httpd doit prendre. Retirer le paquet arrête et désactive le service.
+    - name: Désinstaller httpd, nginx et leurs dépendances
+      ansible.builtin.dnf:
+        name:
+          - httpd
+          - nginx
         state: absent
-      failed_when: false
-    - name: Reset port, state (premier-playbook)
+        autoremove: true
+
+    - name: Retirer la page d'accueil et la configuration
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/www/html/index.html
+        - /etc/httpd
+        - /usr/share/nginx/html/index.html
+        - /etc/nginx
+
+    - name: S'assurer que firewalld tourne
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Fermer le service http dans firewalld
       ansible.posix.firewalld:
-        port: 8888/tcp
-        zone: public
+        service: http
         permanent: true
         immediate: true
         state: disabled
-      failed_when: false
-    - name: Reset path, state (premier-playbook)
+
+    - name: Fermer le port 80/tcp dans firewalld
+      ansible.posix.firewalld:
+        port: 80/tcp
+        permanent: true
+        immediate: true
+        state: disabled
+
+- name: Cleanup premier-playbook lab (exercices du cours sur web2)
+  hosts: web2.lab
+  become: true
+  gather_facts: false
+  tasks:
+    # Retirer le paquet arrête et désactive vsftpd : rpm s'en charge.
+    - name: Désinstaller vsftpd
+      ansible.builtin.dnf:
+        name: vsftpd
+        state: absent
+
+    - name: S'assurer que firewalld tourne
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Fermer le service ftp dans firewalld
+      ansible.posix.firewalld:
+        service: ftp
+        permanent: true
+        immediate: true
+        state: disabled
+
+    - name: Supprimer la note du cours
       ansible.builtin.file:
-        path: "/usr/share/nginx/html/index.html"
-        state: "absent"
-      failed_when: false
+        path: /tmp/premier-playbook.txt
+        state: absent
+
+- name: Retirer le dossier d'exercices du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent

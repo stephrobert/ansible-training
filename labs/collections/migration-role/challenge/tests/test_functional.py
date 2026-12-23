@@ -47,6 +47,7 @@ def test_runtime_yml_has_redirect():
     loop resolving lab97_check ». Ce test exigeait exactement cette boucle : il
     rendait le lab impossible à résoudre, quelle que soit la solution écrite.
     """
+    _garde_legacy_module_n_existe_que_par_la_redirection()
     f = COLL_ROOT / "meta" / "runtime.yml"
     assert f.is_file(), message(
         en="meta/runtime.yml missing",
@@ -69,7 +70,10 @@ def test_runtime_yml_has_redirect():
     )
 
 
-def test_legacy_module_n_existe_que_par_la_redirection():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_legacy_module_n_existe_que_par_la_redirection():
     """Aucun fichier ne porte l'ancien nom : seule la route le fait vivre.
 
     Sans ce contrôle, copier le module sous ses deux noms ferait passer tous les
@@ -99,6 +103,7 @@ def test_runtime_yml_has_deprecation():
 
 
 def test_module_python_migrated():
+    _garde_legacy_module_n_existe_que_par_la_redirection()
     f = COLL_ROOT / "plugins" / "modules" / "lab97_check.py"
     assert f.is_file(), message(
         en=f"{f} missing: move or create the module in plugins/modules/.",
@@ -150,6 +155,7 @@ def test_proof_file_prouve_que_l_ancien_nom_marche(host):
     `lab97_check`. Si la route bouclait ou manquait, le playbook sortirait sur
     « couldn't resolve module/action » et ce fichier n'existerait pas.
     """
+    _garde_legacy_module_n_existe_que_par_la_redirection()
     content = host.file(RESULT_FILE).content_string
     assert re.search(r"^legacy:\s*lab97-migrated-OK\s*$", content, re.MULTILINE), message(
         en="The file must carry a `legacy: lab97-migrated-OK` line: the proof "

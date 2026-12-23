@@ -12,6 +12,15 @@
       changed_when: false
       failed_when: false
 
+    # La mission commence par INSTALLER chrony puis démarrer chronyd : il ne
+    # doit donc pas être là au départ. AlmaLinux l'installe d'office, et les
+    # deux tests étaient verts avant tout travail. Retirer le paquet arrête
+    # aussi le service. Le cleanup le réinstalle.
+    - name: Retirer chrony, que la mission doit installer
+      ansible.builtin.dnf:
+        name: "chrony"
+        state: "absent"
+
 - name: Brief the learner (systemd)
   hosts: lab_web1
   gather_facts: false

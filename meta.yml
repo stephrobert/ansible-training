@@ -67,7 +67,7 @@ sections:
   - id: bootstrap
     title: "Bootstrap"
     description: >-
-      System preparation of the managed nodes, played by `dsoxlab provision`.
+      System preparation of the managed nodes, played by `mise run provision`.
     # Le champ `auto_run: true` a été retiré ici : dsoxlab 0.1.6 ne le lit pas
     # (SectionDefinition n'expose que id/title/description/labs), c'était donc
     # un no-op silencieux. Conséquence assumée : `dsoxlab next` proposera ce lab

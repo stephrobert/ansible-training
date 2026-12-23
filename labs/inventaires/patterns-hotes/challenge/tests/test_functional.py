@@ -152,8 +152,16 @@ def test_all_minus_staging(web1, web2, db1):
     )
 
 
-def test_cleanup_after(web1, web2, db1):
-    """Cleanup final après les tests pour ne pas polluer."""
+@pytest.fixture(scope="module", autouse=True)
+def _nettoyage_final(web1, web2, db1):
+    """Cleanup final après les tests pour ne pas polluer.
+
+    C'était un test, vert à tout coup puisqu'il nettoie avant de vérifier son
+    propre nettoyage : il passait avant tout travail. C'est un nettoyage de fin
+    de module, qui garde sa vérification : un marqueur resté en place fait
+    tomber le module en erreur.
+    """
+    yield
     _cleanup_markers()
     for hote, nom in ((web1, "web1.lab"), (web2, "web2.lab"), (db1, "db1.lab")):
         assert not hote.file(_marker(nom)).exists, message(

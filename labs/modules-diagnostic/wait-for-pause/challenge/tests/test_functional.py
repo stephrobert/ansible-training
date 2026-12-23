@@ -20,6 +20,7 @@ def host():
 
 def test_marker_file_exists(host):
     """Le fichier cree par la commande en arriere-plan (apres 3s) doit exister."""
+    _garde_sshd_listening(host)
     f = host.file("/tmp/lab-waitfor-marker.txt")
     assert f.exists, message(
         en="/tmp/lab-waitfor-marker.txt does not exist. The background "
@@ -34,6 +35,7 @@ def test_marker_file_exists(host):
 
 def test_success_file_exists(host):
     """Le fichier de succes ecrit apres validation des conditions."""
+    _garde_sshd_listening(host)
     f = host.file("/tmp/lab-waitfor-success.txt")
     assert f.exists, message(
         en="/tmp/lab-waitfor-success.txt does not exist: the play stopped "
@@ -49,6 +51,7 @@ def test_success_file_exists(host):
 
 
 def test_success_content(host):
+    _garde_sshd_listening(host)
     content = host.file("/tmp/lab-waitfor-success.txt").content_string
     assert "Synchronisation OK" in content, message(
         en="The file does not carry « Synchronisation OK ».",
@@ -56,7 +59,10 @@ def test_success_content(host):
     )
 
 
-def test_sshd_listening(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_sshd_listening(host):
     """sshd doit ecouter sur 22/TCP (pre-requis Ansible)."""
     cmd = host.run("ss -tln | grep ':22 '")
     assert cmd.rc == 0, message(

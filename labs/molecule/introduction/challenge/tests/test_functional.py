@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 from conftest import message
@@ -24,7 +25,13 @@ def _load(name):
     return yaml.safe_load((MOLECULE_DIR / name).read_text())
 
 
-def test_scenario_files_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_scenario_files_present():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     for name in ("molecule.yml", "converge.yml", "verify.yml"):
         assert (MOLECULE_DIR / name).exists(), message(
             en=f"molecule/default/{name} missing: was the provided skeleton deleted?",
@@ -32,7 +39,10 @@ def test_scenario_files_present():
         )
 
 
-def test_molecule_yml_has_driver():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_yml_has_driver():
     config = _load("molecule.yml")
     driver = config.get("driver", {}).get("name")
     assert driver in ("default", "delegated", "docker", "podman"), message(
@@ -43,7 +53,10 @@ def test_molecule_yml_has_driver():
     )
 
 
-def test_molecule_yml_has_platforms():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_yml_has_platforms():
     config = _load("molecule.yml")
     platforms = config.get("platforms") or []
     assert len(platforms) >= 1, message(
@@ -59,7 +72,10 @@ def test_molecule_yml_has_platforms():
         )
 
 
-def test_molecule_yml_has_verifier():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_yml_has_verifier():
     config = _load("molecule.yml")
     verifier = config.get("verifier", {}).get("name")
     assert verifier in ("ansible", "testinfra", "goss"), message(
@@ -71,6 +87,10 @@ def test_molecule_yml_has_verifier():
 
 
 def test_converge_applies_webserver_role():
+    _garde_molecule_syntax_passes()
+    _garde_molecule_yml_has_verifier()
+    _garde_molecule_yml_has_platforms()
+    _garde_molecule_yml_has_driver()
     plays = _load("converge.yml")
     assert isinstance(plays, list) and plays, message(
         en="converge.yml must contain a play",
@@ -100,6 +120,10 @@ def test_converge_applies_webserver_role():
 
 
 def test_verify_has_real_assertions():
+    _garde_molecule_syntax_passes()
+    _garde_molecule_yml_has_verifier()
+    _garde_molecule_yml_has_platforms()
+    _garde_molecule_yml_has_driver()
     plays = _load("verify.yml")
     assert isinstance(plays, list) and plays, message(
         en="verify.yml must contain a play",
@@ -153,6 +177,10 @@ def test_verify_asserts_prove_nginx_state():
     concret (paquet / service / fichier). La solution de référence le fait via
     `nginx_package.rc == 0` et `nginx_conf.stat.exists`.
     """
+    _garde_molecule_syntax_passes()
+    _garde_molecule_yml_has_verifier()
+    _garde_molecule_yml_has_platforms()
+    _garde_molecule_yml_has_driver()
     plays = _load("verify.yml")
     assert isinstance(plays, list) and plays, message(
         en="verify.yml must contain a play",
@@ -184,7 +212,10 @@ def test_verify_asserts_prove_nginx_state():
     )
 
 
-def test_molecule_syntax_passes():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_syntax_passes():
     """Exécute réellement `molecule syntax` sur le scénario de l'apprenant.
 
     L'action syntax valide dependency + syntax-check ansible-playbook sans

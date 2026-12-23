@@ -1,11 +1,75 @@
 ---
-# Reset du lab prepare-managed-nodes : rejouable, idempotent, jamais en échec.
-# Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
-- name: Cleanup prepare-managed-nodes lab
+# Reset du lab prepare-managed-nodes : rejouable, idempotent.
+# Les VM sont partagées entre labs : on remet l'état que pose
+# bootstrap/prepare-managed-nodes.yml, et on retire les objets du cours.
+- name: Lire l'adresse du control node
+  hosts: lab_target
+  gather_facts: true
+  become: false
+
+- name: Remettre les managed nodes dans l'état du bootstrap
+  hosts: lab_web1:lab_web2:lab_db1
+  become: true
+  gather_facts: false
+  vars:
+    control_node: "{{ groups['lab_target'] | first }}"
+  tasks:
+    - name: Démarrer et activer chronyd
+      ansible.builtin.systemd:
+        name: chronyd
+        state: started
+        enabled: true
+
+    - name: Démarrer et activer firewalld
+      ansible.builtin.systemd:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Garder SSH autorisé
+      ansible.posix.firewalld:
+        service: ssh
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: Remettre la ligne de control-node.lab dans /etc/hosts
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^(?!127\.)(?!::1\b)\S+\s+(.*\s)?{{ control_node | regex_escape }}(\s|$)'
+        line: >-
+          {{ hostvars[control_node].ansible_default_ipv4.address }}
+          {{ control_node }} {{ control_node.split('.')[0] }}
+
+- name: Retirer les objets des exercices du cours
   hosts: lab_target
   become: true
   gather_facts: false
   tasks:
-    - name: Nothing to clean up for this lab
-      ansible.builtin.debug:
-        msg: "prepare-managed-nodes: no managed-node state to reset."
+    - name: Fermer ftp dans firewalld
+      ansible.posix.firewalld:
+        service: ftp
+        permanent: true
+        immediate: true
+        state: disabled
+
+    - name: Désinstaller at
+      ansible.builtin.dnf:
+        name: at
+        state: absent
+
+    - name: Supprimer le fichier d'essai
+      ansible.builtin.file:
+        path: /tmp/essai-hosts
+        state: absent
+
+- name: Retirer le dossier d'exercices du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent

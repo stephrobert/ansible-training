@@ -79,7 +79,8 @@ def test_index_contains_validation_message(host):
     )
 
 
-def test_argument_specs_file_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_argument_specs_file_present():
     """meta/argument_specs.yml existe dans le rôle (mandatory pour validation auto)."""
     spec_path = LAB_ROOT / "roles/webserver/meta/argument_specs.yml"
     assert spec_path.exists(), message(

@@ -33,6 +33,16 @@ def test_petits_logs_conserves(host, name):
 
 @pytest.mark.parametrize("name", ["big1.log", "big2.log", "big3.log"])
 def test_gros_logs_supprimes(host, name):
+    # Un log absent d'un répertoire qui n'existe pas n'a été supprimé par
+    # personne : sans le terrain de la mission, ce test était vert avant tout
+    # travail. La suppression ne se juge que là où les petits logs survivent.
+    for petit in ("small1.log", "small2.log"):
+        assert host.file(f"/tmp/lab-find-cleanup/{petit}").exists, message(
+            en=f"{petit} is missing from /tmp/lab-find-cleanup: lay down the "
+            "directory and its logs first (step 1), then delete only the big ones.",
+            fr=f"{petit} manque dans /tmp/lab-find-cleanup : posez d'abord le "
+            "répertoire et ses logs (étape 1), puis supprimez seulement les gros.",
+        )
     f = host.file(f"/tmp/lab-find-cleanup/{name}")
     assert not f.exists, message(
         en=f"{name} must be deleted (size above 5 MB)",

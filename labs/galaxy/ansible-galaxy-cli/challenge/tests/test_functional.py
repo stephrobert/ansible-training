@@ -21,7 +21,13 @@ SOLUTION = LAB_ROOT / "challenge" / "solution.sh"
 BUILD = LAB_ROOT / "challenge" / "build"
 
 
-def test_ansible_galaxy_available():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_ansible_galaxy_available():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     assert shutil.which("ansible-galaxy"), message(
         en="ansible-galaxy is not found: install ansible-core, it is the tool "
         "this lab teaches",
@@ -33,10 +39,18 @@ def test_ansible_galaxy_available():
 @pytest.fixture(scope="module")
 def solution_executed():
     """Vide challenge/build/ puis exécute réellement le script de l'apprenant."""
+    # Un travail absent est un échec, pas un skip : tout skipper faisait
+    # croire à un poste mal préparé, et le lab ne se mesurait jamais.
     if not SOLUTION.is_file():
-        pytest.skip(
-            "challenge/solution.sh manquant : écrivez le script qui pilote "
-            "ansible-galaxy (voir challenge/README.md)"
+        pytest.fail(
+            message(
+                en='challenge/solution.sh is missing: write the script that drives ansible-galaxy (see challenge/README.md)',
+                fr=(
+                    "challenge/solution.sh manquant : écrivez le script qui pilote "
+                    "ansible-galaxy (voir challenge/README.md)"
+                ),
+            ),
+            pytrace=False,
         )
     if BUILD.exists():
         shutil.rmtree(BUILD)

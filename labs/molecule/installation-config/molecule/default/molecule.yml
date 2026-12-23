@@ -11,13 +11,12 @@
 dependency:
   name: galaxy
   options:
-    # Sans cette option, Molecule cherche ses collections dans
-    # molecule/default/collections.yml, qui n'existe pas : le scénario
-    # dépendrait alors de ce qui traîne sur le poste. En la pointant sur
-    # NOTRE fichier, le scénario devient autoporteur : il déclare ce dont
-    # il dépend, et personne n'a besoin de deviner.
-    # Le chemin est relatif à la racine du projet, d'où molecule s'exécute.
-    requirements-file: molecule/default/requirements.yml
+    # À COMPLÉTER : sans cette option, Molecule cherche ses collections dans
+    # molecule/default/collections.yml, qui n'existe pas, et le scénario
+    # dépend de ce qui traîne sur le poste. Pointez-la sur le requirements.yml
+    # que vous écrivez. Le chemin est relatif à la racine du projet, d'où
+    # molecule s'exécute.
+    requirements-file: ???
 
 driver:
   # Driver délégué : ce sont create.yml et destroy.yml (fournis avec le

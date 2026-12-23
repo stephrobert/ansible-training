@@ -1,17 +1,18 @@
 ---
 id: premiers-pas-premier-playbook
-title: "First playbook: install nginx on the webservers"
-description: "Write a 5-task playbook (dnf, systemd, firewalld), read the PLAY RECAP, capture output with register and check idempotence on the second pass."
+title: "First playbook: serving a web page"
+description: "Write a playbook that installs a package, starts and enables its service, opens it in firewalld now and after a reboot, and writes a file; read the PLAY RECAP and get changed=0 on the second run."
 section: premiers-pas
 level: l1
 difficulty: beginner
 lab_type: lab
-estimated_time: "30m"
+estimated_time: "45m"
 skills:
   - playbook-basics
   - play-recap
   - idempotence
   - register
+  - firewalld
 distros:
   - alma9
 doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/premier-playbook/

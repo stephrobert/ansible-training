@@ -117,6 +117,7 @@ def test_bindep_uses_platform_rpm_profile():
 
 
 def test_build_script_completed():
+    _garde_ansible_cfg_disables_host_key_checking()
     script = LAB_DIR / "build-ee.sh"
     assert script.stat().st_mode & 0o111, message(
         en="build-ee.sh must be executable",
@@ -148,7 +149,10 @@ def test_build_script_completed():
     )
 
 
-def test_ansible_cfg_disables_host_key_checking():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_ansible_cfg_disables_host_key_checking():
     content = (LAB_DIR / "configs" / "ansible.cfg").read_text()
     assert "host_key_checking = False" in content, message(
         en="configs/ansible.cfg (provided) must keep host_key_checking = False",
@@ -163,6 +167,7 @@ def test_definition_accepted_by_ansible_builder(tmp_path):
     (pas de pull, pas de réseau) : il prouve que la définition est
     acceptée. Skip honnête si le binaire n'est pas installé.
     """
+    _garde_ansible_cfg_disables_host_key_checking()
     if shutil.which("ansible-builder") is None:
         pytest.skip(
             "ansible-builder absent du poste : pipx install ansible-builder "

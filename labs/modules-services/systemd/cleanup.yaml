@@ -11,3 +11,18 @@
         systemctl disable --now lab-marker 2>/dev/null; rm -f /etc/systemd/system/lab-marker.service /var/run/lab-marker.flag; systemctl daemon-reload; true
       changed_when: false
       failed_when: false
+
+    # Le setup retire chrony. Les autres labs supposent l'horloge synchronisée
+    # par chronyd, comme sur une AlmaLinux installée : on le rend.
+    - name: Réinstaller chrony
+      ansible.builtin.dnf:
+        name: "chrony"
+        state: "present"
+      failed_when: false
+
+    - name: Redémarrer et activer chronyd
+      ansible.builtin.systemd_service:
+        name: "chronyd"
+        state: "started"
+        enabled: true
+      failed_when: false

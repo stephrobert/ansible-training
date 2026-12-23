@@ -24,14 +24,23 @@ def _config():
     return yaml.safe_load(WORKFLOW.read_text())
 
 
-def test_workflow_file_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_workflow_file_present():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     assert WORKFLOW.exists(), message(
         en="The .github/workflows/test.yml file must exist (a skeleton is provided)",
         fr="Le fichier .github/workflows/test.yml doit exister (squelette livré)",
     )
 
 
-def test_workflow_has_lint_and_molecule_jobs():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_workflow_has_lint_and_molecule_jobs():
     jobs = _config().get("jobs", {})
     assert "lint" in jobs, message(
         en="The 'lint' job is missing (yamllint + ansible-lint)",
@@ -44,6 +53,7 @@ def test_workflow_has_lint_and_molecule_jobs():
 
 
 def test_lint_job_runs_ansible_lint():
+    _garde_workflow_has_lint_and_molecule_jobs()
     steps = _config()["jobs"]["lint"].get("steps") or []
     cmds = " ".join(s.get("run", "") for s in steps if isinstance(s, dict))
     assert "ansible-lint" in cmds, message(
@@ -62,6 +72,7 @@ def test_lint_job_runs_ansible_lint():
 
 def test_molecule_job_uses_matrix_strategy():
     """Matrice multi-distros + multi-versions ansible-core."""
+    _garde_workflow_has_lint_and_molecule_jobs()
     job = _config()["jobs"]["molecule"]
     matrix = job.get("strategy", {}).get("matrix")
     assert matrix, message(
@@ -87,6 +98,7 @@ def test_molecule_job_uses_matrix_strategy():
 
 
 def test_molecule_job_fail_fast_disabled():
+    _garde_workflow_has_lint_and_molecule_jobs()
     strategy = _config()["jobs"]["molecule"].get("strategy", {})
     assert strategy.get("fail-fast") is False, message(
         en="fail-fast: false expected: one failing combination must not cancel "
@@ -98,6 +110,7 @@ def test_molecule_job_fail_fast_disabled():
 
 def test_molecule_job_depends_on_lint():
     """Le job molecule ne tourne que si lint passe."""
+    _garde_workflow_has_lint_and_molecule_jobs()
     needs = _config()["jobs"]["molecule"].get("needs")
     assert needs == "lint" or (isinstance(needs, list) and "lint" in needs), message(
         en="The molecule job must declare needs: lint (lint -> molecule chaining)",

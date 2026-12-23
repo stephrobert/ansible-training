@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
+import pytest
 import yaml
 
 from conftest import message
@@ -24,7 +25,13 @@ def _config():
     return yaml.safe_load(REQS.read_text())
 
 
-def test_requirements_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_requirements_present():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     assert REQS.exists(), message(
         en="requirements.yml missing: was the skeleton deleted?",
         fr="requirements.yml manquant : le squelette a-t-il été supprimé ?",

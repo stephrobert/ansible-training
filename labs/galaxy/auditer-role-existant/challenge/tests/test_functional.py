@@ -93,7 +93,10 @@ def _audit():
     return data
 
 
-def test_role_under_audit_untouched():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_role_under_audit_untouched():
     """Le rôle audité ne doit pas être modifié : on audite, on ne corrige pas."""
     tasks = _tasks()
     assert len(tasks) >= 4, message(
@@ -105,6 +108,7 @@ def test_role_under_audit_untouched():
 
 
 def test_audit_identifies_role():
+    _garde_role_under_audit_untouched()
     audit = _audit()
     assert audit.get("role") == "thirdparty_backup", message(
         en="audit.yml must identify the audited role (role: thirdparty_backup)",
@@ -126,6 +130,7 @@ def test_audit_identifies_role():
 )
 def test_audit_facts_are_true(key):
     """Chaque conclusion du rapport est recalculée depuis le code du rôle."""
+    _garde_role_under_audit_untouched()
     audit = _audit()
     facts = _facts()
     assert key in audit, message(
@@ -146,6 +151,7 @@ def test_audit_facts_are_true(key):
 
 def test_audit_verdict_consistent():
     """Secret en clair + zéro test : la conclusion ne fait pas débat."""
+    _garde_role_under_audit_untouched()
     audit = _audit()
     score = audit.get("score")
     assert isinstance(score, int) and 0 <= score <= 10, message(

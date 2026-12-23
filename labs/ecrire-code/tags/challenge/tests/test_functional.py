@@ -19,6 +19,7 @@ def host():
 
 def test_always_file_exists(host):
     """La tâche taguée 'always' doit s'exécuter même avec --tags configuration."""
+    _garde_reset_file_does_not_exist(host)
     f = host.file(ALWAYS_FILE)
     assert f.exists, message(
         en=f"{ALWAYS_FILE} does not exist. The task tagged 'always' must run "
@@ -30,6 +31,7 @@ def test_always_file_exists(host):
 
 def test_configuration_file_exists(host):
     """La tâche taguée 'configuration' a tourné via --tags configuration."""
+    _garde_reset_file_does_not_exist(host)
     f = host.file(CONFIG_FILE)
     assert f.exists, message(
         en=f"{CONFIG_FILE} does not exist. The task tagged 'configuration' must "
@@ -39,7 +41,10 @@ def test_configuration_file_exists(host):
     )
 
 
-def test_reset_file_does_not_exist(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_reset_file_does_not_exist(host):
     """La tâche taguée 'never' ne doit PAS s'exécuter sans --tags reset."""
     f = host.file(RESET_FILE)
     assert not f.exists, message(
