@@ -32,7 +32,7 @@ is installed **separately**: it is not part of this repo.
 
 ## Requirements
 
-- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/)
+- Python 3.12+ and [`uv`](https://docs.astral.sh/uv/): ansible-core 2.21 requires 3.12 or later
 - [`mise`](https://mise.jdx.dev/) for the Ansible toolchain (see below)
 - `git`
 - **KVM/libvirt**: the labs need 4 AlmaLinux 9 VMs (1 control node, 3 managed
@@ -86,7 +86,7 @@ mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, mole
 
 # Activate mise in your shell, otherwise `ansible` answers "command not found".
 # Then open a new terminal. Without activation: `mise exec -- ansible …`
-echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+echo 'eval "$(mise activate bash)"' >> ~/.bashrc
 
 # The catalog's Ansible collections
 mise exec -- ansible-galaxy collection install -r requirements.yml
@@ -133,11 +133,12 @@ own box. You can start without provisioning anything, and only bring the 4 VMs
 up when you reach the `vm` labs.
 
 > ⚠️ **`mise run provision`, not `dsoxlab provision` on its own.** The CLI brings
-> the VMs up, but it delivers them **bare**: cloud-init sets the account and the
-> key, nothing more. The labs, however, target equipped managed nodes
-> (`firewalld`, `python3-firewall`, `chrony`). Without that preparation, any lab
-> touching the firewall fails with "Failed to import the required Python library
-> (firewall)". The `mise` task chains provisioning and bootstrap.
+> the VMs up and its cloud-init equips part of them: the accounts, `sshd`,
+> `firewalld` and `python3-firewall`, `lvm2`. The labs also expect `chrony`, the
+> Python packages of the modules, the lab names in `/etc/hosts`, SELinux in
+> enforcing mode and the timezone: that is the
+> `bootstrap/prepare-managed-nodes.yml` playbook. The `mise` task chains
+> provisioning and that preparation.
 >
 > To replay the preparation alone: `mise run bootstrap-nodes`.
 
