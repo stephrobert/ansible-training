@@ -31,7 +31,10 @@ def _verify_asserts():
     return [t for t in tasks if isinstance(t, dict) and "ansible.builtin.assert" in t]
 
 
-def test_argument_specs_untouched():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_argument_specs_untouched():
     """Le contrat d'entrée (livré) doit rester la référence."""
     spec = yaml.safe_load((ROLE_DIR / "meta/argument_specs.yml").read_text())
     assert "users_to_create" in spec["argument_specs"]["main"]["options"], message(
@@ -42,7 +45,10 @@ def test_argument_specs_untouched():
     )
 
 
-def test_converge_data_untouched():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_converge_data_untouched():
     """Les données d'entrée (livrées) ne doivent pas être affaiblies."""
     content = (MOLECULE_DIR / "converge.yml").read_text()
     plays = yaml.safe_load(content)
@@ -65,6 +71,9 @@ def test_converge_data_untouched():
 
 
 def test_verify_written_first_with_4_assertions():
+    _garde_molecule_syntax_passes()
+    _garde_converge_data_untouched()
+    _garde_argument_specs_untouched()
     asserts = _verify_asserts()
     assert len(asserts) >= 4, message(
         en=f"At least 4 ansible.builtin.assert tasks expected in verify.yml, "
@@ -88,6 +97,9 @@ def test_verify_written_first_with_4_assertions():
 
 
 def test_verify_covers_all_users():
+    _garde_molecule_syntax_passes()
+    _garde_converge_data_untouched()
+    _garde_argument_specs_untouched()
     dumped = yaml.dump(yaml.safe_load((MOLECULE_DIR / "verify.yml").read_text()))
     for user in ("alice", "bob", "carol"):
         assert user in dumped, message(
@@ -107,6 +119,9 @@ def test_verify_covers_all_users():
 
 
 def test_role_tasks_loop_over_contract():
+    _garde_molecule_syntax_passes()
+    _garde_converge_data_untouched()
+    _garde_argument_specs_untouched()
     tasks = yaml.safe_load((ROLE_DIR / "tasks/main.yml").read_text())
     assert isinstance(tasks, list) and tasks, message(
         en="roles/users/tasks/main.yml is empty: write the minimum that turns "
@@ -144,7 +159,10 @@ def test_role_tasks_loop_over_contract():
     )
 
 
-def test_molecule_syntax_passes():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_syntax_passes():
     """Exécute réellement `molecule syntax` (sans instance, sans Podman)."""
     assert shutil.which("molecule"), message(
         en="molecule is not on this machine: install it (pipx install molecule), "
@@ -183,6 +201,11 @@ def test_molecule_full_cycle_green():
     reboot du capstone : joué par défaut, désélectionnable en environnement
     contraint avec `pytest -m 'not slow'`.
     """
+    # Un cycle vert ne prouve rien tant que verify.yml n'affirme rien et que
+    # le rôle n'a pas de tâches : livré ainsi, `molecule test` passait avant
+    # tout travail. Le vert ne compte qu'avec les assertions et les tâches.
+    test_verify_written_first_with_4_assertions()
+    test_role_tasks_loop_over_contract()
     env = dict(os.environ, ANSIBLE_ROLES_PATH=str(LAB_ROOT / "roles"))
     result = subprocess.run(
         ["molecule", "test"],

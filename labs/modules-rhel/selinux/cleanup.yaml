@@ -11,3 +11,16 @@
         setsebool -P httpd_can_network_connect off; semanage fcontext -d '/var/www/myapp(/.*)?' 2>/dev/null; rm -rf /var/www/myapp; true
       changed_when: false
       failed_when: false
+
+    # Le setup laisse SELinux en permissive. Les autres labs supposent
+    # enforcing, l'état d'une AlmaLinux installée : on le rend.
+    - name: Remettre SELinux en enforcing au prochain démarrage
+      ansible.builtin.lineinfile:
+        path: /etc/selinux/config
+        regexp: "^SELINUX="
+        line: "SELINUX=enforcing"
+
+    - name: Remettre SELinux en enforcing tout de suite
+      ansible.builtin.command: setenforce 1
+      changed_when: true
+      failed_when: false

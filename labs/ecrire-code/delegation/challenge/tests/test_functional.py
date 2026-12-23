@@ -21,6 +21,7 @@ def db1():
 
 
 def test_marker_on_web1(web1):
+    _garde_no_db_marker_on_web1(web1)
     assert web1.file("/tmp/delegation-on-web1.lab.txt").exists, message(
         en="The marker is missing on web1: the ordinary task, without "
            "delegate_to, must run on each host of the play.",
@@ -30,6 +31,7 @@ def test_marker_on_web1(web1):
 
 
 def test_marker_on_web2(web2):
+    _garde_no_db_marker_on_web2(web2)
     assert web2.file("/tmp/delegation-on-web2.lab.txt").exists, message(
         en="The marker is missing on web2: it was laid down on web1 but not "
            "here, so the play targets only one host.",
@@ -48,7 +50,10 @@ def test_marker_on_db1(db1):
     )
 
 
-def test_no_db_marker_on_web1(web1):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_no_db_marker_on_web1(web1):
     """Le marqueur db ne doit PAS apparaître sur les webservers."""
     assert not web1.file("/tmp/delegation-on-db1.txt").exists, message(
         en="The delegation-on-db1.txt file must NOT appear on web1.",
@@ -56,7 +61,10 @@ def test_no_db_marker_on_web1(web1):
     )
 
 
-def test_no_db_marker_on_web2(web2):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_no_db_marker_on_web2(web2):
     assert not web2.file("/tmp/delegation-on-db1.txt").exists, message(
         en="The delegation-on-db1.txt file must NOT appear on web2.",
         fr="Le fichier delegation-on-db1.txt ne doit PAS apparaître sur web2.",

@@ -25,6 +25,7 @@ def _molecule_config():
 
 
 def test_requirements_yml_written():
+    _garde_molecule_syntax_passes()
     f = MOLECULE_DIR / "requirements.yml"
     assert f.exists(), message(
         en="molecule/default/requirements.yml missing: declare the collections "
@@ -48,6 +49,7 @@ def test_requirements_yml_written():
 
 
 def test_prepare_yml_written():
+    _garde_molecule_syntax_passes()
     f = MOLECULE_DIR / "prepare.yml"
     assert f.exists(), message(
         en="molecule/default/prepare.yml missing: write the play that prepares "
@@ -67,6 +69,7 @@ def test_prepare_yml_written():
 
 
 def test_dependency_uses_requirements_file():
+    _garde_molecule_syntax_passes()
     config = _molecule_config()
     options = config.get("dependency", {}).get("options", {})
     joined = " ".join(str(v) for v in options.values())
@@ -80,6 +83,7 @@ def test_dependency_uses_requirements_file():
 
 def test_molecule_yml_has_inventory_host_vars():
     """host_vars surcharge les variables du rôle pour l'instance."""
+    _garde_molecule_syntax_passes()
     config = _molecule_config()
     host_vars = config.get("provisioner", {}).get("inventory", {}).get("host_vars", {})
     assert host_vars, message(
@@ -99,6 +103,7 @@ def test_molecule_yml_has_inventory_host_vars():
 
 def test_molecule_yml_has_test_sequence():
     """test_sequence personnalisée déclarée dans molecule.yml."""
+    _garde_molecule_syntax_passes()
     config = _molecule_config()
     seq = config.get("scenario", {}).get("test_sequence", [])
     assert seq, message(
@@ -116,6 +121,7 @@ def test_molecule_yml_has_test_sequence():
 
 def test_molecule_yml_has_callback_options():
     """Callbacks Ansible activés (profiling des tâches)."""
+    _garde_molecule_syntax_passes()
     config = _molecule_config()
     defaults = (
         config.get("provisioner", {}).get("config_options", {}).get("defaults", {})
@@ -138,7 +144,10 @@ def test_molecule_yml_has_callback_options():
     )
 
 
-def test_molecule_syntax_passes():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_molecule_syntax_passes():
     """Exécute réellement `molecule syntax` sur la configuration enrichie."""
     assert shutil.which("molecule"), message(
         en="molecule is not on this machine: install it (pipx install molecule), "

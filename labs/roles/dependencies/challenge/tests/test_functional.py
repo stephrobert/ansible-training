@@ -63,6 +63,18 @@ def _meta_dependencies():
     if (yaml.safe_load(original) or {}).get("dependencies"):
         yield  # travail de l'apprenant : on l'évalue tel quel
         return
+    if not (REPO_ROOT / ".vault-pass").exists():
+        # Sans .vault-pass, la référence chiffrée n'a pas pu servir : le
+        # meta/main.yml vide est le travail non fait de l'apprenant.
+        pytest.fail(
+            message(
+                en="roles/webserver/meta/main.yml declares no dependencies: "
+                "add them (see challenge/README.md).",
+                fr="roles/webserver/meta/main.yml ne déclare aucune "
+                "dépendance : ajoutez-les (voir challenge/README.md).",
+            ),
+            pytrace=False,
+        )
 
     reference = yaml.safe_load(lab_solution_text(__file__, name="meta-main.yml"))
     patched = yaml.safe_load(original)

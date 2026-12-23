@@ -43,6 +43,7 @@ def _code(script):
 
 
 def test_inspect_script_completed():
+    _garde_inspect_script_valid_bash()
     assert INSPECT.is_file(), message(
         en="inspect.sh missing",
         fr="inspect.sh manquant",
@@ -58,7 +59,10 @@ def test_inspect_script_completed():
     )
 
 
-def test_inspect_script_valid_bash():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_inspect_script_valid_bash():
     """bash -n : le script doit être syntaxiquement valide."""
     result = subprocess.run(
         ["bash", "-n", str(INSPECT)],
@@ -74,6 +78,7 @@ def test_inspect_script_valid_bash():
 
 
 def test_inspect_script_covers_three_ees():
+    _garde_inspect_script_valid_bash()
     content = _code(INSPECT)
     for ee in EES:
         assert ee in content, message(
@@ -85,6 +90,7 @@ def test_inspect_script_covers_three_ees():
 
 
 def test_inspect_script_uses_expected_tools():
+    _garde_inspect_script_valid_bash()
     content = _code(INSPECT)
     assert "podman" in content, message(
         en="inspect.sh must use podman (run --rm, image inspect)",

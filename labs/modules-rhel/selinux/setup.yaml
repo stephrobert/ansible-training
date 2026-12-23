@@ -12,6 +12,20 @@
       changed_when: false
       failed_when: false
 
+    # La mission demande de REMETTRE SELinux en enforcing : il faut donc
+    # partir d'une machine où il ne l'est pas, tout de suite et au prochain
+    # démarrage. Sans ces deux tâches, db1 démarre en enforcing et le test
+    # était vert avant tout travail.
+    - name: Passer SELinux en permissive tout de suite
+      ansible.builtin.command: setenforce 0
+      changed_when: true
+
+    - name: Passer SELinux en permissive au prochain démarrage
+      ansible.builtin.lineinfile:
+        path: /etc/selinux/config
+        regexp: "^SELINUX="
+        line: "SELINUX=permissive"
+
 - name: Brief the learner (selinux)
   hosts: lab_db1
   gather_facts: false

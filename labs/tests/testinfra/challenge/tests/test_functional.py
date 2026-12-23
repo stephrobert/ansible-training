@@ -46,6 +46,8 @@ def test_molecule_yml_uses_testinfra_verifier():
 
 
 def test_at_least_4_test_functions():
+    _garde_pytest_collects_testinfra_file()
+    _garde_all_test_functions_use_host_fixture()
     functions = _test_functions()
     assert len(functions) >= 4, message(
         en=f"At least 4 test_* functions expected in molecule/default/tests/, "
@@ -56,7 +58,10 @@ def test_at_least_4_test_functions():
     )
 
 
-def test_all_test_functions_use_host_fixture():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_all_test_functions_use_host_fixture():
     functions = _test_functions()
     assert functions, message(
         en="No test_* function found in molecule/default/tests/",
@@ -73,6 +78,8 @@ def test_all_test_functions_use_host_fixture():
 
 
 def test_test_functions_contain_assertions():
+    _garde_pytest_collects_testinfra_file()
+    _garde_all_test_functions_use_host_fixture()
     functions = _test_functions()
     for fn in functions:
         has_assert = any(isinstance(n, ast.Assert) for n in ast.walk(fn))
@@ -97,6 +104,8 @@ def test_named_state_checks_present():
     inspecte donc le CONTENU du fichier en jeu (celui de l'apprenant sous
     challenge/, sinon la référence déchiffrée).
     """
+    _garde_pytest_collects_testinfra_file()
+    _garde_all_test_functions_use_host_fixture()
     content = lab_solution_text(__file__, name="files/test_webserver.py")
     assert "is_installed" in content, message(
         en="the 'nginx package installed' check (host.package(...).is_installed) is missing",
@@ -120,7 +129,10 @@ def test_named_state_checks_present():
     )
 
 
-def test_pytest_collects_testinfra_file():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_pytest_collects_testinfra_file():
     """Exécute réellement pytest en collecte sur vos tests testinfra.
 
     La collecte prouve que le fichier s'importe (syntaxe, imports) sans

@@ -11,6 +11,33 @@
         path: "/etc/lab-tag.txt"
         state: "absent"
 
+# Les fichiers rapatriés atterrissent sur le poste, dans collected/ à la racine
+# du dépôt. Rien ne les retirait : après un premier passage, les tests de
+# collecte étaient verts avant tout travail. Le .gitkeep reste.
+- name: Vider collected/ sur le poste
+  hosts: localhost
+  connection: local
+  # Jamais en root : ce play écrit dans le dépôt de l'apprenant.
+  become: false
+  gather_facts: false
+  vars:
+    racine_depot: "{{ lookup('ansible.builtin.env', 'ANSIBLE_TRAINING_ROOT', default=playbook_dir ~ '/../../..') }}"
+  tasks:
+    - name: Lister les fichiers collectés
+      ansible.builtin.find:
+        paths: "{{ racine_depot }}/collected"
+        patterns: "*"
+        hidden: false
+      register: collectes
+
+    - name: Retirer les fichiers collectés
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ collectes.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+
 - name: Brief the learner (fetch)
   hosts: lab_web1
   gather_facts: false

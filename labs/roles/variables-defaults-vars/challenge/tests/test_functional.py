@@ -95,13 +95,6 @@ def test_worker_connections_override(host):
     )
 
 
-def test_default_port_80_ALSO_open(host):
-    """Le port 80 reste ouvert (du lab 58 précédent ou autre play) — non garanti.
-    Ce test ne fait que documenter que 8080 est en plus de la config existante.
-    """
-    # Ce test peut être skip — il documente juste qu'on n'a pas FERMÉ le 80.
-
-
 def test_solution_idempotente():
     """Le second passage du playbook ne doit rien changer (critère RHCE).
 

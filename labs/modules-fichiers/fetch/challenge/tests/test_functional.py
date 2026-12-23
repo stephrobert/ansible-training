@@ -19,7 +19,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[5]
 COLLECTED_DIR = Path(os.environ.get("ANSIBLE_TRAINING_ROOT", _REPO_ROOT)) / "collected"
 
 
-def test_collected_dir_exists():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_collected_dir_exists():
     assert COLLECTED_DIR.is_dir(), message(
         en=f"The {COLLECTED_DIR} directory does not exist. fetch's dest: is "
            f"relative to the directory ansible-playbook was launched from, "
@@ -31,6 +34,7 @@ def test_collected_dir_exists():
 
 
 def test_web1_os_release_fetched():
+    _garde_collected_dir_exists()
     f = COLLECTED_DIR / "web1-os-release.txt"
     assert f.exists(), message(
         en=f"{f.name} was not fetched. By default fetch rebuilds the whole "
@@ -49,6 +53,7 @@ def test_web1_os_release_fetched():
 
 
 def test_db1_os_release_fetched():
+    _garde_collected_dir_exists()
     f = COLLECTED_DIR / "db1-os-release.txt"
     assert f.exists(), message(
         en=f"{f.name} was not fetched, while web1's was: the play only "
@@ -65,6 +70,7 @@ def test_db1_os_release_fetched():
 
 
 def test_web1_tag_content():
+    _garde_collected_dir_exists()
     f = COLLECTED_DIR / "web1-tag.txt"
     assert f.exists(), message(
         en=f"{f.name} was not fetched.",

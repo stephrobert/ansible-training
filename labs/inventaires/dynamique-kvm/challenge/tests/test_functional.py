@@ -72,7 +72,8 @@ def test_marker_content(vm):
     )
 
 
-def test_pattern_ne_cible_que_les_vms_du_lab():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_pattern_ne_cible_que_les_vms_du_lab():
     """Le pattern de la solution ne doit JAMAIS toucher une VM hors formation.
 
     Le plugin libvirt remonte tous les domaines de la machine, y compris ceux

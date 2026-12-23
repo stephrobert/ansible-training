@@ -17,7 +17,10 @@ def _content(host) -> str:
     return host.file(TARGET_FILE).content_string
 
 
-def test_file_existe(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_file_existe(host):
     assert host.file(TARGET_FILE).exists, message(
         en=f"{TARGET_FILE} must exist: the lab's setup lays it down (replay it "
         f"through dsoxlab if needed), and your solution then transforms it.",
@@ -27,6 +30,8 @@ def test_file_existe(host):
 
 
 def test_url_https(host):
+    _garde_ssl_client_intact(host)
+    _garde_file_existe(host)
     content = _content(host)
     # Membership de la LIGNE entière (pas une sous-chaîne d'URL) : on prouve que
     # le remplacement a produit la nouvelle URL, et CodeQL ne voit plus une
@@ -44,6 +49,8 @@ def test_url_https(host):
 
 def test_ssl_serveur_active(host):
     """Dans la section [server], ssl_enabled doit être true (replace avec after/before)."""
+    _garde_ssl_client_intact(host)
+    _garde_file_existe(host)
     content = _content(host)
     # On extrait la section [server] jusqu'à [client]
     try:
@@ -59,7 +66,10 @@ def test_ssl_serveur_active(host):
     )
 
 
-def test_ssl_client_intact(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_ssl_client_intact(host):
     """Dans la section [client], ssl_enabled doit rester false (limitation before)."""
     content = _content(host)
     client_section = content.split("[client]", 1)[1] if "[client]" in content else ""
@@ -72,6 +82,8 @@ def test_ssl_client_intact(host):
 
 
 def test_port_8443(host):
+    _garde_ssl_client_intact(host)
+    _garde_file_existe(host)
     content = _content(host)
     assert "port=8443" in content, message(
         en="The port must have been bumped to 8443 (a replace with the `\\g<1>8443` backref).",

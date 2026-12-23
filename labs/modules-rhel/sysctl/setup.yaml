@@ -11,6 +11,19 @@
         path: "/etc/sysctl.d/99-rhce-lab.conf"
         state: "absent"
 
+    # Retirer le fichier ne rend pas les valeurs actives : le noyau garde
+    # celles du passage précédent jusqu'au redémarrage. On recharge donc la
+    # configuration de la distribution, puis on coupe tcp_syncookies, dont la
+    # valeur attendue (1) est celle du noyau : sans cela, ce test était vert
+    # avant tout travail.
+    - name: Recharger les paramètres de la distribution
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+
+    - name: Couper tcp_syncookies, que la mission doit rétablir
+      ansible.builtin.command: sysctl -w net.ipv4.tcp_syncookies=0
+      changed_when: true
+
 - name: Brief the learner (sysctl)
   hosts: lab_db1
   gather_facts: false

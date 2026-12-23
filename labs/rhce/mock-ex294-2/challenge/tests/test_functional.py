@@ -897,7 +897,7 @@ def test_14_les_vagues_sont_reellement_sequencees(web1, web2):
 
 
 # ─── Tâche 15 — delegate_to / run_once ──────────────────────────────────
-def test_15_le_journal_est_ecrit_sur_lhote_delegue(db1):
+def test_15_le_journal_est_ecrit_sur_lhote_delegue(db1, web1, web2):
     """L'état doit apparaître sur db1, et une seule fois.
 
     Une ligne, pas deux : c'est la preuve de `run_once`. La ligne doit nommer un
@@ -905,6 +905,7 @@ def test_15_le_journal_est_ecrit_sur_lhote_delegue(db1):
     `inventory_hostname`. Elle doit aussi porter `pool_size`, variable du groupe
     frontends.
     """
+    _garde_15b_le_journal_napparait_sur_aucun_frontend(web1, web2)
     journal = db1.file("/tmp/lab200-central-log.txt")
     assert journal.exists, message(
         en="/tmp/lab200-central-log.txt missing from db1.lab: the task was not "
@@ -949,7 +950,10 @@ def test_15_le_journal_est_ecrit_sur_lhote_delegue(db1):
     )
 
 
-def test_15b_le_journal_napparait_sur_aucun_frontend(web1, web2):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_15b_le_journal_napparait_sur_aucun_frontend(web1, web2):
     """Preuve par l'absence : déléguer, c'est agir AILLEURS."""
     for hote, nom in ((web1, "web1"), (web2, "web2")):
         assert not hote.file("/tmp/lab200-central-log.txt").exists, message(

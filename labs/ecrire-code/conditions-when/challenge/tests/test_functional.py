@@ -19,6 +19,7 @@ def host():
 
 
 def test_redhat_marker_exists(host):
+    _garde_debian_marker_does_not_exist(host)
     f = host.file("/tmp/cond-redhat.txt")
     assert f.exists, message(
         en="/tmp/cond-redhat.txt is missing. On AlmaLinux, ansible_os_family "
@@ -36,6 +37,7 @@ def test_redhat_marker_exists(host):
 
 
 def test_alma9_marker_exists(host):
+    _garde_debian_marker_does_not_exist(host)
     f = host.file("/tmp/cond-alma9.txt")
     assert f.exists, message(
         en="/tmp/cond-alma9.txt is missing. This condition combines two "
@@ -53,6 +55,7 @@ def test_alma9_marker_exists(host):
 
 def test_feature_marker_exists(host):
     """Avec --extra-vars enable_feature=true, le fichier est posé."""
+    _garde_debian_marker_does_not_exist(host)
     f = host.file("/tmp/cond-feature.txt")
     assert f.exists, message(
         en="With --extra-vars enable_feature=true, /tmp/cond-feature.txt must "
@@ -68,7 +71,10 @@ def test_feature_marker_exists(host):
     )
 
 
-def test_debian_marker_does_not_exist(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_debian_marker_does_not_exist(host):
     """Sur AlmaLinux, ansible_os_family != Debian → fichier non posé."""
     f = host.file("/tmp/cond-debian.txt")
     assert not f.exists, message(

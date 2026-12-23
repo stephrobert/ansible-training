@@ -25,6 +25,7 @@ LAB_DIR = Path(__file__).resolve().parents[2]
 
 
 def test_setup_script_completed():
+    _garde_setup_script_valid_bash()
     script = LAB_DIR / "setup-ee.sh"
     assert script.is_file(), message(
         en="setup-ee.sh missing",
@@ -53,7 +54,10 @@ def test_setup_script_completed():
     )
 
 
-def test_setup_script_valid_bash():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_setup_script_valid_bash():
     """bash -n : le script doit être syntaxiquement valide."""
     result = subprocess.run(
         ["bash", "-n", str(LAB_DIR / "setup-ee.sh")],
@@ -130,6 +134,7 @@ def test_ping_playbook_syntax_and_fqcn():
 
 
 def test_navigator_config_semantics():
+    _garde_ansible_navigator_available()
     cfg = yaml.safe_load((LAB_DIR / "ansible-navigator.yml").read_text())
     nav = cfg.get("ansible-navigator", {})
     ee = nav.get("execution-environment", {})
@@ -151,7 +156,10 @@ def test_navigator_config_semantics():
     )
 
 
-def test_ansible_navigator_available():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_ansible_navigator_available():
     """L'outil enseigné doit répondre (sans lancer de conteneur)."""
     if shutil.which("ansible-navigator") is None:
         pytest.skip(

@@ -12,7 +12,10 @@ def host():
     return lab_host(TARGET_HOST)
 
 
-def test_firewalld_running_and_enabled(host):
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_firewalld_running_and_enabled(host):
     svc = host.service("firewalld")
     assert svc.is_running, message(
         en="firewalld is not running: no rule can be applied before the "
@@ -31,6 +34,7 @@ def test_firewalld_running_and_enabled(host):
 @pytest.mark.parametrize("service", ["http", "https"])
 def test_service_enabled_runtime(host, service):
     """Service autorise en runtime."""
+    _garde_firewalld_running_and_enabled(host)
     cmd = host.run(f"firewall-cmd --query-service={service}")
     assert cmd.rc == 0, message(
         en=f"Service {service} must be allowed at runtime",
@@ -41,6 +45,7 @@ def test_service_enabled_runtime(host, service):
 @pytest.mark.parametrize("service", ["http", "https"])
 def test_service_enabled_permanent(host, service):
     """Service autorise en permanent."""
+    _garde_firewalld_running_and_enabled(host)
     cmd = host.run(f"firewall-cmd --query-service={service} --permanent")
     assert cmd.rc == 0, message(
         en=f"Service {service} must be allowed permanently",
@@ -51,6 +56,7 @@ def test_service_enabled_permanent(host, service):
 @pytest.mark.parametrize("port", ["8080/tcp", "8443/tcp"])
 def test_port_open_runtime(host, port):
     """Port ouvert en runtime."""
+    _garde_firewalld_running_and_enabled(host)
     cmd = host.run(f"firewall-cmd --query-port={port}")
     assert cmd.rc == 0, message(
         en=f"Port {port} must be open at runtime",
@@ -61,6 +67,7 @@ def test_port_open_runtime(host, port):
 @pytest.mark.parametrize("port", ["8080/tcp", "8443/tcp"])
 def test_port_open_permanent(host, port):
     """Port ouvert en permanent."""
+    _garde_firewalld_running_and_enabled(host)
     cmd = host.run(f"firewall-cmd --query-port={port} --permanent")
     assert cmd.rc == 0, message(
         en=f"Port {port} must be open permanently",

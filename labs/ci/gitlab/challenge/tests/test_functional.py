@@ -12,6 +12,7 @@ en poussant sur GitLab).
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from conftest import message
@@ -24,7 +25,13 @@ def _config():
     return yaml.safe_load(GITLAB_CI.read_text())
 
 
-def test_gitlab_ci_present():
+@pytest.fixture(scope="module", autouse=True)
+def _precondition_gitlab_ci_present():
+    """Précondition posée par l'infra du lab, pas par l'apprenant.
+
+    Vraie avant tout travail, elle ne se compte pas comme un test : si elle
+    manque, chaque test tombe en erreur avec ce message.
+    """
     assert GITLAB_CI.exists(), message(
         en="The .gitlab-ci.yml file must exist (a skeleton is provided)",
         fr="Le fichier .gitlab-ci.yml doit exister (squelette livré)",
@@ -32,6 +39,7 @@ def test_gitlab_ci_present():
 
 
 def test_pipeline_has_three_stages():
+    _garde_no_secrets_in_yaml()
     stages = _config().get("stages", [])
     for stage in ("lint", "test", "release"):
         assert stage in stages, message(
@@ -43,6 +51,7 @@ def test_pipeline_has_three_stages():
 
 
 def test_ansible_lint_job_present():
+    _garde_no_secrets_in_yaml()
     config = _config()
     assert "ansible-lint" in config, message(
         en="The 'ansible-lint' job is missing",
@@ -70,6 +79,7 @@ def test_ansible_lint_job_present():
 
 def test_molecule_test_uses_parallel_matrix():
     """Matrice multi-distros / multi-versions via parallel:matrix."""
+    _garde_no_secrets_in_yaml()
     config = _config()
     assert "molecule-test" in config, message(
         en="The 'molecule-test' job is missing",
@@ -99,6 +109,7 @@ def test_molecule_test_uses_parallel_matrix():
 
 
 def test_molecule_test_depends_on_lint():
+    _garde_no_secrets_in_yaml()
     needs = _config()["molecule-test"].get("needs", [])
     assert "ansible-lint" in needs, message(
         en="molecule-test must declare needs: [\"ansible-lint\"] "
@@ -110,6 +121,7 @@ def test_molecule_test_depends_on_lint():
 
 def test_release_only_on_tag():
     """Le job release n'est déclenché que sur un tag Git."""
+    _garde_no_secrets_in_yaml()
     config = _config()
     assert "release" in config, message(
         en="The 'release' job is missing",
@@ -129,7 +141,10 @@ def test_release_only_on_tag():
     )
 
 
-def test_no_secrets_in_yaml():
+# Garde-fou : vrai avant tout travail, il ne se compte pas seul. Il est
+# joué au début de chaque test d'objectif, si bien qu'un objectif atteint
+# en cassant ce que la garde protège ne passe pas.
+def _garde_no_secrets_in_yaml():
     """Pas de tokens ni de secrets en clair dans .gitlab-ci.yml."""
     content = GITLAB_CI.read_text().lower()
     forbidden = ["password:", "secret:", "api_key=", "token="]
