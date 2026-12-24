@@ -24,7 +24,7 @@ Votre mission :
 4. Ajouter des **variables de groupe** : une propre à `webservers`, une portée
    par le parent `datacenter` pour que chaque hôte en hérite.
 5. Ne jamais coder d'adresse IP en dur : la connexion passe par le `ssh_config`
-   de dsoxlab, et l'utilisateur SSH est `student`.
+   de dsoxlab, et le compte de connexion est `ansible`.
 
 Vous ne prouvez rien en montrant le fichier. Vous le prouvez en demandant à
 Ansible ce qu'il résout (`ansible-inventory --list`) et en joignant exactement

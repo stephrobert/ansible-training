@@ -23,7 +23,7 @@ Your mission:
 4. Add **group variables**: one scoped to `webservers`, one carried by the
    parent `datacenter` so every host inherits it.
 5. Never hardcode an IP address: connection goes through the dsoxlab
-   `ssh_config`, and the SSH user is `student`.
+   `ssh_config`, and the connection account is `ansible`.
 
 You prove nothing by showing the file. You prove it by asking Ansible what it
 resolves (`ansible-inventory --list`) and by joining exactly the right hosts

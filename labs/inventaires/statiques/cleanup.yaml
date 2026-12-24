@@ -16,3 +16,19 @@
           Static inventory lab: the deliverable is a local file
           (inventory/hosts.yml), nothing is provisioned on the nodes to reset
       run_once: true
+
+# Les exercices du cours écrivent dans essai/, à côté d'inventory/. On le retire,
+# lui seul : inventory/ reste à l'apprenant.
+- name: Retirer le dossier d'exercices du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars:
+    ansible_ssh_private_key_file: null
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: Supprimer essai/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent

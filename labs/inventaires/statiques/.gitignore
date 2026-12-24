@@ -3,3 +3,5 @@
 # chiffrée via ansible-vault). Sans cette règle, un `git add` emporterait la
 # réponse et spoilerait le lab.
 inventory/
+# Les exercices du cours écrivent dans essai/ : jamais versionné, retiré par clean.
+essai/
