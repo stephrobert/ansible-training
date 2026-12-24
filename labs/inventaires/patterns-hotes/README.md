@@ -22,7 +22,7 @@
 | **`:!`** | Exclusion | `webservers:!web1.lab` = web2 |
 | **`*`** | Wildcard | `web*.lab` = web1.lab + web2.lab |
 
-At the RHCE exam, knowing how to target precisely is **mandatory** so as not to run a dangerous task on the wrong host.
+At the RHCE exam, knowing how to target precisely is **essential** so as not to run a dangerous task on the wrong host.
 
 ## 🎯 Objectives
 
@@ -52,9 +52,9 @@ labs/inventaires/patterns-hotes/
 │   └── hosts.yml       ← inventory with multi-group hosts
 └── challenge/
     ├── README.md
-    ├── solution.yml    ← playbook that lays down a marker on each host
+    ├── solution.yml    ← the playbook you write for the challenge
     └── tests/
-        └── test_patterns.py
+        └── test_functional.py
 ```
 
 ## 📚 Exercise 1 — Discover the inventory
@@ -83,7 +83,7 @@ ansible 'webservers:dbservers' -i inventory/hosts.yml --list-hosts
 
 Output: `web1.lab`, `web2.lab`, `db1.lab`. The **union** returns all the hosts of the two groups.
 
-🔍 **Observation**: the **single quotes** are **mandatory** around the pattern: without them, the shell interprets the `:` as a file separator or something else.
+🔍 **Observation**: always put the pattern in **single quotes**. Without them, the shell reads `&` as "run in the background", `!` as a history expansion and `*` as a file name wildcard, before Ansible even sees the pattern.
 
 ## 📚 Exercise 4 — Intersection with `:&`
 
@@ -137,17 +137,25 @@ ansible 'webservers:dbservers:!staging' -i inventory/hosts.yml --list-hosts
 
 Output: `web2.lab`, `db1.lab`. Union of webservers and dbservers, **minus** those in staging (web1).
 
-🔍 **Observation**: the operators are evaluated **from left to right**. For complex patterns, **test with `--list-hosts` first** before running the real playbook.
+Now write the same terms in another order:
+
+```bash
+ansible '!staging:webservers:dbservers' -i inventory/hosts.yml --list-hosts
+```
+
+Output: `web2.lab`, `db1.lab`, the same result. Read from left to right, this pattern would remove `staging` from a list that is still empty, then add `webservers` and `dbservers`: `web1.lab` would come back.
+
+🔍 **Observation**: the written order does not matter. Ansible first takes the **union** of all the plain terms, then keeps the hosts of each `:&`, then removes those of each `:!`. For complex patterns, **test with `--list-hosts`** before running the real playbook.
 
 ## 📚 Exercise 8 — `--limit` on a playbook
 
-`--limit` applies the pattern **on top of** what is in the `hosts:` of the playbook:
+`--limit` applies a pattern **on top of** the target already chosen. Try it on an ad hoc command that targets `all`:
 
 ```bash
-ansible-playbook -i inventory/hosts.yml challenge/solution.yml --limit 'webservers:!web1.lab'
+ansible all -i inventory/hosts.yml --limit 'prod:!monitoring' --list-hosts
 ```
 
-The playbook targets `hosts: all` but `--limit` reduces it to **`web2.lab`** only.
+Output: `web1.lab`, `web2.lab`. The command targets `all`, but `--limit` reduces it to what the pattern keeps. On a playbook that declares `hosts: all`, `--limit` works the same way: that is what the challenge asks for.
 
 ## 🔍 Observations to note
 
@@ -157,9 +165,9 @@ The playbook targets `hosts: all` but `--limit` reduces it to **`web2.lab`** onl
 - **Explicit FQCN**: always prefer `ansible.builtin.<module>` (or the
   appropriate collection) over the short name: `ansible-lint --profile
   production` checks it.
-- **Targeting convention**: this lab targets all (4 VMs with patterns); to
-  adapt to another group, adjust `hosts:` in `lab.yml`/`solution.yml` then
-  rerun.
+- **Targeting convention**: the challenge playbook declares `hosts: all`, and
+  the scope goes through `--limit` at run time. The YAML does not change from
+  one scope to the next.
 - **Isolated reset**: `dsoxlab clean <lab-id>` at the root of the lab cleanly
   uninstalls what the solution set down so you can replay the scenario.
 
@@ -167,11 +175,11 @@ The playbook targets `hosts: all` but `--limit` reduces it to **`web2.lab`** onl
 
 1. Which command will run a task on **all the servers except `web1.lab` and `db1.lab`**?
 2. How do you target **only the hosts present in `prod` AND in `monitoring`**?
-3. If you have 50 webservers named `web01` to `web50`, how do you target **only `web10` to `web20`**? (Hint: combine ranges and exclusion).
+3. If you have 50 webservers named `web01` to `web50`, how do you target **only `web10` to `web20`**? (Hint: in a pattern, brackets are not a range; look at `~` and at the position in a group.)
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) asks you to write 3 `ansible-playbook --limit ...` commands that lay down marker files **only on the expected hosts** for each pattern. Automated tests via `pytest+testinfra`:
+The challenge ([`challenge/README.md`](challenge/README.md)) asks you to write a playbook that targets `hosts: all` and lays down a marker file. The test runs it with three different `--limit` values and checks that only the expected hosts carry the marker. Automated tests via `pytest+testinfra`:
 
 ```bash
 pytest -v challenge/tests/
@@ -179,20 +187,19 @@ pytest -v challenge/tests/
 
 ## 💡 Going further
 
-- **Ranges in patterns**: `web[01:05].lab` matches `web01.lab` to `web05.lab`.
+- **Brackets in a pattern**: `web[01:05].lab` is not a range. On the lab inventory it only targets `web1.lab`, and `web[1:2].lab` targets `web1.lab` and `web2.lab`: the brackets behave like a list of characters. The `[01:05]` range is only written in the inventory. In a pattern, you target a position in a group: `webservers[0]` gives `web1.lab`, `webservers[0:1]` gives both, end included.
 - **Regex**: prefix with `~` (`~web[1-3]\.lab`), rarely used but it exists.
 - **`ansible-inventory -i ... --list --limit '...'`**: shows the result of a pattern without running.
-- **Precedence**: `:` is an OR, `:&` is AND, `:!` is NOT, evaluated from left to right.
+- **Processing order**: `:` is an OR, `:&` is an AND, `:!` is an EXCEPT. Ansible processes the `:` first, then the `:&`, then the `:!`, whatever the written order.
 
 ## 🔍 Linting with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running pytest, validate the quality of your `challenge/solution.yml`
+with **`ansible-lint`**, from the lab directory:
 
 ```bash
-ansible-lint labs/inventaires/patterns-hotes/lab.yml
-ansible-lint labs/inventaires/patterns-hotes/challenge/solution.yml
-ansible-lint --profile production labs/inventaires/patterns-hotes/challenge/solution.yml
+ansible-lint challenge/solution.yml
+ansible-lint --profile production challenge/solution.yml
 ```
 
 If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
