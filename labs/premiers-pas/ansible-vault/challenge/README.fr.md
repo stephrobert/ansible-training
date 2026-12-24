@@ -97,9 +97,11 @@ seulement db1.lab en état sans perdre votre travail, relancez
 
 ### 💡 Pour aller plus loin
 
-- **`ANSIBLE_VAULT_PASSWORD_FILE=…`** dans `.env` ou `~/.bashrc` du
+- **`export ANSIBLE_VAULT_PASSWORD_FILE=…`** dans le `~/.bashrc` du
   poste de travail pour ne plus taper `--vault-password-file`.
 - **`ansible-vault rekey`** : changer le mot de passe vault sans
-  toucher au contenu (rotation périodique).
+  toucher au contenu (rotation périodique). Après une fuite, il ne
+  suffit pas : les copies chiffrées déjà diffusées restent lisibles avec
+  l'ancien mot de passe. Il faut changer les secrets eux-mêmes.
 - **Précédence des secrets** : `vars_files:` > `defaults/main.yml` —
   attention aux collisions.
