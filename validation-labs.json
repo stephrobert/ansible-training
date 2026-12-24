@@ -1,7 +1,7 @@
 {
-  "genere_le": "2026-12-23 14:24:11",
+  "genere_le": "2026-12-24 22:38:46",
   "ansible-core": "ansible [core 2.21.7]",
-  "dsoxlab": "dsoxlab 0.13.11",
+  "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
       "id": "bootstrap-prepare-managed-nodes",
@@ -959,11 +959,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 44.5,
+      "tests": "8/8",
+      "duree_s": 43.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-24"
     },
     "inventaires-patterns-hotes": {
       "id": "inventaires-patterns-hotes",
