@@ -32,8 +32,11 @@ execution**: type, allowed choices, required values. The error is
 | Type silently converted (int → str) | Failure if the type is incorrect |
 | Missing variable = silent empty value | Explicit failure if `required: true` |
 
-It is the **quality standard** of a modern Galaxy role. `ansible-lint
---profile production` requires `meta/argument_specs.yml` for published roles.
+It is the **quality standard** of a modern Galaxy role. `ansible-lint` can
+require it with the `role-argument-spec` rule, which reports a role without
+`meta/argument_specs.yml`. This rule is opt-in: even with
+`--profile production`, it only applies if `.ansible-lint` enables it
+with `enable_list: [role-argument-spec]`.
 
 ## 🎯 Objectives
 
@@ -241,8 +244,9 @@ Re-run **without defining** `webserver_admin_email`. Output:
   several sections (`main:`, `install:`, `configure:` …).
 - **`ansible-doc -t role <path>`** displays the doc generated from
   `argument_specs.yml`. It is free as soon as you have filled in this file.
-- **`ansible-lint`'s production profile** requires `meta/argument_specs.yml`:
-  a role without it is rejected.
+- **`ansible-lint`'s `role-argument-spec` rule**: once enabled through
+  `enable_list`, it rejects a role without `meta/argument_specs.yml`. The
+  `production` profile alone does not enable it.
 
 ## 🤔 Reflection questions
 
@@ -281,5 +285,7 @@ ansible-lint labs/roles/argument-specs/roles/webserver/
 ansible-lint --profile production labs/roles/argument-specs/
 ```
 
-The `production` profile validates in particular the **presence** and the **consistency**
-of `argument_specs.yml` with `defaults/main.yml`.
+The `production` profile alone does not check `argument_specs.yml`. Its **presence**
+is checked by the `role-argument-spec` rule, to enable in `enable_list`. Its
+**consistency** with `defaults/main.yml` (types, undeclared variables) is checked
+by no rule: the validation when the role starts is what proves it.
