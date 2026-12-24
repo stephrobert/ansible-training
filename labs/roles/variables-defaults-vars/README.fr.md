@@ -12,21 +12,26 @@
 
 Un rôle Ansible expose des **variables d'entrée** que l'utilisateur peut paramétrer. Deux dossiers pour ça :
 
-- **`defaults/`** : valeurs par défaut, **override-ables**. Priorité **2** sur 22 dans la précédence Ansible (très basse).
-- **`vars/`** : constantes internes, que le `vars:` du play ne remplace pas. Priorité **15** sur 22 (haute). Seuls des niveaux plus hauts l'emportent : un `vars:` posé sous `- role:` (paramètre de rôle, priorité 20) ou un `-e` en ligne de commande (22).
+- **`defaults/`** : valeurs par défaut, **surchargeables**. Niveau **2** sur 22 dans la précédence Ansible (très bas).
+- **`vars/`** : constantes internes. Niveau **15** sur 22 : le `vars:` du play (niveau 12) ne les remplace pas.
 
-**Règle simple** : si l'utilisateur DOIT pouvoir changer la valeur, c'est dans `defaults/`. Si la valeur est un détail interne (chemin système, mapping OS), c'est dans `vars/`.
+Deux façons d'appeler le rôle passent pourtant au-dessus de `vars/` :
 
-Ce lab étend le rôle `webserver` du **lab 58** pour démontrer cette distinction et la **précédence**.
+- un `vars:` posé **sous** `- role:`. Ansible l'applique juste après `vars/main.yml`, à l'étape du niveau 15 : il bat `vars/`, mais un `vars:` de tâche ou un `set_fact` le battent encore ;
+- `--extra-vars` (`-e`) en ligne de commande, niveau 22, qui bat tout.
+
+**Règle simple** : si l'utilisateur DOIT pouvoir changer la valeur, elle va dans `defaults/`. Si c'est un détail interne (chemin système, correspondance par OS), elle va dans `vars/`.
+
+Ce lab reprend le rôle `webserver` du **lab 58** pour montrer cette différence et la **précédence**. Le cours travaille sur **web1.lab**, le challenge sur **db1.lab**.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. Distinguer **`defaults/main.yml`** (override-ables) de **`vars/main.yml`** (internes).
+1. Distinguer **`defaults/main.yml`** (surchargeables) de **`vars/main.yml`** (internes).
 2. Brancher des **variables aux tâches** via `{{ var_name }}`.
-3. Override les variables depuis un **playbook** avec `vars:`.
-4. Comprendre la **précédence** : `defaults/` < `vars: du play` < `vars/`.
+3. Surcharger des variables depuis un **playbook**.
+4. Prévoir qui gagne entre `defaults/`, le `vars:` du play, `vars/`, le `vars:` sous `- role:` et `-e`.
 5. Utiliser les variables dans un **template Jinja2** (`nginx.conf.j2`).
 
 ## 🔧 Préparation
@@ -35,28 +40,28 @@ Ce lab étend le rôle `webserver` du **lab 58** pour démontrer cette distincti
 cd $ANSIBLE_TRAINING/labs/roles/variables-defaults-vars
 ```
 
-## ⚙️ Arborescence cible
+Les playbooks que vous écrivez dans les exercices se nomment `essai-*.yml`. Git les ignore et `dsoxlab clean` les supprime.
+
+## ⚙️ Arborescence
 
 ```text
 labs/roles/variables-defaults-vars/
-├── README.md
-├── playbook.yml          ← démo : utilise les valeurs DEFAULT
+├── playbook.yml          ← démo : utilise les valeurs par défaut, sur web1.lab
 ├── roles/
 │   └── webserver/
 │       ├── tasks/main.yml
-│       ├── defaults/main.yml    ← override-ables
+│       ├── defaults/main.yml    ← surchargeables
 │       ├── vars/main.yml        ← internes
 │       ├── handlers/main.yml
 │       ├── meta/main.yml
-│       ├── templates/
-│       │   └── nginx.conf.j2    ← template qui CONSOMME les variables
-│       └── README.md
+│       └── templates/
+│           └── nginx.conf.j2    ← template qui CONSOMME les variables
 └── challenge/
     ├── README.md
-    ├── solution.yml      ← override : webserver_listen_port: 8080
-    ├── roles/            ← symlink vers ../roles
+    ├── solution.yml      ← à écrire : votre solution du challenge
+    ├── roles/            ← lien vers ../roles
     └── tests/
-        └── test_variables.py
+        └── test_functional.py
 ```
 
 ## 📚 Exercice 1 — Lire `defaults/main.yml`
@@ -65,9 +70,9 @@ labs/roles/variables-defaults-vars/
 cat roles/webserver/defaults/main.yml
 ```
 
-8 variables avec valeurs par défaut. Toutes préfixées par **`webserver_`** (convention nom du rôle pour éviter les collisions).
+Comptez les variables. Elles commencent toutes par **`webserver_`**, le nom du rôle, pour ne pas entrer en collision avec celles d'un autre rôle.
 
-🔍 **Observation** : ces 8 variables sont **publiques** — l'utilisateur du rôle peut toutes les redéfinir dans son playbook ou ses `group_vars/`.
+🔍 **Observation** : vous en trouvez 8. Elles sont **publiques** : l'utilisateur du rôle peut toutes les redéfinir dans son playbook ou ses `group_vars/`.
 
 ## 📚 Exercice 2 — Lire `vars/main.yml`
 
@@ -75,9 +80,9 @@ cat roles/webserver/defaults/main.yml
 cat roles/webserver/vars/main.yml
 ```
 
-4 variables avec **double underscore** (`__webserver_config_dir`, etc.). Convention pour signaler **« usage interne, ne pas modifier »**.
+4 variables commencent par un **double underscore** (`__webserver_config_dir`, etc.). C'est une convention : « usage interne, ne pas modifier ».
 
-🔍 **Observation** : ces 4 variables sont des **chemins système** qui ne dépendent pas du choix de l'utilisateur. Si elles étaient dans `defaults/`, un utilisateur pourrait casser le rôle en redéfinissant `__webserver_html_dir`.
+🔍 **Observation** : ce sont des **chemins système**, qui ne dépendent pas d'un choix de l'utilisateur. Dans `defaults/`, n'importe quel `group_vars/` pourrait les changer et casser le rôle.
 
 ## 📚 Exercice 3 — Lire le template `nginx.conf.j2`
 
@@ -85,15 +90,14 @@ cat roles/webserver/vars/main.yml
 cat roles/webserver/templates/nginx.conf.j2
 ```
 
-Le template consomme **5 variables** différentes :
+Relevez chaque `{{ ... }}` et notez s'il vient de `defaults/` ou de `vars/`.
 
-- `{{ webserver_worker_processes }}` (defaults/)
-- `{{ webserver_worker_connections }}` (defaults/)
-- `{{ webserver_listen_port }}` (defaults/)
-- `{{ __webserver_log_dir }}` (vars/)
-- `{{ __webserver_html_dir }}` (vars/)
+🔍 **Observation** : le template consomme **6 variables** :
 
-🔍 **Observation** : le template utilise **indistinctement** des variables de `defaults/` et `vars/`. Pour Jinja, ce sont juste des variables — la distinction de précédence se passe en amont quand Ansible résout les valeurs.
+- `webserver_worker_processes`, `webserver_worker_connections` et `webserver_listen_port`, qui viennent de `defaults/` ;
+- `__webserver_log_dir`, `__webserver_pid_file` et `__webserver_html_dir`, qui viennent de `vars/`.
+
+Pour Jinja, ce sont juste des variables. La précédence joue avant, quand Ansible calcule leur valeur.
 
 ## 📚 Exercice 4 — Lancer avec les valeurs PAR DÉFAUT
 
@@ -101,102 +105,69 @@ Le template consomme **5 variables** différentes :
 ansible-playbook playbook.yml
 ```
 
-Le playbook **n'override aucune variable**. Le rôle s'exécute avec :
-
-- `webserver_listen_port: 80` (défaut de `defaults/main.yml`)
-- `webserver_index_content: "<h1>Hello from web1.lab</h1>"` (défaut)
-
-🔍 **Observation** : sur web1, nginx écoute sur **80**. Tester :
+Le playbook ne surcharge aucune variable. Le rôle prend `webserver_listen_port: 80` et la page d'accueil par défaut. Vérifiez depuis web1.lab :
 
 ```bash
-curl http://web1.lab/
-# → <h1>Hello from web1.lab</h1>
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab curl -s localhost
 ```
 
-## 📚 Exercice 5 — Override depuis le playbook
+Vous lisez `<h1>Hello from web1.lab</h1>`. Relancez le playbook : le `PLAY RECAP` affiche `changed=0`.
 
-Maintenant, créer un playbook qui **override** certaines variables :
+## 📚 Exercice 5 — Surcharger depuis le playbook
 
-```yaml
----
-- name: Webserver avec port custom
-  hosts: web1.lab
-  become: true
-  roles:
-    - role: webserver
-      vars:
-        webserver_listen_port: 9090
-        webserver_index_content: "Custom message override"
+Copiez le playbook de démo :
+
+```bash
+cp playbook.yml essai-port.yml
 ```
 
-Lancer ce playbook (en remplaçant temporairement `playbook.yml`). Maintenant nginx écoute sur **9090** au lieu de 80.
+Dans `essai-port.yml`, ajoutez sous `- role: webserver` un bloc `vars:` qui fixe `webserver_listen_port` à **8008** et `webserver_index_content` à `"Custom message override"`. Le bloc s'indente au même niveau que `role:`. Lancez `essai-port.yml`, puis interrogez le nouveau port :
 
-🔍 **Observation** : les `vars:` du **play** ont **gagné** sur les valeurs de `defaults/main.yml`. C'est la précédence en action.
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab curl -s localhost:8008
+```
+
+🔍 **Observation** : la réponse est `Custom message override`. Les valeurs passées à l'appel du rôle ont gagné sur `defaults/main.yml`.
+
+Pourquoi 8008 et pas un port au hasard ? web1.lab tourne avec SELinux en mode `Enforcing`, et nginx ne peut pas écouter sur n'importe quel port. Les ports du web (80, 8008, 8009, 8080, 8443…) passent. Avec 9090 ou 12345, nginx refuse de démarrer : `bind() to 0.0.0.0:9090 failed (13: Permission denied)`. La liste des ports du web se lit avec `sudo semanage port -l | grep http_`.
 
 ## 📚 Exercice 6 — Deux syntaxes presque identiques, deux résultats opposés
 
-`vars/main.yml` du rôle « protège » ses constantes internes. Contre quoi, exactement ?
-Faites le pari avant de lancer, puis mesurez. C'est le piège le plus subtil des rôles.
+`vars/main.yml` « protège » les constantes internes du rôle. Contre quoi, exactement ? Faites le pari avant de lancer, puis vérifiez.
 
-**Cas A : `vars:` au niveau du PLAY**
+Écrivez deux playbooks à partir de `playbook.yml`. Ils surchargent la même variable interne, `__webserver_html_dir`, le dossier où le rôle dépose la page d'accueil. Le rôle crée ce dossier s'il n'existe pas.
 
-```yaml
-- name: Override au niveau du play
-  hosts: web1.lab
-  become: true
-  vars:
-    __webserver_html_dir: /tmp/test    # ← au niveau du PLAY
-  roles:
-    - role: webserver
-```
+- **`essai-cas-a.yml`** : un `vars:` au niveau du **play**, aligné sur `hosts:`, qui fixe `__webserver_html_dir: /srv/cas-a`.
+- **`essai-cas-b.yml`** : un `vars:` **sous** `- role: webserver`, comme à l'exercice 5, qui fixe `__webserver_html_dir: /srv/cas-b`.
 
-**Cas B : `vars:` sous l'entrée de rôle** (deux caractères d'indentation plus loin)
-
-```yaml
-- name: Override sous l'entrée de rôle
-  hosts: web1.lab
-  become: true
-  roles:
-    - role: webserver
-      vars:
-        __webserver_html_dir: /tmp/test    # ← sous « - role: »
-```
-
-Lancez les deux, et regardez où atterrit la page d'accueil.
-
-🔍 **Le résultat surprend, et c'est tout l'intérêt** :
-
-| Cas | Ce que c'est vraiment | Précédence | Résultat |
-| --- | --- | --- | --- |
-| **A** : `vars:` du play | play vars | **12** | l'override est **IGNORÉ**, `vars/` du rôle (15) gagne |
-| **B** : `vars:` sous `- role:` | **role params** (ce ne sont PAS des play vars) | **20** | l'override **S'APPLIQUE**, il bat `vars/` du rôle (15) |
-
-**La leçon** : `vars/main.yml` ne protège **pas** un rôle « contre l'utilisateur ». Il le
-protège contre un `vars:` posé au niveau du play, et **contre rien d'autre**. Qui passe la
-variable en paramètre du rôle gagne, comme le fait `--extra-vars` (22) à l'exercice 7.
-
-Le piège n'est pas la précédence, c'est la **syntaxe** : deux lignes d'écart dans le YAML,
-et la variable change de catégorie. Un `vars:` sous `- role:` n'est pas un `vars:` de play.
-
-> **Vérifiez-le vous-même**, ne me croyez pas : c'est exactement ce que fait
-> `VariableManager.get_vars()` d'ansible-core, qui fusionne dans l'ordre `play vars`, puis
-> `role vars`, puis `role params`. Le dernier fusionné écrase les précédents.
-
-## 📚 Exercice 7 — Override avec `--extra-vars` (priorité 22, le top)
+Lancez les deux, l'un après l'autre, puis regardez où la page d'accueil a atterri :
 
 ```bash
-ansible-playbook playbook.yml \
-  --extra-vars "webserver_listen_port=12345"
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab ls /srv
 ```
 
-`--extra-vars` est **priorité 22**, au-dessus de tout. Cette fois, nginx écoute sur 12345.
+🔍 **Le résultat** :
 
-🔍 **Observation** : `--extra-vars` peut override **TOUT**, même les `vars/main.yml` du rôle :
+| Cas | Ce que c'est | Résultat |
+| --- | --- | --- |
+| **A** : `vars:` du play | variable de play, niveau 12 | **ignoré** : `vars/` du rôle (15) gagne, `/srv/cas-a` n'existe pas |
+| **B** : `vars:` sous `- role:` | variables de l'appel du rôle, appliquées juste après `vars/main.yml` | **appliqué** : la page est dans `/srv/cas-b` |
+
+**La leçon** : `vars/main.yml` protège le rôle contre un `vars:` de play, et contre rien d'autre. Deux crans d'indentation dans le YAML changent la catégorie de la variable.
+
+Après le cas B, `curl -s localhost` répond **403**. nginx sert maintenant `/srv/cas-b`, et ce dossier porte le label SELinux `var_t` au lieu de `httpd_sys_content_t` (comparez avec `ls -Zd /srv/cas-b /usr/share/nginx/html`). Ce n'est pas le sujet du lab : relancez `ansible-playbook playbook.yml` pour revenir à la configuration par défaut.
+
+## 📚 Exercice 7 — Surcharger avec `--extra-vars` (niveau 22, le plus haut)
 
 ```bash
-ansible-playbook playbook.yml \
-  --extra-vars "__webserver_html_dir=/tmp/extra"
+ansible-playbook playbook.yml -e webserver_listen_port=8009
 ```
+
+nginx écoute maintenant sur 8009, sans qu'aucun fichier ait changé. Vérifiez avec `curl -s localhost:8009` sur web1.lab.
+
+`-e` passe aussi au-dessus de `vars/main.yml`. Relancez avec `-e __webserver_html_dir=/srv/cas-c`, puis cherchez la page d'accueil avec `ls /srv` comme à l'exercice 6.
+
+Terminez par `ansible-playbook playbook.yml` pour remettre web1.lab dans son état par défaut.
 
 ## 🔍 Observations à noter
 
@@ -204,12 +175,11 @@ ansible-playbook playbook.yml \
   partout dans le `PLAY RECAP`. C'est le signal mécanique d'un playbook
   conforme aux bonnes pratiques.
 - **FQCN explicite** : préférez toujours `ansible.builtin.<module>` (ou la
-  collection appropriée) plutôt que le nom court — `ansible-lint --profile
+  collection appropriée) plutôt que le nom court. `ansible-lint --profile
   production` le vérifie.
-- **Convention de ciblage** : ce lab cible db1.lab ; pour adapter à un
-  autre groupe, ajustez `hosts:` dans `lab.yml`/`solution.yml` puis relancez.
-- **Reset isolé** : `dsoxlab clean <id-du-lab>` à la racine du lab désinstalle proprement
-  ce que la solution a posé pour pouvoir rejouer le scénario.
+- **Reset isolé** : `dsoxlab clean roles-variables-defaults-vars` désinstalle
+  nginx sur web1.lab et db1.lab, referme les ports ouverts et supprime vos
+  playbooks `essai-*.yml`.
 
 ## 🤔 Questions de réflexion
 
@@ -223,34 +193,32 @@ ansible-playbook playbook.yml \
 
 ## 🚀 Challenge final
 
-Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'**override 3 variables** dans un playbook qui cible `db1.lab` :
+Le challenge ([`challenge/README.md`](challenge/README.md)) demande de **surcharger 3 variables** dans un playbook qui cible `db1.lab` :
 
 - `webserver_listen_port: 8080`
 - `webserver_worker_connections: 2048`
 - `webserver_index_content: "Custom page from challenge lab 59 on {{ inventory_hostname }}"`
 
-Tests automatisés via `pytest+testinfra` (5 tests) :
+Tests automatisés via `pytest+testinfra` (6 tests) :
 
 ```bash
-pytest -v challenge/tests/
+dsoxlab check roles-variables-defaults-vars
 ```
 
 ## 💡 Pour aller plus loin
 
-- **Lire la précédence officielle** : 22 niveaux documentés [ici](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#understanding-variable-precedence).
-- **Pattern dossier** pour `defaults/` : sur des rôles complexes, splitter en plusieurs fichiers (`defaults/main.yml`, `defaults/network.yml`, `defaults/security.yml`).
-- **`vars/` distrib-spécifique** : `vars/RedHat.yml`, `vars/Debian.yml` chargés dynamiquement via `include_vars: "{{ ansible_os_family }}.yml"` — pattern courant pour les rôles multi-distros.
-- **Le lab 60** ajoutera des **handlers** au rôle — actions réactives déclenchées par `notify:`.
+- **Lire la précédence officielle** : 22 niveaux documentés [ici](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#understanding-variable-precedence). Le niveau 20, « role params », désigne les clés posées directement sur l'entrée de rôle (`- role: webserver` suivi de `webserver_listen_port: 8008` au même niveau), pas le `vars:` sous `- role:`.
+- **Plusieurs fichiers dans `defaults/`** : sur des rôles complexes, on découpe en `defaults/main.yml`, `defaults/network.yml`, `defaults/security.yml`.
+- **`vars/` par distribution** : `vars/RedHat.yml`, `vars/Debian.yml` chargés avec `include_vars: "{{ ansible_os_family }}.yml"`. C'est le schéma courant des rôles multi-distributions.
+- **Le lab 60** ajoutera des **handlers** au rôle : des actions déclenchées par `notify:`.
 
 ## 🔍 Linter avec `ansible-lint`
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Avant de lancer les tests, validez la qualité de votre `challenge/solution.yml`
+avec **`ansible-lint`** :
 
 ```bash
-ansible-lint labs/roles/variables-defaults-vars/lab.yml
-ansible-lint labs/roles/variables-defaults-vars/challenge/solution.yml
-ansible-lint --profile production labs/roles/variables-defaults-vars/challenge/solution.yml
+ansible-lint --profile production challenge/solution.yml
 ```
 
 Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code

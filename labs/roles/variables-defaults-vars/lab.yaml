@@ -24,6 +24,7 @@ runtime:
       label_en: "AlmaLinux 9 control node"
       label_fr: "Control node AlmaLinux 9"
       roles:
+        web1: web1.lab
         db1: db1.lab
   default: rhce
 validation:

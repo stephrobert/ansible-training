@@ -23,16 +23,16 @@ Votre mission, depuis **control-node.lab** :
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/variables-defaults-vars/
 
-## 🎯 Challenge — Override de variables au niveau du play
+## 🎯 Challenge — Surcharger les variables à l'appel du rôle
 
-Vous avez vu le rôle `webserver` paramétré par `defaults/main.yml`. Le challenge consiste à **override** ces valeurs depuis un playbook qui appelle le rôle, et à **prouver** que les nouvelles valeurs sont bien appliquées.
+Vous avez vu le rôle `webserver` paramétré par `defaults/main.yml`. Le challenge consiste à **surcharger** ces valeurs depuis un playbook qui appelle le rôle, et à **prouver** que les nouvelles valeurs sont bien appliquées.
 
 ### ✅ Objectif
 
 Écrire `solution.yml` qui :
 
 1. Cible **`db1.lab`** uniquement.
-2. Appelle le rôle `webserver` avec **3 variables overridées** :
+2. Appelle le rôle `webserver` avec **3 variables surchargées** :
    - `webserver_listen_port: 8080` (au lieu de 80)
    - `webserver_worker_connections: 2048` (au lieu de 1024)
    - `webserver_index_content: "Custom page from challenge lab 59 on {{ inventory_hostname }}"`
@@ -43,12 +43,12 @@ Squelette à compléter (`challenge/solution.yml`) :
 
 ```yaml
 ---
-- name: Challenge — override des defaults d'un rôle au niveau du play
+- name: Challenge — surcharger les defaults d'un rôle à son appel
   hosts: ???
   become: ???
   roles:
     - role: webserver
-      vars:                              # vars du play : priorité 12
+      vars:                              # vars de l'appel du rôle
         webserver_listen_port: ???       # 8080
         webserver_worker_connections: ???    # 2048
         webserver_index_content: "{{ ??? }}"   # avec inventory_hostname
@@ -63,11 +63,12 @@ ansible-playbook labs/roles/variables-defaults-vars/challenge/solution.yml
 
 > 💡 **Pièges** :
 >
-> - **Précédence** : `vars/` du rôle (priorité 15) > `vars:` du play
->   (priorité 12) > `defaults/` du rôle (priorité 2). Si vous tentez
->   d'override `__webserver_html_dir` (défini dans `vars/main.yml`), ça
->   **ne marche pas**. Pour overrider, modifier le rôle ou utiliser
->   `--extra-vars` (priorité 22, top du top).
+> - **Précédence** : un `vars:` posé sous `- role:` est appliqué juste après
+>   `vars/main.yml` du rôle. Il bat donc `defaults/` **et** `vars/`. Un
+>   `vars:` posé au niveau du play (niveau 12), lui, bat `defaults/` (niveau 2)
+>   mais pas `vars/` (niveau 15). Le challenge ne demande de toucher qu'à des
+>   variables de `defaults/` : les deux emplacements marchent, celui du
+>   squelette garde les réglages du rôle à côté de son appel.
 > - **`ANSIBLE_ROLES_PATH`** est une env var Ansible, **pas un `-e`** du
 >   playbook. Le `-e ansible_roles_path=...` ne configure rien (c'est une
 >   extra-var inutile au play).
@@ -76,32 +77,34 @@ ansible-playbook labs/roles/variables-defaults-vars/challenge/solution.yml
 
 Vérifier sur `db1.lab` :
 
-   ```bash
-   ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "sudo firewall-cmd --zone=public --list-ports"
-   # → 8080/tcp doit apparaître
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "sudo firewall-cmd --zone=public --list-ports"
+# → 8080/tcp doit apparaître
 
-   ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "cat /usr/share/nginx/html/index.html"
-   # → Custom page from challenge lab 59 on db1.lab
-   ```
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "cat /usr/share/nginx/html/index.html"
+# → Custom page from challenge lab 59 on db1.lab
+```
 
 ### 🧪 Validation
 
-Le test pytest vérifie automatiquement :
+Les tests vérifient automatiquement :
 
 - nginx installé.
-- Service nginx running.
-- Firewalld a le port **8080/tcp** ouvert (preuve que `webserver_listen_port=8080` est passé via le `vars:` du play, **pas** la valeur 80 des `defaults/`).
-- Le fichier `/usr/share/nginx/html/index.html` contient le **custom message**.
+- Service nginx démarré et activé.
+- Firewalld a le port **8080/tcp** ouvert (preuve que `webserver_listen_port=8080` a été passé à l'appel du rôle, **pas** la valeur 80 des `defaults/`).
+- Le fichier `/usr/share/nginx/html/index.html` contient le **message personnalisé** avec le nom de l'hôte.
+- `/etc/nginx/nginx.conf` contient `worker_connections 2048;`.
+- Un second passage de `solution.yml` ne change rien.
 
 ```bash
-pytest -v challenge/tests/
+dsoxlab check roles-variables-defaults-vars
 ```
 
 ### 🚀 Pour aller plus loin
 
-- Modifier `defaults/main.yml` du rôle pour mettre `webserver_listen_port: 80` (déjà la valeur par défaut). Re-lancer la solution. Le résultat est le **même** — preuve que **les `vars:` du play override les `defaults/`**.
-- Tenter d'override `__webserver_html_dir` (qui est dans `vars/main.yml`). Observer que la valeur d'override **n'est pas prise en compte** — `vars/` (priorité 15) gagne sur `vars:` du play (priorité 12). Attention : un `vars:` posé sous `- role:` est un role param (priorité 20), lui GAGNE.
-- Combiner `--extra-vars "webserver_listen_port=9999"` en CLI : cette valeur **gagne sur tout** (priorité 22, le top de la précédence).
+- Déplacez le bloc `vars:` au niveau du play, aligné sur `hosts:`. Relancez : le résultat est le **même**, parce que les trois variables viennent de `defaults/`.
+- Ajoutez au même bloc, toujours au niveau du play, `__webserver_html_dir: /srv/cas-a`. La page reste dans `/usr/share/nginx/html` : `vars/` (niveau 15) gagne sur le `vars:` du play (niveau 12). Remettez ensuite le bloc sous `- role:` : cette fois la surcharge s'applique.
+- Relancez avec `-e webserver_listen_port=8009` : cette valeur **gagne sur tout** (niveau 22, le plus haut de la précédence). Un port comme 9090 fait au contraire échouer le démarrage de nginx : SELinux refuse l'écoute (`bind() to 0.0.0.0:9090 failed (13: Permission denied)`).
 
 ---
 
@@ -115,6 +118,6 @@ Pour rejouer le challenge dans un état neutre :
 dsoxlab clean roles-variables-defaults-vars
 ```
 
-Cette cible désinstalle/supprime ce que la solution a posé sur les managed
-nodes (paquets, fichiers, services, règles firewall) afin que vous puissiez
-relancer la solution from scratch.
+Cette commande désinstalle nginx sur web1.lab et db1.lab, supprime sa
+configuration et les dossiers d'essai, et referme les ports ouverts dans
+firewalld. Vous pouvez alors relancer la solution depuis zéro.

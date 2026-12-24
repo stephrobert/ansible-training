@@ -1,24 +1,66 @@
 ---
 # Reset du lab variables-defaults-vars : rejouable, idempotent, jamais en échec.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
-- name: Cleanup variables-defaults-vars lab (lab_db1)
-  hosts: lab_db1
+# Le cours déploie le rôle sur web1.lab, le challenge sur db1.lab : les deux
+# se remettent à zéro, ports du pare-feu compris.
+- name: Cleanup variables-defaults-vars lab (web1, db1)
+  hosts: lab_web1:lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset name, state, enabled (variables-defaults-vars)
+    - name: Arrêter nginx (variables-defaults-vars)
       ansible.builtin.systemd_service:
-        name: "nginx"
-        state: "stopped"
-        enabled: "no"
+        name: nginx
+        state: stopped
+        enabled: false
       failed_when: false
-    - name: Reset name, state (variables-defaults-vars)
+
+    - name: Désinstaller nginx (variables-defaults-vars)
       ansible.builtin.dnf:
-        name: "nginx"
-        state: "absent"
+        name: "nginx*"
+        state: absent
       failed_when: false
-    - name: Reset path, state (variables-defaults-vars)
+
+    # rpm garde la configuration modifiée (nginx.conf.rpmsave) et les copies
+    # posées par `backup: true` : sans ce retrait, le lab suivant hérite de
+    # la configuration de celui-ci.
+    - name: Retirer la configuration, les pages et les dossiers d'essai (variables-defaults-vars)
       ansible.builtin.file:
-        path: "/usr/share/nginx/html/index.html"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/nginx
+        - /usr/share/nginx
+        - /var/log/nginx
+        - /srv/cas-a
+        - /srv/cas-b
+        - /srv/cas-c
       failed_when: false
+
+    - name: Refermer les ports ouverts par le cours et le challenge (variables-defaults-vars)
+      ansible.posix.firewalld:
+        port: "{{ item }}/tcp"
+        permanent: true
+        immediate: true
+        state: disabled
+      loop: [80, 8080, 8008, 8009, 9090, 9999, 12345]
+      failed_when: false
+
+- name: Retirer les playbooks d'essai du cours (variables-defaults-vars)
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Lister les playbooks d'essai
+      ansible.builtin.find:
+        paths: "{{ playbook_dir }}"
+        patterns: "essai-*.yml"
+        depth: 1
+      register: essais
+
+    - name: Supprimer les playbooks d'essai
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ essais.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"

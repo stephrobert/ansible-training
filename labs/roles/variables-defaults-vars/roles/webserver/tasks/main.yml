@@ -20,6 +20,12 @@
     validate: nginx -t -c %s
   notify: Restart nginx
 
+- name: Créer le dossier de la page d'accueil
+  ansible.builtin.file:
+    path: "{{ __webserver_html_dir }}"
+    state: directory
+    mode: "0755"
+
 - name: Déployer la page d'accueil personnalisée
   ansible.builtin.copy:
     dest: "{{ __webserver_html_dir }}/index.html"
