@@ -155,7 +155,7 @@ Si `selinux_setup` et `firewall_setup` dépendent tous deux de `common`,
 **combien de fois `common` tourne-t-il** ?
 
 **Réponse** : **une seule fois**. Ansible déduplique les dépendances
-identiques (même nom + mêmes vars).
+identiques (même nom, mêmes vars et même `when:`).
 
 > ⚠️ **Mais attention** : si `selinux_setup` appelle `common` avec
 > `vars: {x: 1}` et `firewall_setup` avec `vars: {x: 2}`, alors `common`
@@ -167,8 +167,8 @@ identiques (même nom + mêmes vars).
 | --- | --- | --- |
 | Lieu de déclaration | `meta/main.yml` | `tasks/main.yml` |
 | Évaluation | Statique (au parsing) | Dynamique (runtime) |
-| Conditionnel | Non (sauf via `when:` propagé) | Oui (`when:` au runtime) |
-| Visible dans `--list-tasks` | Non (pas explicitement) | Oui |
+| Conditionnel | Oui : `when:` sur l'entrée, évalué à chaque tâche du rôle (`skipping` s'il est faux) | Oui : `when:` sur l'inclusion, évalué une fois |
+| Visible dans `--list-tasks` | Oui : les tâches de la dépendance sont listées | Non : seule la tâche d'inclusion est listée |
 | Cas d'usage | Pré-requis structurel **toujours** appliqué | Choix runtime selon variable |
 
 ## 🔍 Observations à noter
@@ -178,7 +178,7 @@ identiques (même nom + mêmes vars).
 - Les **vars passées aux dépendances** sont scoped — ne polluent pas
   le rôle parent.
 - **Déduplication automatique** des dépendances identiques (sauf si
-  vars différentes).
+  les vars ou le `when:` diffèrent).
 - **Pattern common** : un rôle `common` (utilisateurs base, paquets de
   base) dont presque tout le reste dépend.
 
