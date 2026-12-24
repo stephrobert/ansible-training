@@ -66,7 +66,7 @@ labs/roles/handlers-meta/
 └── challenge/
     ├── README.md                            ← challenge instructions
     └── tests/
-        └── test_handlers.py                 ← pytest+testinfra
+        └── test_functional.py               ← pytest+testinfra
 ```
 
 > ⚠️ **Convention**: the `webserver` role is shipped pre-written for this lab.
@@ -102,8 +102,8 @@ Open `roles/webserver/handlers/main.yml`:
 
 | Handler | When to trigger it? | Effect |
 | --- | --- | --- |
-| `Restart nginx` | After deleting a config file (`conf.d/default.conf`), requires a full restart | Downtime ~1s |
-| `Reload nginx` | After modifying `nginx.conf`, nginx can reload live (SIGHUP) | No downtime |
+| `Restart nginx` | After installing or upgrading the package: only a restart loads the new binary | Service down for the length of the restart |
+| `Reload nginx` | After changing `nginx.conf` or deleting a file from `conf.d/`: nginx rereads its whole configuration (SIGHUP) | No downtime |
 | `Notify deployment` | At the end of a successful deployment, purely informational | No service impact |
 
 **General rule**:
@@ -118,7 +118,8 @@ Open `roles/webserver/tasks/main.yml`. Spot the `notify:`:
 
 | Task | `notify:` | Why |
 | --- | --- | --- |
-| Delete the conflicting default config | `Restart nginx` | File deletion → reload is not enough |
+| Install the nginx package | `Restart nginx` | New binary → only a restart loads it |
+| Delete the conflicting default config | `Reload nginx` | A reload rereads the whole configuration: the removed site disappears |
 | Deploy nginx.conf from the template | `Reload nginx` | Config change → SIGHUP is enough |
 | Deploy the welcome page | (none) | HTML page, nginx serves it without a reload |
 | Trace the deployment | `Notify deployment` | Final log, after everything else |
@@ -177,11 +178,11 @@ allow_duplicates: false
 
 ## 📚 Exercise 4 — Run the role and observe the handlers
 
-Create a `playbook.yml` at the root of the lab that uses the role:
+The lab ships a `playbook.yml` that applies the role to `db1.lab`:
 
 ```yaml
 ---
-- name: Démo handlers du rôle webserver
+- name: Déployer webserver avec handlers
   hosts: db1.lab
   become: true
   roles:
@@ -197,16 +198,30 @@ ansible-playbook labs/roles/handlers-meta/playbook.yml
 🔍 **Observation**: console output (excerpt):
 
 ```text
-TASK [webserver : Supprimer la conf par défaut ...] *** changed (1st run)
-TASK [webserver : Déployer nginx.conf ...]            *** changed (1st run)
-TASK [webserver : Tracer le déploiement]              *** changed (1st run)
+TASK [webserver : Installer le paquet nginx] ***********************************
+changed: [db1.lab]
 
-RUNNING HANDLER [webserver : Restart nginx]           *** changed
-RUNNING HANDLER [webserver : Reload nginx]            *** changed
-RUNNING HANDLER [webserver : Notify deployment]       *** changed
+TASK [webserver : Supprimer la conf par défaut conflictuelle] ******************
+ok: [db1.lab]
+
+TASK [webserver : Déployer nginx.conf depuis le template] **********************
+changed: [db1.lab]
+...
+RUNNING HANDLER [webserver : Restart nginx] ************************************
+changed: [db1.lab]
+
+RUNNING HANDLER [webserver : Reload nginx] *************************************
+changed: [db1.lab]
+
+RUNNING HANDLER [webserver : Notify deployment] ********************************
+changed: [db1.lab]
 ```
 
-**3 handlers triggered** on the 1st run.
+**3 handlers triggered** on the 1st run. The setup uninstalled nginx: the
+installation reports `changed` and notifies `Restart nginx`. Deleting
+`conf.d/default.conf` reports `ok`, because the AlmaLinux package does not ship
+that file: it notifies nothing. Handlers run in the order `handlers/main.yml`
+declares them, not in the order they were notified.
 
 ```bash
 # Check the log files
@@ -215,21 +230,33 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /var/log/d
 ```
 
 On the **2nd run**, without changing anything: `PLAY RECAP` reports `changed=0` and
-**no `RUNNING HANDLER` banner appears**. The three tasks find the state already
-compliant, none reports `changed`, so no handler is notified. This is the very
+**no `RUNNING HANDLER` banner appears**. The four notifying tasks find the state
+already compliant, none reports `changed`, so no handler is notified. This is the very
 definition of an idempotent role, and it is what the challenge's
 `test_solution_idempotente` test checks.
 
 Now re-run, changing the port:
 
 ```bash
-ansible-playbook labs/roles/handlers-meta/playbook.yml -e webserver_listen_port=8081
+ansible-playbook labs/roles/handlers-meta/playbook.yml -e webserver_listen_port=8008
 ```
 
 There, `Déployer nginx.conf` and `Tracer le déploiement` report `changed` (both
 the template and the trace carry the port), so `Reload nginx` and
 `Notify deployment` fire again. **A handler reacts to a change of state,
-not to the passing of time.**
+not to the passing of time.** The reload is enough: nginx now listens on 8008
+and has closed port 80, without restarting.
+
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo ss -tlnp | grep nginx'
+```
+
+> ⚠️ **Pick a port SELinux allows nginx to use.** 8008 is one of them
+> (`sudo semanage port -l | grep http_port_t`), 8081 is not. With 8081, the
+> `Reload nginx` handler reports `changed` and the playbook succeeds, but nginx
+> writes `bind() to 0.0.0.0:8081 failed (13: Permission denied)` to
+> `/var/log/nginx/error.log` and stays on its old port. A `changed` handler
+> proves the signal was sent, not that the service accepted it.
 
 ## 🔍 Observations to note
 

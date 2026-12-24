@@ -18,6 +18,9 @@ http {
     sendfile        on;
     keepalive_timeout  65;
 
+    # Comme le nginx.conf du paquet : chaque fichier de conf.d/ ajoute des sites.
+    include /etc/nginx/conf.d/*.conf;
+
     server {
         listen       {{ webserver_listen_port }};
         server_name  _;
