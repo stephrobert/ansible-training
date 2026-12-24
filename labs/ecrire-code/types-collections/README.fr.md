@@ -17,7 +17,7 @@
 > mise run provision
 > ```
 >
-> Le détail est dans le [README racine](../../../README.md#-démarrage-rapide).
+> Le détail est dans le [README racine](../../../README.fr.md#installation).
 
 ## 🧠 Rappel
 

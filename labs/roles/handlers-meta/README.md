@@ -10,7 +10,7 @@
 > ```
 >
 > If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#-démarrage-rapide) for the details).
+> [root README](../../../README.md#installation) for the details).
 
 ## 🧠 Recap
 

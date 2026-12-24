@@ -10,7 +10,7 @@
 > ```
 >
 > Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.md#-démarrage-rapide) pour les détails).
+> [README racine](../../../README.fr.md#installation) pour les détails).
 
 ## 🧠 Rappel
 

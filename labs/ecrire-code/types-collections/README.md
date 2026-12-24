@@ -17,7 +17,7 @@
 > mise run provision
 > ```
 >
-> The details are in the [root README](../../../README.md#-démarrage-rapide).
+> The details are in the [root README](../../../README.md#installation).
 
 ## 🧠 Recap
 
