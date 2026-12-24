@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-23 14:24:11",
+  "genere_le": "2026-12-24 14:33:13",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
@@ -1517,10 +1517,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 58.0,
+      "duree_s": 62.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-24"
     },
     "roles-system-roles": {
       "id": "roles-system-roles",
