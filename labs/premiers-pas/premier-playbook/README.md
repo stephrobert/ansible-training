@@ -388,7 +388,7 @@ check:
 ansible web2.lab -b -m ansible.builtin.command -a "firewall-cmd --list-services"
 ```
 
-The expected answer is `cockpit dhcpv6-client ssh`.
+The expected answer is `cockpit dhcpv6-client ssh`: `ftp` is gone. If you followed the site lesson before this lab, `http` is there too: the lesson opens it on web1 and web2, and this cleanup only removes what you set up here.
 
 <details><summary>Answer</summary>
 
