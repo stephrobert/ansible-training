@@ -167,7 +167,7 @@ The playbook targets `hosts: all` but `--limit` reduces it to **`web2.lab`** onl
 
 1. Which command will run a task on **all the servers except `web1.lab` and `db1.lab`**?
 2. How do you target **only the hosts present in `prod` AND in `monitoring`**?
-3. If you have 50 webservers named `web01` to `web50`, how do you target **only `web10` to `web20`**? (Hint: combine ranges and exclusion).
+3. If you have 50 webservers named `web01` to `web50`, how do you target **only `web10` to `web20`**? (Hint: a slice of the group by position, or a regular expression prefixed with `~`.)
 
 ## 🚀 Final challenge
 
@@ -179,7 +179,9 @@ pytest -v challenge/tests/
 
 ## 💡 Going further
 
-- **Ranges in patterns**: `web[01:05].lab` matches `web01.lab` to `web05.lab`.
+- **Group slice**: `webservers[0:4]` takes the first five hosts of the group, in inventory order
+  (positions counted from 0, end included). A range in a name, such as `web[01:05].lab`, only works
+  in the inventory: in a pattern, it matches no host.
 - **Regex**: prefix with `~` (`~web[1-3]\.lab`), rarely used but it exists.
 - **`ansible-inventory -i ... --list --limit '...'`**: shows the result of a pattern without running.
 - **Precedence**: `:` is an OR, `:&` is AND, `:!` is NOT, evaluated from left to right.

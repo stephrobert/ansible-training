@@ -166,7 +166,7 @@ Le playbook cible `hosts: all` mais `--limit` réduit à **`web2.lab`** uniqueme
 
 1. Quelle commande lancera une tâche sur **tous les serveurs sauf `web1.lab` et `db1.lab`** ?
 2. Comment cibler **uniquement les hôtes présents dans `prod` ET dans `monitoring`** ?
-3. Si vous avez 50 webservers nommés `web01` à `web50`, comment cibler **uniquement `web10` à `web20`** ? (Indice : combiner ranges et exclusion).
+3. Si vous avez 50 webservers nommés `web01` à `web50`, comment cibler **uniquement `web10` à `web20`** ? (Indice : une tranche du groupe par position, ou une expression régulière préfixée par `~`.)
 
 ## 🚀 Challenge final
 
@@ -178,7 +178,9 @@ pytest -v challenge/tests/
 
 ## 💡 Pour aller plus loin
 
-- **Ranges dans les patterns** : `web[01:05].lab` matche `web01.lab` à `web05.lab`.
+- **Tranche d'un groupe** : `webservers[0:4]` prend les cinq premiers hôtes du groupe, dans l'ordre de l'inventaire
+  (position comptée à partir de 0, borne de fin incluse). Une plage dans un nom, comme `web[01:05].lab`, ne vaut
+  que dans l'inventaire : dans un motif, elle ne correspond à aucun hôte.
 - **Regex** : préfixer par `~` (`~web[1-3]\.lab`) — peu utilisé mais existe.
 - **`ansible-inventory -i ... --list --limit '...'`** : montre le résultat d'un pattern sans exécuter.
 - **Précédence** : `:` est un OU, `:&` est ET, `:!` est NOT, évalués de gauche à droite.
