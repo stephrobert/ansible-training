@@ -24,8 +24,11 @@
       failed_when: false
     - name: Reset port, state, permanent, immediate (handlers-meta)
       ansible.posix.firewalld:
-        port: "8080/tcp"
+        port: "{{ item }}"
         state: "disabled"
         permanent: "yes"
         immediate: "yes"
+      loop:
+        - "8080/tcp"
+        - "8008/tcp"
       failed_when: false

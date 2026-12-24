@@ -66,7 +66,7 @@ labs/roles/handlers-meta/
 └── challenge/
     ├── README.md                            ← consigne du challenge
     └── tests/
-        └── test_handlers.py                 ← pytest+testinfra
+        └── test_functional.py               ← pytest+testinfra
 ```
 
 > ⚠️ **Convention** : le rôle `webserver` est livré pré-écrit pour ce lab.
@@ -102,8 +102,8 @@ Ouvrez `roles/webserver/handlers/main.yml` :
 
 | Handler | Quand le déclencher ? | Effet |
 | --- | --- | --- |
-| `Restart nginx` | Après suppression d'un fichier de conf (`conf.d/default.conf`) — nécessite un redémarrage complet | Downtime ~1s |
-| `Reload nginx` | Après modification de `nginx.conf` — nginx sait recharger en live (SIGHUP) | Pas de downtime |
+| `Restart nginx` | Après l'installation ou la mise à jour du paquet : seul un redémarrage charge le nouveau binaire | Service coupé le temps du redémarrage |
+| `Reload nginx` | Après une modification de `nginx.conf` ou la suppression d'un fichier de `conf.d/` : nginx relit toute sa configuration (SIGHUP) | Pas de coupure |
 | `Notify deployment` | À la fin d'un déploiement réussi — purement informationnel | Aucun impact service |
 
 **Règle générale** :
@@ -118,7 +118,8 @@ Ouvrez `roles/webserver/tasks/main.yml`. Repérez les `notify:` :
 
 | Tâche | `notify:` | Pourquoi |
 | --- | --- | --- |
-| Supprimer la conf par défaut conflictuelle | `Restart nginx` | Suppression de fichier → reload ne suffit pas |
+| Installer le paquet nginx | `Restart nginx` | Nouveau binaire → seul un restart le charge |
+| Supprimer la conf par défaut conflictuelle | `Reload nginx` | Le reload relit toute la configuration : le site retiré disparaît |
 | Déployer nginx.conf depuis le template | `Reload nginx` | Modif de conf → SIGHUP suffit |
 | Déployer la page d'accueil | (aucun) | Page HTML — nginx la sert sans reload |
 | Tracer le déploiement | `Notify deployment` | Log final, après tout le reste |
@@ -177,11 +178,11 @@ allow_duplicates: false
 
 ## 📚 Exercice 4 — Lancer le rôle et observer les handlers
 
-Créez un `playbook.yml` à la racine du lab qui utilise le rôle :
+Le lab livre un `playbook.yml` qui applique le rôle à `db1.lab` :
 
 ```yaml
 ---
-- name: Démo handlers du rôle webserver
+- name: Déployer webserver avec handlers
   hosts: db1.lab
   become: true
   roles:
@@ -197,16 +198,30 @@ ansible-playbook labs/roles/handlers-meta/playbook.yml
 🔍 **Observation** — sortie console (extrait) :
 
 ```text
-TASK [webserver : Supprimer la conf par défaut ...] *** changed (1er run)
-TASK [webserver : Déployer nginx.conf ...]            *** changed (1er run)
-TASK [webserver : Tracer le déploiement]              *** changed (1er run)
+TASK [webserver : Installer le paquet nginx] ***********************************
+changed: [db1.lab]
 
-RUNNING HANDLER [webserver : Restart nginx]           *** changed
-RUNNING HANDLER [webserver : Reload nginx]            *** changed
-RUNNING HANDLER [webserver : Notify deployment]       *** changed
+TASK [webserver : Supprimer la conf par défaut conflictuelle] ******************
+ok: [db1.lab]
+
+TASK [webserver : Déployer nginx.conf depuis le template] **********************
+changed: [db1.lab]
+...
+RUNNING HANDLER [webserver : Restart nginx] ************************************
+changed: [db1.lab]
+
+RUNNING HANDLER [webserver : Reload nginx] *************************************
+changed: [db1.lab]
+
+RUNNING HANDLER [webserver : Notify deployment] ********************************
+changed: [db1.lab]
 ```
 
-**3 handlers déclenchés** au 1er run.
+**3 handlers déclenchés** au 1er run. Le setup a désinstallé nginx :
+l'installation rend `changed` et notifie `Restart nginx`. La suppression de
+`conf.d/default.conf` rend `ok`, parce que le paquet d'AlmaLinux ne livre pas
+ce fichier : elle ne notifie rien. Les handlers tournent dans l'ordre où
+`handlers/main.yml` les déclare, pas dans l'ordre des notifications.
 
 ```bash
 # Vérifier les fichiers de log
@@ -215,21 +230,33 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /var/log/d
 ```
 
 Au **2ème run**, sans rien changer : `PLAY RECAP` annonce `changed=0` et
-**aucun bandeau `RUNNING HANDLER` n'apparaît**. Les trois tâches trouvent
-l'état déjà conforme, aucune ne rend `changed`, donc aucun handler n'est
-notifié. C'est la définition même d'un rôle idempotent, et c'est ce que
+**aucun bandeau `RUNNING HANDLER` n'apparaît**. Les quatre tâches qui
+notifient trouvent l'état déjà conforme, aucune ne rend `changed`, donc aucun
+handler n'est notifié. C'est la définition même d'un rôle idempotent, et c'est ce que
 vérifie le test `test_solution_idempotente` du challenge.
 
 Relancez maintenant en changeant le port :
 
 ```bash
-ansible-playbook labs/roles/handlers-meta/playbook.yml -e webserver_listen_port=8081
+ansible-playbook labs/roles/handlers-meta/playbook.yml -e webserver_listen_port=8008
 ```
 
 Là, `Déployer nginx.conf` et `Tracer le déploiement` rendent `changed` (le
 template et la trace portent tous deux le port), donc `Reload nginx` et
 `Notify deployment` repartent. **Un handler réagit à un changement d'état,
-pas au passage du temps.**
+pas au passage du temps.** Le reload suffit : nginx écoute désormais sur 8008
+et a fermé le port 80, sans redémarrer.
+
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo ss -tlnp | grep nginx'
+```
+
+> ⚠️ **Choisissez un port que SELinux laisse à nginx.** 8008 en fait partie
+> (`sudo semanage port -l | grep http_port_t`), 8081 non. Avec 8081, le
+> handler `Reload nginx` rend `changed` et le playbook réussit, mais nginx
+> écrit `bind() to 0.0.0.0:8081 failed (13: Permission denied)` dans
+> `/var/log/nginx/error.log` et reste sur son ancien port. Un handler
+> `changed` prouve que le signal est parti, pas que le service l'a accepté.
 
 ## 🔍 Observations à noter
 
