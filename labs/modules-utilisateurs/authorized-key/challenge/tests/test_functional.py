@@ -11,6 +11,8 @@ langues dans un seul fichier : `message(en=..., fr=...)`, fourni par le
 `conftest.py` du dépôt.
 """
 
+import re
+
 import pytest
 
 from conftest import assert_idempotent, lab_host, message
@@ -65,10 +67,12 @@ def test_alice_ssh_dir_perms(host):
            "faire plutôt que de le créer toi-même.",
     )
     assert d.mode == 0o700, message(
-        en=f"/home/alice/.ssh is {oct(d.mode)}, expected 0700. sshd refuses to "
-           f"read keys from a directory other users can enter.",
-        fr=f"/home/alice/.ssh est en {oct(d.mode)}, attendu 0700. sshd refuse de "
-           f"lire des clés dans un répertoire où d'autres peuvent entrer.",
+        en=f"/home/alice/.ssh is {oct(d.mode)}, expected 0700, the mode the "
+           f"module gives it. Another mode means the directory was made by "
+           f"hand: let ansible.posix.authorized_key create it.",
+        fr=f"/home/alice/.ssh est en {oct(d.mode)}, attendu 0700, le mode que "
+           f"lui donne le module. Un autre mode signale un dossier créé à la "
+           f"main : laisse ansible.posix.authorized_key le créer.",
     )
 
 
@@ -90,34 +94,67 @@ def test_bob_authorized_keys_perms(host):
     )
 
 
+# === Lecture ligne par ligne ===
+#
+# Chercher une option n'importe où dans le fichier ne prouve rien : le no-pty
+# de la clé de service rendait vert celui de la clé personnelle. Chaque clé est
+# repérée par son commentaire, et ses options se lisent sur SA ligne.
+
+_TYPE_DE_CLE = re.compile(r"(?:^|[\s,])((?:ssh|ecdsa|sk)-[\w@.-]+) [A-Za-z0-9+/=]{20,}")
+
+
+def _lignes_de(host, compte, commentaire):
+    content = host.file(f"/home/{compte}/.ssh/authorized_keys").content_string
+    return [ligne.strip() for ligne in content.splitlines() if ligne.strip().endswith(commentaire)]
+
+
+def _options(ligne):
+    """Ce qui précède le type de clé : la liste d'options OpenSSH, vide pour une clé libre."""
+    m = _TYPE_DE_CLE.search(ligne)
+    return ligne[: m.start(1)].strip().rstrip(",") if m else ligne
+
+
+def _une_ligne(host, compte, commentaire, en, fr):
+    lignes = _lignes_de(host, compte, commentaire)
+    assert len(lignes) == 1, message(
+        en=f"{len(lignes)} line(s) in /home/{compte}/.ssh/authorized_keys end with "
+           f"{commentaire}, expected exactly one. {en}",
+        fr=f"{len(lignes)} ligne(s) de /home/{compte}/.ssh/authorized_keys finissent "
+           f"par {commentaire}, attendu exactement une. {fr}",
+    )
+    return _options(lignes[0])
+
+
 # === Cle libre d alice ===
 
 def test_alice_has_personal_key(host):
-    content = host.file("/home/alice/.ssh/authorized_keys").content_string
-    assert "alice@laptop" in content, message(
-        en="alice's personal key is not deployed. Its comment, alice@laptop, "
-           "is what identifies it. Read files/alice.pub.key.pub, the PUBLIC "
-           "one despite the name, with lookup('file', ...).",
-        fr="La clé personnelle d'alice n'est pas déployée. C'est son "
-           "commentaire, alice@laptop, qui l'identifie. Lis "
-           "files/alice.pub.key.pub, la PUBLIQUE malgré son nom, avec "
-           "lookup('file', ...).",
+    options = _une_ligne(
+        host, "alice", "alice@laptop",
+        en="Read ../files/alice.pub.key.pub from challenge/, the PUBLIC key "
+           "despite the name, with lookup('file', ...).",
+        fr="Lis ../files/alice.pub.key.pub depuis challenge/, la clé PUBLIQUE "
+           "malgré son nom, avec lookup('file', ...).",
+    )
+    assert options == "", message(
+        en=f"alice's personal key carries options ({options}). The mission wants "
+           f"it free: no key_options on this task.",
+        fr=f"La clé personnelle d'alice porte des options ({options}). La mission "
+           f"la veut libre : pas de key_options sur cette tâche.",
     )
 
 
 # === Cle service d alice ===
 
 def test_alice_has_service_key_with_command(host):
-    content = host.file("/home/alice/.ssh/authorized_keys").content_string
-    assert "backup@service" in content, message(
-        en="The backup@service key is missing from alice's account. It is a "
-           "third key, in the same file as her personal one: the module adds, "
-           "it does not replace, as long as state: present.",
-        fr="La clé backup@service manque dans le compte d'alice. C'est une "
-           "troisième clé, dans le même fichier que sa clé personnelle : le "
-           "module ajoute, il ne remplace pas, tant que state: present.",
+    options = _une_ligne(
+        host, "alice", "backup@service",
+        en="It is a third key, in the same file as her personal one: the module "
+           "adds, it does not replace, as long as state: present.",
+        fr="C'est une troisième clé, dans le même fichier que sa clé "
+           "personnelle : le module ajoute, il ne remplace pas, tant que "
+           "state: present.",
     )
-    assert f'command="{COMMANDE_FORCEE}"' in content, message(
+    assert f'command="{COMMANDE_FORCEE}"' in options, message(
         en=f"The backup@service key does not force its command. Add "
            f"key_options: 'command=\"{COMMANDE_FORCEE}\"' so that this key can "
            f"only run that script, whatever the client asks for.",
@@ -125,34 +162,37 @@ def test_alice_has_service_key_with_command(host):
            f"key_options: 'command=\"{COMMANDE_FORCEE}\"' pour que cette clé ne "
            f"puisse lancer que ce script, quoi que demande le client.",
     )
-    assert "no-pty" in content, message(
-        en="The backup@service key is missing no-pty. Without it, the key can "
-           "still open an interactive terminal, which defeats the forced "
-           "command. Both options go in the same key_options.",
-        fr="Il manque no-pty à la clé backup@service. Sans elle, la clé peut "
-           "encore ouvrir un terminal interactif, ce qui vide la commande "
-           "forcée de son sens. Les deux options vont dans le même key_options.",
-    )
+    jetons = {o.strip() for o in options.split(",")}
+    if "restrict" not in jetons:
+        manquants = [o for o in ("no-pty", "no-port-forwarding", "no-X11-forwarding") if o not in jetons]
+        assert not manquants, message(
+            en=f"The backup@service key is missing {', '.join(manquants)}. The "
+               f"mission forbids a shell, tunnels and X11 forwarding: each one "
+               f"has its option, in the same key_options as the command.",
+            fr=f"Il manque {', '.join(manquants)} à la clé backup@service. La "
+               f"mission interdit le shell, les tunnels et le renvoi X11 : chacun "
+               f"a son option, dans le même key_options que la commande.",
+        )
 
 
 # === Cle restreinte de bob ===
 
 def test_bob_has_restricted_key(host):
-    content = host.file("/home/bob/.ssh/authorized_keys").content_string
-    assert "bob@laptop" in content, message(
-        en="bob's key is not deployed. Read files/bob.pub.key.pub, the PUBLIC "
-           "one despite the name.",
-        fr="La clé de bob n'est pas déployée. Lis files/bob.pub.key.pub, la "
-           "PUBLIQUE malgré son nom.",
+    options = _une_ligne(
+        host, "bob", "bob@laptop",
+        en="Read ../files/bob.pub.key.pub from challenge/, the PUBLIC key "
+           "despite the name.",
+        fr="Lis ../files/bob.pub.key.pub depuis challenge/, la clé PUBLIQUE "
+           "malgré son nom.",
     )
-    assert f'from="{RESEAU_AUTORISE}"' in content, message(
+    assert f'from="{RESEAU_AUTORISE}"' in options, message(
         en=f"bob's key accepts any source address. Add key_options: "
            f"'from=\"{RESEAU_AUTORISE}\"' to restrict it to the lab network.",
         fr=f"La clé de bob accepte n'importe quelle adresse source. Ajoute "
            f"key_options: 'from=\"{RESEAU_AUTORISE}\"' pour la restreindre au "
            f"réseau du lab.",
     )
-    assert "no-pty" in content, message(
+    assert "no-pty" in {o.strip() for o in options.split(",")}, message(
         en="bob's key is missing no-pty. The two options are comma-separated "
            "in a single key_options, not two separate tasks.",
         fr="Il manque no-pty à la clé de bob. Les deux options se séparent par "
