@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-25 17:35:23",
+  "genere_le": "2026-12-25 18:06:57",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -1020,10 +1020,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 27.6,
+      "duree_s": 34.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-diagnostic-wait-for-pause": {
       "id": "modules-diagnostic-wait-for-pause",
@@ -1044,10 +1044,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 34.3,
+      "duree_s": 40.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-fichiers-blockinfile": {
       "id": "modules-fichiers-blockinfile",
@@ -1056,10 +1056,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 26.4,
+      "duree_s": 28.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-fichiers-copy": {
       "id": "modules-fichiers-copy",
@@ -1068,10 +1068,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 33.6,
+      "duree_s": 32.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-fichiers-fetch": {
       "id": "modules-fichiers-fetch",
@@ -1080,10 +1080,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 28.4,
+      "duree_s": 31.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-fichiers-file": {
       "id": "modules-fichiers-file",
@@ -1092,10 +1092,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 25.3,
+      "duree_s": 32.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-fichiers-lineinfile": {
       "id": "modules-fichiers-lineinfile",
@@ -1128,10 +1128,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 74.8,
+      "duree_s": 97.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-paquets-package": {
       "id": "modules-paquets-package",
@@ -1140,10 +1140,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 79.9,
+      "duree_s": 72.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-paquets-yum-repository": {
       "id": "modules-paquets-yum-repository",
@@ -1200,10 +1200,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "10/10",
-      "duree_s": 136.7,
+      "duree_s": 102.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-rhel-lvm-storage": {
       "id": "modules-rhel-lvm-storage",
@@ -1212,10 +1212,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 90.6,
+      "duree_s": 73.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-rhel-mount": {
       "id": "modules-rhel-mount",
@@ -1224,10 +1224,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 85.2,
+      "duree_s": 69.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-rhel-parted": {
       "id": "modules-rhel-parted",
@@ -1248,10 +1248,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 98.6,
+      "duree_s": 96.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-rhel-sysctl": {
       "id": "modules-rhel-sysctl",
@@ -1260,10 +1260,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 62.6,
+      "duree_s": 67.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-services-cron": {
       "id": "modules-services-cron",
@@ -1272,10 +1272,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 22.2,
+      "duree_s": 30.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-services-systemd": {
       "id": "modules-services-systemd",
@@ -1284,10 +1284,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 46.2,
+      "duree_s": 57.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-utilisateurs-authorized-key": {
       "id": "modules-utilisateurs-authorized-key",
@@ -1308,10 +1308,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 21.4,
+      "duree_s": 29.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-utilisateurs-sudoers": {
       "id": "modules-utilisateurs-sudoers",
@@ -1320,10 +1320,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 31.5,
+      "duree_s": 38.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-utilisateurs-user": {
       "id": "modules-utilisateurs-user",
@@ -1332,10 +1332,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 29.3,
+      "duree_s": 33.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "molecule-installation-config": {
       "id": "molecule-installation-config",
