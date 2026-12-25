@@ -50,12 +50,13 @@ def test_solution_script_checks_ansible_version():
 
 
 def test_solution_script_checks_binaries():
-    """Le script vérifie les binaires standard annoncés (8 au total).
+    """Le script vérifie les 8 commandes qu'annonce l'énoncé.
 
-    L'énoncé annonce 8 binaires : les binaires distinctifs d'ansible-core
-    toujours présents, plus un 8e outil (ansible-console côté core, ou
-    ansible-lint que ce lab installe aussi). Le test se contentait de 4 : un
-    apprenant pouvait en omettre la moitié sans être détecté.
+    Ce sont les huit commandes d'ansible-core que le cours vérifie :
+    `ansible` et les sept ci-dessous. `ansible-lint` n'en fait pas partie :
+    c'est un outil séparé, qu'une installation par pipx d'ansible-core
+    n'apporte pas. L'accepter faisait échouer, sur un tel poste, un script
+    pourtant conforme à l'énoncé.
     """
     content = SOLUTION.read_text()
     core_binaries = [
@@ -65,19 +66,14 @@ def test_solution_script_checks_binaries():
         "ansible-vault",
         "ansible-inventory",
         "ansible-config",
+        "ansible-console",
     ]
     missing = [b for b in core_binaries if b not in content]
     assert not missing, message(
-        en=f"The script must check every core ansible-core binary. "
-        f"Missing: {missing}.",
-        fr=f"Le script doit vérifier tous les binaires cœur d'ansible-core. "
-        f"Manquant(s) : {missing}.",
-    )
-    assert "ansible-console" in content or "ansible-lint" in content, message(
-        en="The script must also check an eighth tool: ansible-console "
-        "(ansible-core) or ansible-lint (installed by this lab).",
-        fr="Le script doit aussi vérifier un 8e outil : ansible-console "
-        "(ansible-core) ou ansible-lint (installé par ce lab).",
+        en=f"The script must check the 8 ansible-core commands listed in "
+        f"the instructions. Missing: {missing}.",
+        fr=f"Le script doit vérifier les 8 commandes d'ansible-core de "
+        f"l'énoncé. Manquant(s) : {missing}.",
     )
 
 
