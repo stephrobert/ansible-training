@@ -1,7 +1,7 @@
 {
-  "genere_le": "2026-12-24 23:02:13",
+  "genere_le": "2026-12-23 14:24:11",
   "ansible-core": "ansible [core 2.21.7]",
-  "dsoxlab": "dsoxlab 0.13.12",
+  "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
       "id": "bootstrap-prepare-managed-nodes",
@@ -1433,10 +1433,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 80.4,
+      "duree_s": 126.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-24"
+      "date": "2026-12-23"
     },
     "rhce-mock-ex294": {
       "id": "rhce-mock-ex294",
