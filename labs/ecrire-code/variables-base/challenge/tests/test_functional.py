@@ -1,8 +1,9 @@
 """Tests pytest+testinfra pour le challenge variables-base."""
 
 import pytest
+import yaml
 
-from conftest import assert_idempotent, lab_host, message
+from conftest import assert_idempotent, lab_host, lab_solution_text, message
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/challenge-vars.txt"
@@ -59,6 +60,61 @@ def test_extra_vars_overrides_vars_files(host):
         "pas 100 (vars_files:).",
     )
 
+
+def _play_qui_charge_un_fichier():
+    """Le play de solution.yml qui porte un `vars_files:`, ou None."""
+    plays = yaml.safe_load(lab_solution_text(__file__)) or []
+    for play in plays:
+        if isinstance(play, dict) and play.get("vars_files"):
+            return play
+    return None
+
+
+def test_reglages_de_base_dans_le_fichier():
+    """challenge/vars/db.yml porte les deux réglages de base, à leur valeur de départ."""
+    reglages = yaml.safe_load(lab_solution_text(__file__, "vars/db.yml")) or {}
+    attendu = {"db_engine": "postgresql", "db_max_connections": 100}
+    recu = {cle: reglages.get(cle) for cle in attendu}
+    assert recu == attendu, message(
+        en="challenge/vars/db.yml must define db_engine: postgresql and "
+        f"db_max_connections: 100. Received: {recu}",
+        fr="challenge/vars/db.yml doit définir db_engine: postgresql et "
+        f"db_max_connections: 100. Reçu : {recu}",
+    )
+
+
+def test_le_play_charge_le_fichier_et_garde_l_identite():
+    """Les réglages de base viennent de vars_files:, l'identité des vars: du play.
+
+    Sans ce test, un play qui écrit les quatre valeurs dans ses `vars:` passe
+    tous les autres : --extra-vars écrase aussi bien un `vars:` qu'un fichier.
+    """
+    play = _play_qui_charge_un_fichier()
+    assert play is not None, message(
+        en="No play of solution.yml has a `vars_files:` block. The database "
+        "settings must be loaded from vars/db.yml.",
+        fr="Aucun play de solution.yml ne porte de bloc `vars_files:`. Les "
+        "réglages de base doivent être chargés depuis vars/db.yml.",
+    )
+    fichiers = [str(f) for f in play["vars_files"]]
+    assert any(f.endswith("db.yml") for f in fichiers), message(
+        en=f"The play's `vars_files:` must load vars/db.yml. Received: {fichiers}",
+        fr=f"Le `vars_files:` du play doit charger vars/db.yml. Reçu : {fichiers}",
+    )
+    variables = play.get("vars") or {}
+    identite = {cle: variables.get(cle) for cle in ("service_name", "service_port")}
+    assert identite == {"service_name": "default-service", "service_port": 8000}, message(
+        en="The play's `vars:` must define service_name: default-service and "
+        f"service_port: 8000. Received: {identite}",
+        fr="Les `vars:` du play doivent définir service_name: default-service "
+        f"et service_port: 8000. Reçu : {identite}",
+    )
+    doublons = sorted({"db_engine", "db_max_connections"} & set(variables))
+    assert not doublons, message(
+        en=f"{doublons} must live in vars/db.yml only, not in the play's `vars:`.",
+        fr=f"{doublons} doivent vivre dans vars/db.yml seulement, pas dans les "
+        "`vars:` du play.",
+    )
 
 def test_solution_idempotente():
     """Le second passage du playbook ne doit rien changer (critère RHCE).

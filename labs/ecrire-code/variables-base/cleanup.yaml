@@ -10,3 +10,14 @@
       ansible.builtin.file:
         path: "/tmp/challenge-vars.txt"
         state: "absent"
+
+# Le cours travaille dans essai/, à côté de ce fichier, et n'écrit rien sur
+# les VM. Ce dossier laissé en place se retrouverait dans le lab suivant.
+- name: Retirer le dossier de travail du cours (variables-base)
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/ (variables-base)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent
