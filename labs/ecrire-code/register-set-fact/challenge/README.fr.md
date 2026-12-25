@@ -50,16 +50,16 @@ facts :
     - name: Récupérer le hostname court
       ansible.builtin.command: ???      # commande qui affiche le nom court
       register: ???
-      changed_when: false               # lecture seule, donc jamais changed
+      changed_when: ???                 # lecture seule, donc jamais changed
 
     - name: Récupérer la version du noyau
       ansible.builtin.command: ???      # commande qui affiche le noyau
       register: ???
-      changed_when: false
+      changed_when: ???
 
     - name: Construire system_id
       ansible.builtin.set_fact:
-        system_id: "{{ ???.stdout }}:{{ ???.stdout }}"
+        system_id: ???
 
     - name: Poser /tmp/system-id.txt
       ansible.builtin.copy:
@@ -67,6 +67,10 @@ facts :
         content: "system_id={{ system_id }}\n"
         mode: "0644"
 ```
+
+Le fact `system_id` contient le nom court, un deux-points, puis le noyau :
+`db1:5.14.0-…el9_….x86_64`. Le préfixe `system_id=` est ajouté par la
+tâche `copy`, pas par le fact.
 
 #### Indices commandes
 
