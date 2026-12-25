@@ -27,20 +27,27 @@ Votre mission :
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/
 
-## 🎯 Challenge — Variables et override par `--extra-vars`
+## 🎯 Challenge : variables et surcharge par `--extra-vars`
 
 ### ✅ Objectif
 
-Écrire `challenge/solution.yml` qui sur **db1.lab** combine **3 sources** de
-variables et démontre la **précédence** d'`--extra-vars` (niveau 22, le plus haut).
+Vous créez **deux fichiers** :
 
-Vous allez créer **deux fichiers** :
+1. `challenge/vars/db.yml`, le fichier de variables externe.
+2. `challenge/solution.yml`, le playbook qui vise **db1.lab** et charge ce
+   fichier par `vars_files:`.
 
-1. `challenge/vars/db.yml` — un fichier de variables externe.
-2. `challenge/solution.yml` — le playbook qui charge `vars_files:` + `vars:`.
+Les quatre variables et leur valeur de départ :
 
-À l'exécution, on passe `--extra-vars` pour forcer 2 valeurs et observer
-qu'elles **écrasent** celles du play.
+| Variable | Valeur de départ | Où la déclarer |
+| --- | --- | --- |
+| `service_name` | `default-service` | `vars:` du play |
+| `service_port` | `8000` | `vars:` du play |
+| `db_engine` | `postgresql` | `challenge/vars/db.yml` |
+| `db_max_connections` | `100` | `challenge/vars/db.yml` |
+
+Le playbook écrit sur db1.lab le fichier `/tmp/challenge-vars.txt`, une ligne
+par variable, au format `nom=valeur`, dans l'ordre du tableau.
 
 ### 🧩 Bloqué ?
 
@@ -53,7 +60,7 @@ dernier débloque.
 
 ### 🚀 Lancement
 
-#### Premier run — sans `--extra-vars`
+#### Premier run, sans `--extra-vars`
 
 ```bash
 ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml
@@ -63,48 +70,51 @@ ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/challenge-vars.txt"
 ```
 
-🔍 Vous devez voir les 4 valeurs **par défaut** (cf. tableau ci-dessus).
+Vous devez lire les quatre valeurs de départ du tableau.
 
-#### Second run — avec `--extra-vars`
+#### Second run, avec `--extra-vars`
 
 ```bash
 ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml \
     --extra-vars "service_name=production-api db_max_connections=500"
 ```
 
-🔍 Le fichier doit contenir :
+Le fichier doit contenir :
 
 ```text
-service_name=production-api    ← écrasé par --extra-vars
-service_port=8000              ← du play (non surchargé)
-db_engine=postgresql           ← du vars_files: (non surchargé)
-db_max_connections=500         ← écrasé par --extra-vars
+service_name=production-api
+service_port=8000
+db_engine=postgresql
+db_max_connections=500
 ```
+
+Les deux valeurs passées en ligne de commande ont remplacé celles du play et du
+fichier. Les deux autres n'ont pas bougé.
 
 > 💡 **Pièges** :
 >
-> - **`--extra-vars` (priorité 22)** gagne sur **tout**. C'est ce qui rend
->   les params CLI parfaits pour des overrides ponctuels.
-> - **Format `--extra-vars "k1=v1 k2=v2"`** : les valeurs **simples** se
->   passent au format clé=valeur. Pour des valeurs complexes (listes,
->   dicts), utiliser le format JSON avec `--extra-vars '{"k": [1,2]}'`.
-> - **Boolean `--extra-vars "flag=true"`** est lu comme **string**, pas
->   bool. Comparer avec `flag | bool` ou `flag == "true"`, pas `flag is true`.
-> - **`vars_files:` (14)** > **`vars:` du play (12)** : le fichier chargé
->   **gagne** sur ce qui est écrit dans le play. Contre-intuitif, et à
->   retenir pour l'EX294. Ici les deux sources ne portent pas les mêmes
->   variables, donc le piège ne se déclenche pas ; le lab
->   `precedence-variables` le met en scène et le mesure.
+> - **Format `--extra-vars "k1=v1 k2=v2"`** : les guillemets autour de
+>   l'ensemble sont nécessaires, sinon le shell découpe la ligne. Une valeur
+>   passée ainsi arrive toujours comme du texte. Pour un nombre, une liste ou
+>   un dict, passez du JSON : `--extra-vars '{"service_port": 9090}'`.
+> - **Le chemin de `vars_files:`** part du dossier du playbook,
+>   `challenge/`. Un fichier introuvable ne provoque aucune erreur au
+>   chargement : c'est la tâche qui lit la variable qui échoue, sur
+>   `is undefined`.
+> - **`vars_files:` (14)** est au-dessus des **`vars:` du play (12)**. Ici
+>   les deux sources ne portent pas les mêmes variables, donc la question ne
+>   se pose pas. Le lab `precedence-variables` met ce cas en scène.
 
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/variables-base/challenge/tests/
+dsoxlab check ecrire-code-variables-base
 ```
 
-> ⚠️ Le `conftest.py` racine joue automatiquement votre `solution.yml` avec
-> `--extra-vars "service_name=production-api db_max_connections=500"` (cf.
-> `_EXTRA_ARGS` dans le conftest). C'est ce qui rend les 5 assertions vertes.
+Les tests relisent `/tmp/challenge-vars.txt` sur db1.lab après un run avec
+`--extra-vars "service_name=production-api db_max_connections=500"`. Ils
+vérifient aussi que les réglages de base sont bien dans `challenge/vars/db.yml`,
+chargé par `vars_files:`, et que le playbook est idempotent.
 
 ### 🧹 Reset
 
@@ -114,17 +124,9 @@ dsoxlab clean ecrire-code-variables-base
 
 ### 💡 Pour aller plus loin
 
-- **Tester `group_vars/all.yml`** : posez `service_port: 9999` dans
-  `inventory/group_vars/all.yml` et relancez sans `--extra-vars`. Quelle valeur
-  gagne ? Qui est plus prioritaire entre `vars:` du play et `group_vars/all.yml` ?
-  (Spoiler : `vars:` du play ; cf. lab 15 pour la table de précédence complète.)
-- **Format JSON pour `--extra-vars`** :
-
-   ```bash
-   --extra-vars '{"service_port": 9090, "tags": ["v1", "stable"]}'
-   ```
-
-   Indispensable pour passer des **listes** ou des **dicts** complexes.
+- **Une valeur pour un groupe entier** : `group_vars/` donne une valeur à tous
+  les hôtes d'un groupe. Elle est sous les `vars:` du play (niveau 12) : le
+  lab `precedence-variables` le mesure.
 - **Lint** :
 
    ```bash

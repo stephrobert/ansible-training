@@ -27,20 +27,27 @@ Your mission:
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/ (in French)
 
-## 🎯 Challenge — Variables and override via `--extra-vars`
+## 🎯 Challenge: variables and override with `--extra-vars`
 
 ### ✅ Objective
 
-Write `challenge/solution.yml` that on **db1.lab** combines **3 sources** of
-variables and demonstrates the **precedence** of `--extra-vars` (level 22, the highest).
+You create **two files**:
 
-You will create **two files**:
+1. `challenge/vars/db.yml`, the external variables file.
+2. `challenge/solution.yml`, the playbook that targets **db1.lab** and loads
+   that file with `vars_files:`.
 
-1. `challenge/vars/db.yml`: an external variables file.
-2. `challenge/solution.yml`: the playbook that loads `vars_files:` + `vars:`.
+The four variables and their starting value:
 
-At runtime, we pass `--extra-vars` to force 2 values and observe that they
-**override** those of the play.
+| Variable | Starting value | Where to declare it |
+| --- | --- | --- |
+| `service_name` | `default-service` | the play's `vars:` |
+| `service_port` | `8000` | the play's `vars:` |
+| `db_engine` | `postgresql` | `challenge/vars/db.yml` |
+| `db_max_connections` | `100` | `challenge/vars/db.yml` |
+
+The playbook writes the file `/tmp/challenge-vars.txt` on db1.lab, one line
+per variable, in the `name=value` format, in the order of the table.
 
 ### 🧩 Stuck?
 
@@ -53,7 +60,7 @@ right direction, the last one unblocks you.
 
 ### 🚀 Launch
 
-#### First run — without `--extra-vars`
+#### First run, without `--extra-vars`
 
 ```bash
 ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml
@@ -63,48 +70,50 @@ ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/challenge-vars.txt"
 ```
 
-🔍 You should see the 4 **default** values (see table above).
+You should read the four starting values of the table.
 
-#### Second run — with `--extra-vars`
+#### Second run, with `--extra-vars`
 
 ```bash
 ansible-playbook labs/ecrire-code/variables-base/challenge/solution.yml \
     --extra-vars "service_name=production-api db_max_connections=500"
 ```
 
-🔍 The file must contain:
+The file must contain:
 
 ```text
-service_name=production-api    ← overridden by --extra-vars
-service_port=8000              ← from the play (not overridden)
-db_engine=postgresql           ← from vars_files: (not overridden)
-db_max_connections=500         ← overridden by --extra-vars
+service_name=production-api
+service_port=8000
+db_engine=postgresql
+db_max_connections=500
 ```
+
+The two values passed on the command line replaced those of the play and of
+the file. The other two did not move.
 
 > 💡 **Pitfalls**:
 >
-> - **`--extra-vars` (priority 22)** wins over **everything**. That is what makes
->   CLI params perfect for one-off overrides.
-> - **Format `--extra-vars "k1=v1 k2=v2"`**: **simple** values are passed in
->   key=value format. For complex values (lists, dicts), use the JSON format
->   with `--extra-vars '{"k": [1,2]}'`.
-> - **Boolean `--extra-vars "flag=true"`** is read as a **string**, not a bool.
->   Compare with `flag | bool` or `flag == "true"`, not `flag is true`.
-> - **`vars_files:` (14)** > **the play's `vars:` (12)**: the loaded file
->   **wins** over what is written in the play. Counter-intuitive, and worth
->   remembering for the EX294. Here the two sources do not carry the same
->   variables, so the pitfall is not triggered; the `precedence-variables` lab
->   stages it and measures it.
+> - **Format `--extra-vars "k1=v1 k2=v2"`**: the quotes around the whole set
+>   are required, otherwise the shell splits the line. A value passed this way
+>   always arrives as text. For a number, a list or a dict, pass JSON:
+>   `--extra-vars '{"service_port": 9090}'`.
+> - **The `vars_files:` path** starts from the playbook's folder,
+>   `challenge/`. A file that cannot be found raises no error when the play
+>   loads: the task that reads the variable fails, on `is undefined`.
+> - **`vars_files:` (14)** is above **the play's `vars:` (12)**. Here the two
+>   sources do not carry the same variables, so the question does not arise.
+>   The `precedence-variables` lab stages that case.
 
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/ecrire-code/variables-base/challenge/tests/
+dsoxlab check ecrire-code-variables-base
 ```
 
-> ⚠️ The root `conftest.py` automatically runs your `solution.yml` with
-> `--extra-vars "service_name=production-api db_max_connections=500"` (see
-> `_EXTRA_ARGS` in the conftest). That is what makes the 5 assertions green.
+The tests read `/tmp/challenge-vars.txt` back on db1.lab after a run with
+`--extra-vars "service_name=production-api db_max_connections=500"`. They
+also check that the database settings really live in `challenge/vars/db.yml`,
+loaded by `vars_files:`, and that the playbook is idempotent.
 
 ### 🧹 Reset
 
@@ -114,17 +123,9 @@ dsoxlab clean ecrire-code-variables-base
 
 ### 💡 Going further
 
-- **Test `group_vars/all.yml`**: set `service_port: 9999` in
-  `inventory/group_vars/all.yml` and rerun without `--extra-vars`. Which value
-  wins? Which has higher priority between the play's `vars:` and `group_vars/all.yml`?
-  (Spoiler: the play's `vars:`; see lab 15 for the complete precedence table.)
-- **JSON format for `--extra-vars`**:
-
-   ```bash
-   --extra-vars '{"service_port": 9090, "tags": ["v1", "stable"]}'
-   ```
-
-   Essential to pass complex **lists** or **dicts**.
+- **One value for a whole group**: `group_vars/` gives a value to every host
+  of a group. It sits below the play's `vars:` (level 12): the
+  `precedence-variables` lab measures it.
 - **Lint**:
 
    ```bash

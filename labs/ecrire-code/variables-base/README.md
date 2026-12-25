@@ -1,314 +1,423 @@
-# Lab 12 — Variables (declaration and scopes)
+# Variables: declaration and scope
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Coming straight to this lab without doing the previous ones?**
+> Each lab in this repository stands on its own. The lab VMs must answer the
+> Ansible ping. From the repository root:
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
+> Five `pong` are expected: `localhost` and the four VMs. Otherwise, run at the
+> repository root:
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Details are in the [root README](../../../README.md#installation).
 
-## 🧠 Recap
+## 🧠 Reminder
 
-🔗 [**Ansible variables: declaration, scopes and simple types**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/) (in French)
+🔗 [**Ansible variables: declaration, scope and simple types**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/) (in French)
 
-Ansible offers **5 main locations** to declare a variable: `vars:` (in the
-play), `vars_files:` (external files), `group_vars/`, `host_vars/`, and
-`--extra-vars` (CLI). Each location has a different **priority**: understanding
-these priorities is crucial to avoid being surprised when a variable "does not
-take the expected value".
+A variable is declared in the play (`vars:`), in a file loaded by the play
+(`vars_files:`), in the inventory (`group_vars/`, `host_vars/`) or on the
+command line (`--extra-vars`). When the same variable exists in several
+places, Ansible keeps the one from the highest level: the play's `vars:` is
+level 12, `vars_files:` level 14, `--extra-vars` level 22, the highest of all.
 
 ## 🎯 Objectives
 
-By the end of this lab, you will know how to:
+By the end of this lab, you will be able to:
 
-1. **Declare** a variable at play level (`vars:`).
-2. **Externalize** variables into a file (`vars_files:`).
-3. **Override** from the CLI with `--extra-vars` and observe absolute priority.
-4. **Distinguish** simple types (string, int, float, bool) and their YAML pitfalls.
-5. **Diagnose** a case where a variable does not take the expected value.
+1. **Read** the error of a variable used outside its play.
+2. **Load** a variables file with `vars_files:` and spot a wrong path.
+3. **Override** a value with `--extra-vars`, as text or as JSON.
+4. **Pass** a whole file of overrides with `--extra-vars "@file"`.
+5. **Spot** a YAML value read as another type than intended.
 
 ## 🔧 Preparation
 
+All exercises target **db1.lab** and write nothing on it: they display values
+with `debug`. Go to the repository root, check that the machine answers, then
+create the course working folder:
+
 ```bash
 cd $ANSIBLE_TRAINING
-mkdir -p labs/ecrire-code/variables-base/vars
-ansible web1.lab -m ping
+ansible db1.lab -m ansible.builtin.ping
+mkdir -p labs/ecrire-code/variables-base/essai/vars
 ```
 
-## 📚 Exercise 1 — Variable at play level (`vars:`)
+## 📚 Exercise 1: a variable only exists in its play
 
-Create `lab.yml`:
+Create `labs/ecrire-code/variables-base/essai/portee.yml`:
 
 ```yaml
 ---
-- name: Demo vars du play
-  hosts: web1.lab
-  become: true
+- name: Premier play
+  hosts: db1.lab
+  gather_facts: false
   vars:
-    app_version: "1.0"
-    app_env: "dev"
+    wiki_nom: "wiki-equipe"
+    wiki_port: 8090
   tasks:
-    - name: Afficher les variables
+    - name: Afficher le wiki
       ansible.builtin.debug:
-        msg: "version={{ app_version }} env={{ app_env }}"
+        msg: "{{ wiki_nom }} écoute sur {{ wiki_port }}"
+
+- name: Second play
+  hosts: db1.lab
+  gather_facts: false
+  tasks:
+    - name: Relire le nom du wiki
+      ansible.builtin.debug:
+        msg: "{{ wiki_nom }}"
 ```
 
-**Run**:
+**Before running it**, predict what each of the two plays displays.
 
 ```bash
-ansible-playbook labs/ecrire-code/variables-base/lab.yml
+ansible-playbook labs/ecrire-code/variables-base/essai/portee.yml
 ```
 
-🔍 **Observation**: the debug output shows `version=1.0 env=dev`. These variables
-exist **only for this play**: another play in the same file would not see them.
+<details><summary>Answer</summary>
 
-## 📚 Exercise 2 — Externalize into `vars_files:`
+```text
+TASK [Afficher le wiki] ********************************************************
+ok: [db1.lab] => {
+    "msg": "wiki-equipe écoute sur 8090"
+}
 
-Create `vars/app.yml`:
+TASK [Relire le nom du wiki] ***************************************************
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': 'wiki_nom' is undefined
+```
+
+The first play displays its two variables. The second fails on
+`'wiki_nom' is undefined`: a play's `vars:` stop at the end of that play. To
+share a value between several plays, put it in the inventory (`group_vars/`,
+`host_vars/`) or in a file that each play loads.
+
+</details>
+
+## 📚 Exercise 2: load a file with `vars_files:`
+
+Create the variables file
+`labs/ecrire-code/variables-base/essai/vars/wiki.yml`:
 
 ```yaml
 ---
-app_port: 80
-app_protocol: "http"
-app_replicas: 3
+wiki_racine: /srv/wiki
+wiki_workers: 4
 ```
 
-Modify `lab.yml` to add `vars_files:`:
+Then create `labs/ecrire-code/variables-base/essai/fichier.yml`:
 
 ```yaml
 ---
-- name: Demo vars + vars_files
-  hosts: web1.lab
-  become: true
+- name: Charger un fichier de variables
+  hosts: db1.lab
+  gather_facts: false
   vars:
-    app_version: "1.0"
-    app_env: "dev"
+    wiki_nom: "wiki-equipe"
+  tasks:
+    - name: Afficher les réglages
+      ansible.builtin.debug:
+        msg: "{{ wiki_nom }} : racine {{ wiki_racine }}, {{ wiki_workers }} workers"
+
+    - name: Type de wiki_workers
+      ansible.builtin.debug:
+        msg: "wiki_workers est de type {{ wiki_workers | type_debug }}"
+```
+
+This play does not load `vars/wiki.yml` yet. Add to the play, at the same
+level as `vars:`, the block that loads it, then run:
+
+```bash
+ansible-playbook labs/ecrire-code/variables-base/essai/fichier.yml
+```
+
+<details><summary>Answer</summary>
+
+```yaml
   vars_files:
-    - vars/app.yml
-  tasks:
-    - name: Afficher toutes les variables
+    - vars/wiki.yml
+```
+
+```text
+TASK [Afficher les réglages] ***************************************************
+ok: [db1.lab] => {
+    "msg": "wiki-equipe : racine /srv/wiki, 4 workers"
+}
+
+TASK [Type de wiki_workers] ****************************************************
+ok: [db1.lab] => {
+    "msg": "wiki_workers est de type int"
+}
+```
+
+The `vars/wiki.yml` path starts from the playbook's folder, `essai/`, not from
+the folder where you run the command. The `type_debug` filter gives the type
+YAML read: `4` without quotes is an integer.
+
+</details>
+
+Now make a typo: replace `vars/wiki.yml` with `vars/wikis.yml` in the play.
+**Before running it**, predict when Ansible will complain: when the play
+loads, or later?
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher les réglages] ***************************************************
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': 'wiki_racine' is undefined
+```
+
+Ansible does not report the missing file. The play starts, and the first task
+that reads a variable from the file fails, on `'wiki_racine' is undefined`.
+Faced with this message, check the `vars_files:` path first. Run again with
+`-vvv`: when the file is read, the output contains a line
+`Read `vars_file` '…/essai/vars/wiki.yml'`. With the wrong path, that line
+does not appear.
+
+</details>
+
+Put `vars/wiki.yml` back in the play before going on.
+
+## 📚 Exercise 3: override with `--extra-vars`
+
+Run the playbook forcing the number of workers:
+
+```bash
+ansible-playbook labs/ecrire-code/variables-base/essai/fichier.yml \
+  --extra-vars "wiki_workers=8"
+```
+
+**Before running it**, predict the two lines displayed: the value of
+`wiki_workers`, and its type.
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher les réglages] ***************************************************
+ok: [db1.lab] => {
+    "msg": "wiki-equipe : racine /srv/wiki, 8 workers"
+}
+
+TASK [Type de wiki_workers] ****************************************************
+ok: [db1.lab] => {
+    "msg": "wiki_workers est de type str"
+}
+```
+
+The value `8` wins over the file's `4`: `--extra-vars` is level 22, above
+`vars_files:` (14). But it arrives as text (`str`). Written as `key=value`, a
+command-line variable is always a string, even when it looks like a number.
+
+</details>
+
+Run again passing the same value as JSON, so that it stays an integer. The
+JSON goes between single quotes, because it contains double quotes:
+
+```bash
+ansible-playbook labs/ecrire-code/variables-base/essai/fichier.yml \
+  --extra-vars '{"wiki_workers": 8}'
+```
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher les réglages] ***************************************************
+ok: [db1.lab] => {
+    "msg": "wiki-equipe : racine /srv/wiki, 8 workers"
+}
+
+TASK [Type de wiki_workers] ****************************************************
+ok: [db1.lab] => {
+    "msg": "wiki_workers est de type int"
+}
+```
+
+In JSON, `8` without quotes is a number. The type matters as soon as a task
+compares or computes: a `wiki_workers > 4` comparison fails on a string.
+
+</details>
+
+## 📚 Exercise 4: a whole file of overrides
+
+During an incident, you want to change several settings at once without
+touching the playbook or `vars/wiki.yml`. Create
+`labs/ecrire-code/variables-base/essai/vars/urgence.yml`:
+
+```yaml
+---
+wiki_workers: 12
+wiki_racine: /srv/wiki-secours
+```
+
+Run `essai/fichier.yml` passing this file to `--extra-vars`. A file name is
+passed preceded by `@`. Write the command yourself.
+
+<details><summary>Answer</summary>
+
+```bash
+ansible-playbook labs/ecrire-code/variables-base/essai/fichier.yml \
+  --extra-vars "@labs/ecrire-code/variables-base/essai/vars/urgence.yml"
+```
+
+```text
+TASK [Afficher les réglages] ***************************************************
+ok: [db1.lab] => {
+    "msg": "wiki-equipe : racine /srv/wiki-secours, 12 workers"
+}
+
+TASK [Type de wiki_workers] ****************************************************
+ok: [db1.lab] => {
+    "msg": "wiki_workers est de type int"
+}
+```
+
+Both values of the emergency file win, and `wiki_workers` stays an integer: a
+YAML file keeps its types. The path after `@` starts from the folder where
+you run the command, not from the playbook.
+
+</details>
+
+## 📚 Exercise 5: a value read as the wrong type
+
+Add two lines at the end of `essai/vars/wiki.yml`:
+
+```yaml
+wiki_id: 0042
+wiki_public: yes
+```
+
+Add to `essai/fichier.yml` a `debug` task that displays the value and type of
+`wiki_id`, then another one for `wiki_public`, following the « Type de
+wiki_workers » task. **Before running it**, predict what you will read.
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Valeur et type de wiki_id
       ansible.builtin.debug:
-        msg: |
-          version={{ app_version }}
-          env={{ app_env }}
-          port={{ app_port }}
-          protocol={{ app_protocol }}
-          replicas={{ app_replicas }}
-```
+        msg: "wiki_id = {{ wiki_id }} ({{ wiki_id | type_debug }})"
 
-**Run**:
-
-```bash
-ansible-playbook labs/ecrire-code/variables-base/lab.yml
-```
-
-🔍 **Observation**: the variables from `vars_files:` are **loaded in addition** to
-the play's `vars:`: no conflict, complementarity. **Why externalize?**
-
-- Reuse the same file across multiple plays.
-- Version business configs (DEV/STAGING/PROD) in separate files.
-- Let an operator modify `vars/app.yml` without touching the playbook.
-
-## 📚 Exercise 3 — Override with `--extra-vars` (absolute priority)
-
-```bash
-ansible-playbook labs/ecrire-code/variables-base/lab.yml \
-  --extra-vars "app_env=prod app_version=2.0"
-```
-
-🔍 **Observation**: `app_env` and `app_version` changed (`prod`, `2.0`), but
-`app_port` stays at `80`, `app_protocol` at `http`, `app_replicas` at `3` (you
-did not override them).
-
-**`--extra-vars` (level 22)** is the **absolute priority** in Ansible
-precedence. No other location can override it. It is the **production
-troubleshooting weapon**: an operator forces a precise value without modifying
-the code.
-
-**Useful variants** of `--extra-vars`:
-
-```bash
-# JSON (for complex values)
---extra-vars '{"app_env":"prod","app_version":"2.0","tags":["v2","stable"]}'
-
-# From a file
---extra-vars "@vars/prod-override.yml"
-```
-
-## 📚 Exercise 4 — YAML pitfalls on types
-
-YAML is strict but sometimes surprising. Create `vars/types.yml`:
-
-```yaml
----
-# Simple string
-app_name: "myapp"
-
-# Integer (no quotes)
-app_port: 8080
-
-# Boolean (yes/no rejected in strict YAML 1.2, use true/false)
-app_debug: true
-
-# Float
-app_ratio: 0.5
-
-# String that LOOKS LIKE a number, quotes mandatory otherwise the leading 0 is lost
-app_id: "0042"
-
-# String that looks like a boolean (classic trap)
-app_yes_no: "yes"  # Without quotes, becomes bool true in YAML 1.1
-```
-
-Modify `lab.yml` to load `vars/types.yml` and display the types via the
-`type_debug` filter:
-
-```yaml
-- name: Afficher type Python de chaque variable
-  ansible.builtin.debug:
-    msg: "{{ item }} = {{ vars[item] | type_debug }}"
-  loop:
-    - app_name
-    - app_port
-    - app_debug
-    - app_ratio
-    - app_id
-    - app_yes_no
-```
-
-🔍 **Observation**:
-
-- `app_name` → `str` (string)
-- `app_port` → `int` (integer, not string!)
-- `app_debug` → `bool`
-- `app_ratio` → `float`
-- `app_id` → `str` (the quotes preserved "0042")
-- `app_yes_no` → `str` (because we used quotes)
-
-**Without quotes** on `app_id`, you would get `int 42` (loss of the leading
-`00`): a classic. On `app_yes_no` without quotes, `bool True` instead of
-`str "yes"`.
-
-## 📚 Exercise 5 — Real case: why doesn't my variable have the right value?
-
-Reproduce a common pitfall. Create `vars/conflict.yml`:
-
-```yaml
----
-app_env: "from_vars_files"
-```
-
-Modify `lab.yml`:
-
-```yaml
----
-- name: Demo conflict vars
-  hosts: web1.lab
-  vars:
-    app_env: "from_play_vars"
-  vars_files:
-    - vars/conflict.yml
-  tasks:
-    - name: Quelle valeur gagne ?
+    - name: Valeur et type de wiki_public
       ansible.builtin.debug:
-        var: app_env
+        msg: "wiki_public = {{ wiki_public }} ({{ wiki_public | type_debug }})"
 ```
 
-**Before running**, **guess**: which wins, `from_play_vars` or `from_vars_files`?
+```text
+TASK [Valeur et type de wiki_id] ***********************************************
+ok: [db1.lab] => {
+    "msg": "wiki_id = 34 (int)"
+}
+
+TASK [Valeur et type de wiki_public] *******************************************
+ok: [db1.lab] => {
+    "msg": "wiki_public = True (bool)"
+}
+```
+
+Ansible reads YAML according to version 1.1 of the standard. A number that
+starts with `0` is read as octal there: `0042` becomes the integer 34, not 42.
+The word `yes` is a boolean there, like `no`, `on` and `off`.
+
+</details>
+
+Fix the file to get the string `0042` and the string `yes`, then run again.
+
+<details><summary>Answer</summary>
+
+```yaml
+wiki_id: "0042"
+wiki_public: "yes"
+```
+
+```text
+TASK [Valeur et type de wiki_id] ***********************************************
+ok: [db1.lab] => {
+    "msg": "wiki_id = 0042 (str)"
+}
+
+TASK [Valeur et type de wiki_public] *******************************************
+ok: [db1.lab] => {
+    "msg": "wiki_public = yes (str)"
+}
+```
+
+Quotes force a string. For a real boolean, write `true` or `false`, which
+leave no doubt.
+
+</details>
+
+## 🧹 Cleanup
+
+The exercises wrote nothing on db1.lab. Delete the course working folder:
 
 ```bash
-ansible-playbook labs/ecrire-code/variables-base/lab.yml
+rm -r labs/ecrire-code/variables-base/essai
 ```
 
-🔍 **Observation**: `from_vars_files` wins, and that is the **good surprise** of
-this lab. In Ansible precedence, **`vars_files:` (level 14)** beats **the play's
-`vars:` (level 12)**. Intuition says the opposite: `vars:` is written in the
-play, right in front of you, so it should take priority. But level alone
-decides, and the loaded file is higher.
+## 🔍 Notes
 
-**The common pitfall is therefore quite real, it simply goes the other way**: it
-is not your `vars_files:` that is ignored, it is your `vars:`. When a play value
-"does not take", look for a `vars_files:` before blaming Ansible.
+- A play's `vars:` stop at the end of the play.
+- A `vars_files:` path starts from the playbook's folder. A missing file
+  raises no error: only the task that reads the variable fails.
+- `--extra-vars "key=value"` always gives text. JSON and an `@…` file keep
+  the types.
+- `0042` without quotes is 34, `yes` is `True`. `type_debug` shows the type
+  actually read.
 
-**Now run with `--extra-vars`**:
+## 🤔 Questions
 
-```bash
-ansible-playbook labs/ecrire-code/variables-base/lab.yml \
-  --extra-vars "app_env=from_extra_vars"
-```
+1. An operator must force `wiki_workers` to 16 during an incident, without
+   changing the repository. Which command do you give them, and why this
+   choice rather than editing `vars/wiki.yml`?
 
-🔍 **Observation**: `from_extra_vars` wins. **Level 22 (`--extra-vars`)** beats
-everything.
+   <details><summary>Answer</summary>
 
-This is exactly the topic of **lab 15 (precedence-variables)**, which covers the
-22 levels in detail.
+   `--extra-vars '{"wiki_workers": 16}'`, or a file passed with `@`. The
+   command line is level 22: nothing can contradict it, and the repository
+   stays as it is. Editing `vars/wiki.yml` for one run means risking to
+   forget to revert it.
 
-## 🔍 Observations to note
+   </details>
 
-- **`vars:`** in the play = play scope, medium priority (level 12).
-- **`vars_files:`** = same but in an external file (level 14, just **above**:
-  the file **beats** the play, against all intuition).
-- **`--extra-vars`** = absolute priority (level 22), overrides everything.
-- **Strict YAML**: `yes/no` interpreted as booleans: use `true/false`.
-- **Numeric strings** (IDs, version numbers): **always** in quotes.
-- **`type_debug`** is the #1 diagnostic tool when "my variable is weird".
+2. `wiki_racine` is defined both in the play's `vars:` and in
+   `vars/wiki.yml`. Which of the two values applies?
 
-## 🤔 Reflection questions
+   <details><summary>Answer</summary>
 
-1. You want an operator to be able to force `app_env=prod` during an emergency
-   run without touching the code. Which approach: modify `vars:`, add a
-   `vars_files:`, or use `--extra-vars`? Why?
+   The one from `vars/wiki.yml`: `vars_files:` (level 14) is above the play's
+   `vars:` (level 12), even though `vars:` is written in the play. The
+   `precedence-variables` lab measures this case in detail.
 
-2. A colleague sets `app_port: 8080` (no quotes) then uses this variable in a
-   `curl http://localhost:{{ app_port }}/health` command. No problem. But on
-   `app_id: 0042`, they read `42` instead of `0042` in their template. What is
-   the difference and how to avoid it?
-
-3. Why does `vars_files:` (level 14) beat the play's `vars:` (level 12), when one
-   could imagine the opposite (the `vars:` is written in the play, so "closer")?
-   Hint: which of the two carries an **operational decision**, and which carries
-   a **default**?
+   </details>
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **`include_vars:`**: load vars **dynamically** at runtime (based on a condition,
-  based on a detected OS). Different from `vars_files:` which is static, and
-  stronger than it (level 18 versus 14).
-- **`set_fact:`**: create a variable **on the managed node** during the play
-  (level 19, beats the play vars like vars_files does). See lab 16.
-- **`lookup('env', 'VAR')`**: read an environment variable from the control node.
-  See lab 17 (lookups).
-- **`ansible_<env>.yml` pattern**: one vars file per environment, loaded via
-  `vars_files: - "vars/{{ env }}.yml"` with `env` passed via `--extra-vars`.
+- **`include_vars:`**: a task that loads a variables file during the run, for
+  example depending on the detected distribution. It is level 18, above
+  `vars_files:`.
+- **`set_fact:`**: a task that creates or changes a variable for the current
+  host, during the play. It is level 19.
 
-## 🔍 Linting with `ansible-lint`
+## 🔍 Lint with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running `dsoxlab check`, run your solution through the linter:
 
 ```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/ecrire-code/variables-base/lab.yml
-
-# Lint your challenge solution
 ansible-lint labs/ecrire-code/variables-base/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/ecrire-code/variables-base/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+The `.ansible-lint` file at the repository root enforces the `production`
+profile. The linter checks in particular full module names (FQCN), a `name:`
+on every task and file modes written as strings.
