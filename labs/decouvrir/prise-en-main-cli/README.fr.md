@@ -384,6 +384,15 @@ demande le message, et vérifiez que `view` affiche de nouveau le contenu.
 
 ## 📚 Exercice 9 : `ansible-lint` sur un petit playbook
 
+`ansible-lint` est un outil séparé : `ansible-core` ne l'installe pas.
+Vérifiez qu'il est là avec `command -v ansible-lint`. Si rien ne s'affiche,
+par exemple parce que vous avez installé Ansible avec pipx seul, installez la
+version que le dépôt épingle :
+
+```bash
+pipx install ansible-lint==26.11.1
+```
+
 Restez dans `essai/`. Avec votre éditeur, créez `ping.yml` :
 
 ```yaml
@@ -400,6 +409,10 @@ Lancez l'outil :
 ```bash
 ansible-lint ping.yml
 ```
+
+Des lignes `CryptographyDeprecationWarning` peuvent s'afficher avant le
+verdict. Elles viennent d'une bibliothèque Python et ne changent pas le
+résultat.
 
 ```text
 INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.

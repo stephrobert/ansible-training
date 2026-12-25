@@ -381,6 +381,15 @@ content again.
 
 ## 📚 Exercise 9: `ansible-lint` on a small playbook
 
+`ansible-lint` is a separate tool: `ansible-core` does not install it. Check
+that it is there with `command -v ansible-lint`. If nothing is printed, for
+example because you installed Ansible with pipx only, install the version the
+repository pins:
+
+```bash
+pipx install ansible-lint==26.11.1
+```
+
 Stay in `essai/`. With your editor, create `ping.yml`:
 
 ```yaml
@@ -397,6 +406,9 @@ Run the tool:
 ```bash
 ansible-lint ping.yml
 ```
+
+`CryptographyDeprecationWarning` lines may appear before the verdict. They
+come from a Python library and do not change the result.
 
 ```text
 INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.
