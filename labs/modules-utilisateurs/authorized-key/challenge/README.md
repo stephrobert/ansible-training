@@ -123,6 +123,9 @@ precisely why the setup creates them.
 >   risk of blocking access by removing the instructor's key.
 > - **`key:`** = the **full** public key (`ssh-ed25519 AAA…
 >   user@host`). Not only the base64 part.
+> - **`lookup('file', …)`** searches from the playbook directory. Your
+>   `solution.yml` is in `challenge/`, and the keys are one level up: the path
+>   starts with `../files/`.
 > - **`state: present`** + key already present = idempotent, no
 >   modification. But the order of the keys can change in
 >   `authorized_keys`, not a bug.

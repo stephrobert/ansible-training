@@ -6,11 +6,18 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Reset state (authorized-key)
-      ansible.builtin.shell: |
-        rm -f /home/alice/.ssh/authorized_keys /home/bob/.ssh/authorized_keys
-      changed_when: false
-      failed_when: false
+    # La mission crée alice et bob : on repart sans eux, et on ne les laisse
+    # pas derrière soi. force: true, parce qu'une connexion SSH récente laisse
+    # un `systemd --user` qui bloque userdel.
+    - name: Retirer alice et bob, avec leur dossier personnel
+      ansible.builtin.user:
+        name: "{{ item }}"
+        state: absent
+        remove: true
+        force: true
+      loop:
+        - alice
+        - bob
 
 # web1 : les comptes des exercices du cours. force: true, parce qu'une
 # connexion SSH récente laisse un `systemd --user` qui bloque userdel.

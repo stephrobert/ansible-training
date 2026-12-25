@@ -124,6 +124,9 @@ précisément pour cela que le setup les crée.
 >   risque de bloquer l'accès en supprimant la clé du formateur.
 > - **`key:`** = la clé publique **complète** (`ssh-ed25519 AAA…
 >   user@host`). Pas seulement la partie base64.
+> - **`lookup('file', …)`** cherche à partir du dossier du playbook. Votre
+>   `solution.yml` est dans `challenge/`, et les clés sont un cran au-dessus :
+>   le chemin commence par `../files/`.
 > - **`state: present`** + clé déjà présente = idempotent, pas de
 >   modification. Mais l'ordre des clés peut changer dans
 >   `authorized_keys` — pas un bug.
