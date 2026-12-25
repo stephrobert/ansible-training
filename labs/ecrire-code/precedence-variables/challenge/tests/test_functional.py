@@ -14,8 +14,9 @@ Deux duels sont vérifiés ici, et il faut les deux :
 """
 
 import pytest
+import yaml
 
-from conftest import assert_idempotent, lab_host, message
+from conftest import assert_idempotent, lab_host, lab_solution_text, message
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/precedence-result.txt"
@@ -110,6 +111,45 @@ def test_vars_files_ne_bat_pas_extra_vars(resultat):
         "gagne sur tout, sans exception.",
     )
 
+
+def test_les_deux_variables_sont_declarees_aux_deux_endroits():
+    """`winner` et `duel` existent dans les vars: du play ET dans vars/loader.yml.
+
+    Sans ce test, une variable écrite dans le seul loader.yml donne
+    `duel=vars_files` sans avoir eu de concurrente : le résultat est juste et
+    ne démontre rien.
+    """
+    plays = yaml.safe_load(lab_solution_text(__file__)) or []
+    play = next(
+        (p for p in plays if isinstance(p, dict) and p.get("vars_files")), None
+    )
+    assert play is not None, message(
+        en="No play of solution.yml has a `vars_files:` block loading "
+        "vars/loader.yml.",
+        fr="Aucun play de solution.yml ne porte de bloc `vars_files:` qui "
+        "charge vars/loader.yml.",
+    )
+    fichiers = [str(f) for f in play["vars_files"]]
+    assert any(f.endswith("loader.yml") for f in fichiers), message(
+        en=f"The play's `vars_files:` must load vars/loader.yml. Received: {fichiers}",
+        fr=f"Le `vars_files:` du play doit charger vars/loader.yml. Reçu : {fichiers}",
+    )
+    variables = play.get("vars") or {}
+    cote_play = {cle: variables.get(cle) for cle in ("winner", "duel")}
+    assert cote_play == {"winner": "play_vars", "duel": "play_vars"}, message(
+        en="The play's `vars:` must define winner: play_vars and duel: "
+        f"play_vars. Received: {cote_play}",
+        fr="Les `vars:` du play doivent définir winner: play_vars et duel: "
+        f"play_vars. Reçu : {cote_play}",
+    )
+    fichier = yaml.safe_load(lab_solution_text(__file__, "vars/loader.yml")) or {}
+    cote_fichier = {cle: fichier.get(cle) for cle in ("winner", "duel")}
+    assert cote_fichier == {"winner": "vars_files", "duel": "vars_files"}, message(
+        en="challenge/vars/loader.yml must define winner: vars_files and duel: "
+        f"vars_files. Received: {cote_fichier}",
+        fr="challenge/vars/loader.yml doit définir winner: vars_files et duel: "
+        f"vars_files. Reçu : {cote_fichier}",
+    )
 
 def test_solution_idempotente():
     """Le second passage du playbook ne doit rien changer (critère RHCE).

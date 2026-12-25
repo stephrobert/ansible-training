@@ -12,123 +12,79 @@ après-midi. Vous tranchez expérimentalement, depuis **control-node.lab**.
 
 Votre mission :
 
-1. Déclarer la **même variable** dans les `vars:` du play et dans un fichier
-   chargé par `vars_files:`.
-2. Lancer sans rien passer et enregistrer la valeur résolue sur db1 :
-   `vars_files:` (niveau 14) **gagne** contre les `vars:` du play (niveau 12),
-   tout l'inverse de l'intuition.
-3. Écraser les deux depuis la ligne de commande avec **`--extra-vars`** et
-   regarder le niveau le plus haut l'emporter sur tout le reste.
-4. Expliquer le résultat plutôt que l'apprendre par cœur : pourquoi
-   `--extra-vars` est le bon outil d'une surcharge ponctuelle, et le mauvais
-   d'un réglage permanent.
+1. Déclarer les **mêmes variables** dans les `vars:` du play et dans un
+   fichier chargé par `vars_files:`.
+2. Lancer en surchargeant une seule d'entre elles avec **`--extra-vars`**, et
+   enregistrer les valeurs résolues sur db1.
+3. Expliquer chaque valeur obtenue par le niveau de sa source, plutôt que de
+   l'apprendre par cœur.
+4. Dire pourquoi `--extra-vars` est le bon outil d'une surcharge ponctuelle,
+   et le mauvais d'un réglage permanent.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/precedence-variables/
 
-## 🎯 Challenge — Précédence : deux duels à trancher
+## 🎯 Challenge : deux duels à trancher
 
 ### ✅ Objectif
 
-Démontrer **deux** choses d'un seul run, avec **deux** variables :
+Deux variables, `winner` et `duel`, sont déclarées **aux deux endroits**,
+avec ces valeurs :
 
-1. **`winner`** : `--extra-vars` (niveau 22) est plus fort que `vars:` du play
-   (niveau 12) **et** que `vars_files:` (niveau 14).
-2. **`duel`** : entre `vars:` du play (niveau 12) et `vars_files:` (niveau 14),
-   **`vars_files:` gagne**. C'est le résultat contre-intuitif du lab, et
-   personne ne passe `--extra-vars` sur `duel` : il se joue seul.
+| Variable | Dans les `vars:` du play | Dans `challenge/vars/loader.yml` |
+| --- | --- | --- |
+| `winner` | `play_vars` | `vars_files` |
+| `duel` | `play_vars` | `vars_files` |
 
-Vous allez donc superposer ces variables à plusieurs niveaux, lancer le play
-avec `--extra-vars` sur **`winner` seulement**, et lire les deux résultats.
+Vous créez **deux fichiers** :
 
-### 🧩 Fichiers à créer
+1. `challenge/vars/loader.yml`, qui porte les deux variables.
+2. `challenge/solution.yml`, un play qui vise **db1.lab** avec `become: true`,
+   déclare les deux variables dans ses `vars:`, charge `vars/loader.yml` par
+   `vars_files:`, et écrit le fichier `/tmp/precedence-result.txt` avec deux
+   lignes au format `nom=valeur` : `winner=…` puis `duel=…`. Le fichier a le
+   mode `"0644"`.
 
-#### 1) `challenge/vars/loader.yml`
+Le playbook se lance avec `--extra-vars` sur **`winner` seulement**. Personne
+ne passe `duel` en ligne de commande : ce duel-là se joue seul, entre le play
+et le fichier.
 
-```yaml
----
-winner: "vars_files"
-duel: "vars_files"
-```
+### 🚀 Lancement
 
-#### 2) `challenge/solution.yml`
-
-Squelette à compléter :
-
-```yaml
----
-- name: Challenge - precedence des variables
-  hosts: ???
-  become: ???
-
-  vars:
-    winner: "play_vars"               # niveau 12
-    duel: "play_vars"                 # niveau 12
-
-  vars_files:
-    - ???                             # vars/loader.yml : niveau 14
-
-  tasks:
-    - name: Poser /tmp/precedence-result.txt avec les valeurs résolues
-      ansible.builtin.copy:
-        dest: ???
-        content: |
-          winner={{ ??? }}
-          duel={{ ??? }}
-        mode: "0644"
-```
-
-> 💡 **Pièges** :
->
-> - **Niveau 22 = top du top** : `--extra-vars` gagne sur **toutes** les
->   autres sources (vars:, vars_files:, group_vars, host_vars,
->   set_fact…). C'est ce qui rend les paramètres CLI parfaits pour un
->   override ponctuel sans toucher au code.
-> - **Le test attend `winner=extra_vars_wins`**. Le conftest passe
->   `--extra-vars "winner=extra_vars_wins"` automatiquement. Si vous
->   lancez sans, `winner` vaudra `vars_files` (et non `play_vars` :
->   voir le piège suivant).
-> - **`vars_files:` (14) est plus FORT que `vars:` du play (12)** :
->   exactement l'inverse de l'intuition naïve, qui voudrait que ce qui est
->   écrit dans le play l'emporte sur un fichier annexe. C'est **ça** qu'il
->   faut mémoriser pour l'EX294, et c'est ce que prouve `duel` : le test
->   attend `duel=vars_files`.
-> - **Ne trichez pas sur `duel`** : la seule façon d'obtenir
->   `duel=vars_files` est de le déclarer **aux deux endroits** et de
->   laisser la précédence trancher. Le déclarer uniquement dans
->   `vars/loader.yml` ferait passer le test sans rien démontrer.
-
-### 🚀 Lancement (avec --extra-vars)
+**Avant de lancer**, écrivez les deux valeurs que vous attendez, avec le
+niveau qui les justifie.
 
 ```bash
 ansible-playbook labs/ecrire-code/precedence-variables/challenge/solution.yml \
     --extra-vars "winner=extra_vars_wins"
 ```
 
-🔍 Vérifiez :
+Lisez le résultat :
 
 ```bash
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/precedence-result.txt"
-# Doit afficher :
-#   winner=extra_vars_wins
-#   duel=vars_files
 ```
 
-Deux lectures dans ce fichier :
+Comparez avec votre prédiction. Si une valeur vous surprend, retrouvez son
+niveau dans la table du cours avant de lancer les tests.
 
-- `winner=extra_vars_wins` : `--extra-vars` (niveau 22) **écrase** à la fois
-  `vars:` du play (12) et `vars_files:` (14). Rien ne lui résiste.
-- `duel=vars_files` : sans `--extra-vars` pour arbitrer, **`vars_files:` (14)
-  bat `vars:` du play (12)**. Voilà le vrai enseignement du lab.
+> 💡 **Pièges** :
+>
+> - **Déclarez chaque variable aux deux endroits.** Une variable écrite dans
+>   un seul fichier ne prouve rien : elle n'a pas de concurrente. Les tests
+>   relisent vos deux fichiers et le refusent.
+> - **L'ordre d'écriture dans le play ne compte pas.** Placer `vars_files:`
+>   avant ou après `vars:` ne change pas le résultat.
 
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/precedence-variables/challenge/tests/
+dsoxlab check ecrire-code-precedence-variables
 ```
 
-> ⚠️ Le `conftest.py` racine joue automatiquement votre `solution.yml` avec
-> `--extra-vars "winner=extra_vars_wins"` (cf. `_EXTRA_ARGS`).
+Les tests jouent votre `solution.yml` avec `--extra-vars
+"winner=extra_vars_wins"`, puis relisent `/tmp/precedence-result.txt` sur
+db1.lab, vos deux fichiers, et l'idempotence du playbook.
 
 ### 🧹 Reset
 
@@ -138,19 +94,10 @@ dsoxlab clean ecrire-code-precedence-variables
 
 ### 💡 Pour aller plus loin
 
-- **Sans `--extra-vars`** : relancez sans le flag. `winner` bascule alors sur
-  `vars_files`, pour la même raison que `duel` : **`vars_files:` (14) gagne**
-  sur `vars:` du play (12). Cf. la table de précédence officielle de la doc.
-- **Comment faire gagner le play, alors ?** Pas avec `vars:`. Il faut monter
-  au-dessus de 14 : `set_fact` (19), ou des `task vars` (17) sur la tâche.
-- **`set_fact`** : niveau 19 (au-dessus de `vars:`, de `vars_files:` et
-  d'`include_vars`, mais sous `--extra-vars`). Posez un
-  `set_fact: duel: "set_fact_wins"` dans une tâche **avant** celle qui pose le
-  fichier, et observez.
-- **`include_vars`** vs `vars_files:` : `include_vars` est niveau 18, donc
-  **plus fort** que `vars_files:` (14). Mais il reste **sous** `set_fact` (19),
-  et ce même si l'`include_vars` s'exécute après : le niveau prime sur l'ordre
-  chronologique.
+- **Sans `--extra-vars`** : relancez sans l'option et prédisez la nouvelle
+  valeur de `winner` avant de lire le fichier.
+- **Faire gagner une valeur posée dans le play** : quel niveau, au-dessus de
+  `vars_files:`, une tâche du play peut-elle utiliser ? Le cours en mesure un.
 - **Lint** :
 
    ```bash

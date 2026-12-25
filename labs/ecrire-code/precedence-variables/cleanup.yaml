@@ -10,3 +10,15 @@
       ansible.builtin.file:
         path: "/tmp/precedence-result.txt"
         state: "absent"
+
+# Le cours travaille dans essai/, à côté de ce fichier, et n'écrit rien sur
+# les VM. Ses group_vars/ et host_vars/ laissés en place se retrouveraient
+# dans le lab suivant.
+- name: Retirer le dossier de travail du cours (precedence-variables)
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/ (precedence-variables)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/essai"
+        state: absent
