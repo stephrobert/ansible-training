@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-25 11:54:56",
+  "genere_le": "2026-12-25 17:35:23",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -133,10 +133,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "14/14",
-      "duree_s": 37.3,
+      "duree_s": 38.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "decouvrir-declaratif-vs-imperatif": {
       "id": "decouvrir-declaratif-vs-imperatif",
@@ -169,10 +169,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 9.7,
+      "duree_s": 6.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-any-errors-fatal": {
       "id": "ecrire-code-any-errors-fatal",
@@ -181,10 +181,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 49.0,
+      "duree_s": 56.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-async-poll": {
       "id": "ecrire-code-async-poll",
@@ -193,10 +193,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "2/2",
-      "duree_s": 32.9,
+      "duree_s": 36.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-block-rescue-always": {
       "id": "ecrire-code-block-rescue-always",
@@ -205,10 +205,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 32.5,
+      "duree_s": 32.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-boucles-loop": {
       "id": "ecrire-code-boucles-loop",
@@ -217,10 +217,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 41.5,
+      "duree_s": 37.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-boucles-with-deprecated": {
       "id": "ecrire-code-boucles-with-deprecated",
@@ -229,10 +229,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 36.5,
+      "duree_s": 35.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-checkmode-diff": {
       "id": "ecrire-code-checkmode-diff",
@@ -241,10 +241,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 30.7,
+      "duree_s": 34.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-conditions-when": {
       "id": "ecrire-code-conditions-when",
@@ -253,10 +253,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 32.0,
+      "duree_s": 40.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-custom-facts": {
       "id": "ecrire-code-custom-facts",
@@ -277,10 +277,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 36.7,
+      "duree_s": 47.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-facts-magic-vars": {
       "id": "ecrire-code-facts-magic-vars",
@@ -289,10 +289,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 32.1,
+      "duree_s": 30.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-failed-when-changed-when": {
       "id": "ecrire-code-failed-when-changed-when",
@@ -301,10 +301,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 24.6,
+      "duree_s": 27.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-filtres-jinja-avances": {
       "id": "ecrire-code-filtres-jinja-avances",
@@ -313,10 +313,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 28.8,
+      "duree_s": 28.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-filtres-jinja-essentiels": {
       "id": "ecrire-code-filtres-jinja-essentiels",
@@ -325,10 +325,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 30.0,
+      "duree_s": 28.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-handlers": {
       "id": "ecrire-code-handlers",
@@ -337,10 +337,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 66.3,
+      "duree_s": 59.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-ignore-errors": {
       "id": "ecrire-code-ignore-errors",
@@ -349,10 +349,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 30.0,
+      "duree_s": 29.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-import-include": {
       "id": "ecrire-code-import-include",
@@ -373,10 +373,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 30.6,
+      "duree_s": 27.0,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-lineinfile-vs-template": {
       "id": "ecrire-code-lineinfile-vs-template",
@@ -385,10 +385,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 34.4,
+      "duree_s": 32.0,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-lookups": {
       "id": "ecrire-code-lookups",
@@ -397,10 +397,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 22.1,
+      "duree_s": 29.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-module-template": {
       "id": "ecrire-code-module-template",
@@ -409,10 +409,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 21.6,
+      "duree_s": 29.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-parallelisme-strategies": {
       "id": "ecrire-code-parallelisme-strategies",
@@ -421,10 +421,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 46.3,
+      "duree_s": 47.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-plays-et-tasks": {
       "id": "ecrire-code-plays-et-tasks",
@@ -433,10 +433,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 86.8,
+      "duree_s": 74.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-precedence-variables": {
       "id": "ecrire-code-precedence-variables",
@@ -457,10 +457,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 35.8,
+      "duree_s": 31.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-tags": {
       "id": "ecrire-code-tags",
@@ -469,10 +469,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 39.9,
+      "duree_s": 33.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-tests-jinja": {
       "id": "ecrire-code-tests-jinja",
@@ -481,10 +481,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 30.9,
+      "duree_s": 48.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-types-collections": {
       "id": "ecrire-code-types-collections",
@@ -493,10 +493,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 37.3,
+      "duree_s": 29.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-variables-base": {
       "id": "ecrire-code-variables-base",
@@ -1421,10 +1421,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 36.9,
+      "duree_s": 37.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "premiers-pas-premier-playbook": {
       "id": "premiers-pas-premier-playbook",
@@ -1613,10 +1613,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 33.6,
+      "duree_s": 37.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "vault-chiffrer-fichier-variable": {
       "id": "vault-chiffrer-fichier-variable",
