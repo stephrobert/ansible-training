@@ -10,6 +10,12 @@
 
 ansible-core==2.21.7
 
+# cryptography 51 fait afficher un avertissement DSA à chaque commande
+# ansible-* (ansible/ansible#88014). Posée dans l'environnement d'ansible-core,
+# d'ansible-lint, de molecule et d'ansible-navigator (mise.toml : uvx_args).
+# À retirer avec le correctif d'ansible-core.
+cryptography==50.0.2
+
 # libvirt-python s'installe DANS l'environnement d'ansible-core (mise.toml :
 # uvx_args), pas à côté : le plugin d'inventaire community.libvirt.libvirt
 # l'importe depuis l'interpréteur du contrôleur. Il se compile, donc libvirt-dev
