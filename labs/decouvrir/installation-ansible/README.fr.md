@@ -61,10 +61,12 @@ echo $?
 
 `pipx` installe chaque outil Python dans son propre environnement et place ses
 commandes dans `~/.local/bin`. Installez-le avec le gestionnaire de paquets de
-votre système :
+votre système. Mettez d'abord à jour la liste des paquets : sur une machine
+neuve, apt ne connaît pas encore `pipx` et répond « Unable to locate package ».
 
 ```bash
-sudo apt install -y pipx      # Ubuntu 24.04, Debian 13
+sudo apt update               # Ubuntu 24.04, Debian 13
+sudo apt install -y pipx
 ```
 
 Sur AlmaLinux 10, c'est `sudo dnf install -y pipx`, avec le dépôt EPEL activé.
