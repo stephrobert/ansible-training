@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-25 11:54:56",
+  "genere_le": "2026-12-25 17:21:07",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -133,10 +133,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "14/14",
-      "duree_s": 37.3,
+      "duree_s": 38.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "decouvrir-declaratif-vs-imperatif": {
       "id": "decouvrir-declaratif-vs-imperatif",
@@ -169,10 +169,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 9.7,
+      "duree_s": 6.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-any-errors-fatal": {
       "id": "ecrire-code-any-errors-fatal",
@@ -217,10 +217,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 41.5,
+      "duree_s": 37.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-boucles-with-deprecated": {
       "id": "ecrire-code-boucles-with-deprecated",
@@ -229,10 +229,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 36.5,
+      "duree_s": 35.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-checkmode-diff": {
       "id": "ecrire-code-checkmode-diff",
@@ -493,10 +493,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 37.3,
+      "duree_s": 29.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "ecrire-code-variables-base": {
       "id": "ecrire-code-variables-base",
@@ -1421,10 +1421,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 36.9,
+      "duree_s": 37.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "premiers-pas-premier-playbook": {
       "id": "premiers-pas-premier-playbook",
@@ -1613,10 +1613,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 33.6,
+      "duree_s": 37.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "vault-chiffrer-fichier-variable": {
       "id": "vault-chiffrer-fichier-variable",
