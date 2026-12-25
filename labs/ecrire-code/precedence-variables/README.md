@@ -1,378 +1,434 @@
-# Lab 15 — Variable precedence (22 RHCE EX294 levels)
+# Variable precedence: the 22 levels
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Coming straight to this lab without doing the previous ones?**
+> Each lab in this repository stands on its own. The lab VMs must answer the
+> Ansible ping. From the repository root:
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
+> Five `pong` are expected: `localhost` and the four VMs. Otherwise, run at the
+> repository root:
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Details are in the [root README](../../../README.md#installation).
 
-## 🧠 Recap
+## 🧠 Reminder
 
 🔗 [**Ansible variable precedence (the 22 official levels)**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/precedence-variables/) (in French)
 
-Ansible defines **22 precedence levels** for variables. When the same
-variable is defined in several places, the **highest level wins**. This
-mechanic is **explicitly tested at the RHCE EX294**, it is a classic trap:
-"I did define `app_env: prod` in `vars:` but Ansible sees `dev`!". The answer
-is almost always in the precedence.
+When the same variable is defined in several places, Ansible keeps the one
+from the highest level. The full order is in the Ansible documentation,
+[« Understanding variable precedence »](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#understanding-variable-precedence).
+Here are the levels this lab handles, from weakest to strongest:
 
-The official order (from weakest to strongest), as the Ansible doc gives it,
-[« Understanding variable precedence »](https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#understanding-variable-precedence):
-
-```
-role defaults (2)
-< group_vars all (4 inventory, 5 playbook)
-< group_vars groups (6 inventory, 7 playbook)
-< host_vars (9 inventory, 10 playbook)
-< cached facts / set_facts (11)
-< play vars: (12)
-< vars_prompt (13)
-< vars_files: (14)
-< role vars, roles/<role>/vars/main.yml (15)
-< block vars (16)
-< task vars (17)
-< include_vars (18)
-< set_fact / registered variables (19)
-< role params (20)
-< include params (21)
-< -e --extra-vars (22, wins over EVERYTHING)
-```
-
-⚠️ **The trap that costs the most**: `vars_files:` (14) **beats** the play
-`vars:` (12). Intuition says the opposite ("what I write in my play is
-closer, so stronger"), and it is wrong. The loaded file wins. This is
-**what** you must memorize for the EX294, and it is what you will measure in
-exercise 3.
+| Level | Source |
+| --- | --- |
+| 5 | `group_vars/all` next to the playbook |
+| 7 | `group_vars/<group>` next to the playbook |
+| 10 | `host_vars/<host>` next to the playbook |
+| 12 | the play's `vars:` |
+| 14 | the play's `vars_files:` |
+| 18 | `include_vars` |
+| 19 | `set_fact` and variables saved by `register` |
+| 22 | `--extra-vars`, which wins over everything |
 
 ## 🎯 Objectives
 
-By the end of this lab, you will know how to:
+By the end of this lab, you will be able to:
 
-1. **Demonstrate** mechanically which level wins by stacking the same variable.
-2. **Understand** why `--extra-vars` is the final weapon.
-3. **Distinguish** the play `vars:` (level 12) from `vars_files:` (level 14), and
-   know **which one wins** when both carry the same variable.
-4. **Diagnose** a variable that "does not take the expected value".
-5. **Choose** the right level for each case (default, env override, CLI override).
+1. **Predict** the value kept between `group_vars/` and `host_vars/`.
+2. **Read** with `ansible-inventory` the value the inventory gives a
+   variable.
+3. **Show** that the level wins over the order the tasks run in.
+4. **Complete** a dict without replacing it, with the `combine` filter.
+5. **Know** what `-vvv` tells about variables files, and what it does not.
 
 ## 🔧 Preparation
 
+All exercises target **db1.lab**, a member of the `dbservers` group, and write
+nothing on it: they display values with `debug`. Go to the repository root,
+check that the machine answers, then create the course working folder:
+
 ```bash
 cd $ANSIBLE_TRAINING
-mkdir -p labs/ecrire-code/precedence-variables/{group_vars,host_vars,vars}
-ansible db1.lab -m ping
+ansible db1.lab -m ansible.builtin.ping
+mkdir -p labs/ecrire-code/precedence-variables/essai/group_vars
+mkdir -p labs/ecrire-code/precedence-variables/essai/host_vars
+mkdir -p labs/ecrire-code/precedence-variables/essai/vars
 ```
 
-## 📚 Exercise 1 — Basic demonstration: 3 levels
+The `group_vars/` and `host_vars/` placed in `essai/` are read because they
+sit next to the playbook. They do not touch the repository inventory.
 
-Create `group_vars/all.yml`:
+## 📚 Exercise 1: group against host
+
+Create `labs/ecrire-code/precedence-variables/essai/group_vars/all.yml`:
 
 ```yaml
 ---
-priority_test: "from_group_vars_all"
+origine: "group_vars/all"
 ```
 
-Create `group_vars/dbservers.yml`:
+Create in the same way `essai/group_vars/dbservers.yml`, with the value
+`"group_vars/dbservers"`, and `essai/host_vars/db1.lab.yml`, with the value
+`"host_vars/db1.lab"`. Finally create the playbook `essai/inventaire.yml`:
 
 ```yaml
 ---
-priority_test: "from_group_vars_dbservers"
-```
-
-Create `lab.yml`:
-
-```yaml
----
-- name: Demo precedence
+- name: Qui gagne côté inventaire
   hosts: db1.lab
-  become: true
-  vars:
-    priority_test: "from_play_vars"
+  gather_facts: false
   tasks:
-    - name: Quelle valeur gagne ?
+    - name: Afficher origine
       ansible.builtin.debug:
-        var: priority_test
+        var: origine
 ```
 
-**Before running**, **guess**: who wins?
+**Before running it**, predict the value displayed.
 
 ```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml
+ansible-playbook labs/ecrire-code/precedence-variables/essai/inventaire.yml
 ```
 
-🔍 **Observation**: `priority_test = from_play_vars`. Why? Because
-these `group_vars/` are placed next to the playbook, so:
+<details><summary>Answer</summary>
 
-- `group_vars/all.yml` (level 5) ← the weakest of the three.
-- `group_vars/dbservers.yml` (level 7) ← beats all (more specific group).
-- **play `vars:` (level 12) ← beats the group_vars**.
-
-## 📚 Exercise 2 — Add `host_vars/`
-
-Create `host_vars/db1.lab.yml`:
-
-```yaml
----
-priority_test: "from_host_vars"
+```text
+TASK [Afficher origine] ********************************************************
+ok: [db1.lab] => {
+    "origine": "host_vars/db1.lab"
+}
 ```
 
-**Rerun**:
+From the most general to the most precise: `all` (5), then the group (7),
+then the host (10). The most precise value wins.
+
+</details>
+
+Delete `essai/host_vars/db1.lab.yml`, then run again. Which value is
+displayed now?
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher origine] ********************************************************
+ok: [db1.lab] => {
+    "origine": "group_vars/dbservers"
+}
+```
+
+Without a host file, the `dbservers` group wins over `all`. Create
+`essai/host_vars/db1.lab.yml` again before going on.
+
+</details>
+
+## 📚 Exercise 2: ask the inventory
+
+`ansible-inventory` displays the variables the inventory gives a host,
+without running a playbook. Its output is long: it also contains the
+repository's common variables (`lab_domain`, `lab_timezone`…) and the cached
+facts. Filter it with `grep`:
 
 ```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml
+ansible-inventory --host db1.lab | grep origine
 ```
 
-🔍 **Observation**: still `from_play_vars`. Why? `host_vars/` (level 10
-here, placed next to the playbook) is more specific than `group_vars/`, but
-**still lower priority than the play `vars:` (level 12)**.
+The command displays nothing: `ansible-inventory` only reads the repository
+inventory, and your files sit next to the playbook. The `--playbook-dir`
+option tells it where to find them:
 
-**Takeaway**: all the **inventory specificity** (host > group) stays
-**under** the play. As soon as a variable is written in the play, the inventory
-no longer takes it over. Careful: this does not mean the play `vars:` are
-unbeatable, exercise 3 shows it.
-
-## 📚 Exercise 3 — `vars_files:` (14) against the play `vars:` (12)
-
-This is **the** duel of the lab, and the one intuition loses. Create `vars/loader.yml`:
-
-```yaml
----
-priority_test: "from_vars_files"
+```bash
+ansible-inventory --host db1.lab \
+  --playbook-dir labs/ecrire-code/precedence-variables/essai | grep origine
 ```
 
-Modify `lab.yml` to load this file **in addition to** the play `vars:`:
+<details><summary>Answer</summary>
+
+```text
+    "origine": "host_vars/db1.lab"
+```
+
+The command gives the value the inventory keeps, `host_vars/db1.lab`. It
+sees neither a play's `vars:`, nor `set_fact`, nor `--extra-vars`: for those,
+you need a `debug` in the play.
+
+</details>
+
+## 📚 Exercise 3: the play against the inventory
+
+Create `essai/play.yml`, a copy of `essai/inventaire.yml` to which you add a
+`vars:` block giving `origine` the value `"vars du play"`. **Before running
+it**, predict: the host file (10) or the play (12)?
+
+<details><summary>Answer</summary>
 
 ```yaml
----
-- name: Demo precedence vars_files
-  hosts: db1.lab
-  become: true
   vars:
-    priority_test: "from_play_vars"
-  vars_files:
-    - vars/loader.yml
-  tasks:
-    - name: Quelle valeur gagne ?
-      ansible.builtin.debug:
-        var: priority_test
+    origine: "vars du play"
 ```
 
-**Before running**, place your bet. Most people bet `from_play_vars`: the
-`vars:` is written in the play, in plain sight, while the file is "next to
-it". Run:
-
-```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml
+```text
+TASK [Afficher origine] ********************************************************
+ok: [db1.lab] => {
+    "origine": "vars du play"
+}
 ```
 
-🔍 **Observation**: `priority_test = from_vars_files`. **`vars_files:`
-(level 14) beats the play `vars:` (level 12)**, and there is no exception:
-the declaration order in the play changes nothing, putting `vars_files:` before
-or after `vars:` does not either. The level alone decides.
+The whole inventory, host included, stays below level 12. A value written in
+the play's `vars:` therefore hides every inventory value.
 
-**Why this direction?** The play `vars:` are designed as **default values of
-the play**; a `vars_files:` is an **operations decision** (the environment, the
-site, the client). It is therefore normal that the file wins: it is the one
-that carries the choice, the play only carries the fallback.
+</details>
 
-**To memorize for the EX294**: if you place a value in `vars:` and it "does
-not take", look for a `vars_files:` before blaming Ansible. And if you
-want a play value to be **unbeatable** by a file, it is not `vars:` you
-must use, but a higher level (`set_fact`, exercise 4).
+## 📚 Exercise 4: the level against the order
 
-## 📚 Exercise 4 — Add `set_fact` (level 19)
-
-Modify `lab.yml` to add a `set_fact`:
+Create the file `essai/vars/tardif.yml`:
 
 ```yaml
-- name: Demo precedence avec set_fact
+---
+origine: "include_vars"
+```
+
+Then the playbook `essai/ordre.yml`:
+
+```yaml
+---
+- name: Le niveau contre l'ordre
   hosts: db1.lab
-  become: true
-  vars:
-    priority_test: "from_play_vars"
+  gather_facts: false
   tasks:
-    - name: Forcer la valeur via set_fact
+    - name: Poser origine par set_fact
       ansible.builtin.set_fact:
-        priority_test: "from_set_fact"
+        origine: "set_fact"
 
-    - name: Quelle valeur gagne maintenant ?
+    - name: Charger un fichier après coup
+      ansible.builtin.include_vars:
+        file: vars/tardif.yml
+
+    - name: Afficher origine
       ansible.builtin.debug:
-        var: priority_test
+        var: origine
 ```
 
-**Run**:
+The file is loaded **after** the `set_fact`. **Before running it**, predict:
+does the last value set win?
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher origine] ********************************************************
+ok: [db1.lab] => {
+    "origine": "set_fact"
+}
+```
+
+No. `set_fact` is level 19, `include_vars` level 18. The `include_vars` task
+succeeds, but its value stays below. The order of the tasks does not decide,
+the level does.
+
+</details>
+
+Run the same playbook again passing `origine=extra-vars` on the command line.
+Write the command yourself.
+
+<details><summary>Answer</summary>
 
 ```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml
+ansible-playbook labs/ecrire-code/precedence-variables/essai/ordre.yml \
+  --extra-vars "origine=extra-vars"
 ```
 
-🔍 **Observation**: `priority_test = from_set_fact`. **`set_fact` (level 19)**
-beats the **play `vars:` (level 12)** and also the **`vars_files:` (level 14)** from
-the previous exercise. This is useful when you want to **compute** a variable
-from others and this value **must win** over the defaults as over
-the files.
-
-## 📚 Exercise 5 — `--extra-vars` (level 22, the final weapon)
-
-```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml \
-  --extra-vars "priority_test=from_extra_vars"
+```text
+TASK [Afficher origine] ********************************************************
+ok: [db1.lab] => {
+    "origine": "extra-vars"
+}
 ```
 
-🔍 **Observation**: `priority_test = from_extra_vars`. **`--extra-vars` (level 22)
-beats even `set_fact` (level 19)**. No mechanism in the playbook can override
-`--extra-vars`.
+The `set_fact` task shows `ok` without an error, but changes nothing:
+`--extra-vars` (22) is above `set_fact` (19). No task of the playbook can
+change a variable passed on the command line.
 
-**Typical use case**: an operator forces a value during an emergency run without
-modifying the code, or the CI/CD passes `--extra-vars` computed from the environment.
+</details>
 
-## 📚 Exercise 6 — The dict trap: merge vs override
+## 📚 Exercise 5: a dict is replaced as a whole
 
-With a **dict**, precedence does not do a smart merge, it **completely
-replaces**. Demonstration:
+Add to `essai/group_vars/dbservers.yml` a dict describing the database
+backup:
 
-Create `group_vars/dbservers-dict.yml`:
+```yaml
+sauvegarde:
+  heure: "02:00"
+  retention: 7
+  cible: /srv/backup
+```
+
+Create `essai/dict.yml`, which only wants to change the retention:
 
 ```yaml
 ---
-db_config:
-  host: db1.lab
-  port: 5432
-  pool_size: 10
-```
-
-Modify `lab.yml`:
-
-```yaml
-- name: Demo precedence dicts
+- name: Changer la rétention
   hosts: db1.lab
+  gather_facts: false
   vars:
-    db_config:
-      host: db1.lab
-      port: 5432
-      timeout: 30
+    sauvegarde:
+      retention: 30
   tasks:
-    - name: Afficher le dict resultant
+    - name: Afficher sauvegarde
       ansible.builtin.debug:
-        var: db_config
+        var: sauvegarde
 ```
 
-**Run**:
+**Before running it**, predict the keys of the dict displayed.
 
-```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher sauvegarde] *****************************************************
+ok: [db1.lab] => {
+    "sauvegarde": {
+        "retention": 30
+    }
+}
 ```
 
-🔍 **Observation**: `db_config` has **3 keys**: `host`, `port`, `timeout`. **NO
-`pool_size`**. Why? Because the play `vars:` **completely replaced** the
-dict of the group_vars, no merge.
+Only `retention` is left. The play's dict replaced the group's dict as a
+whole: Ansible does not merge the dicts of two levels, it keeps the one from
+the highest level.
 
-**Solution**: use the **`combine`** filter or enable
-`hash_behaviour = merge` in `ansible.cfg` (not recommended because implicit and global).
+</details>
+
+To complete a dict instead of replacing it, start from a base dict and add
+keys to it with the `combine` filter. In `essai/group_vars/dbservers.yml`,
+rename `sauvegarde` to `sauvegarde_base`. In `essai/dict.yml`, replace the
+`vars:` block with:
 
 ```yaml
-vars:
-  db_config: "{{ db_config_base | combine({'timeout': 30}, recursive=True) }}"
+  vars:
+    sauvegarde: "{{ sauvegarde_base | combine({'retention': 30}) }}"
 ```
 
-## 📚 Exercise 7 — Diagnosis: why is my variable weird?
+Run it and read the dict displayed.
 
-Tool number 1: display **all the vars** seen by Ansible:
+<details><summary>Answer</summary>
+
+```text
+TASK [Afficher sauvegarde] *****************************************************
+ok: [db1.lab] => {
+    "sauvegarde": {
+        "cible": "/srv/backup",
+        "heure": "02:00",
+        "retention": 30
+    }
+}
+```
+
+All three keys are there, and only `retention` changed. The name must
+differ: a variable that reads itself,
+`sauvegarde: "{{ sauvegarde | combine(…) }}"`, makes the task fail on
+`Recursive loop detected in template`.
+
+</details>
+
+## 📚 Exercise 6: what `-vvv` tells
+
+Run `essai/play.yml` again with `-vvv` and look for the word `vars_file` in
+the output:
 
 ```bash
-ansible-playbook labs/ecrire-code/precedence-variables/lab.yml -vvv 2>&1 | grep -A2 "priority_test"
+ansible-playbook labs/ecrire-code/precedence-variables/essai/play.yml -vvv
 ```
 
-🔍 **Observation**: with `-vvv`, Ansible displays the loaded vars and their source.
-Look for the **last** mention of `priority_test`, it is the effective value.
+It does not appear: this play loads no file through `vars_files:`. Create
+`essai/vars/journal.yml`, which holds a single line,
+`journal_niveau: info`. Add to `essai/play.yml` a `vars_files:` that loads
+this file, run again with `-vvv` and look again.
 
-Tool number 2: place a `debug:` at the start and the end of the play to compare:
+<details><summary>Answer</summary>
 
-```yaml
-- name: Diagnostic debut play
-  ansible.builtin.debug:
-    var: priority_test
-
-# ... your tasks ...
-
-- name: Diagnostic fin play
-  ansible.builtin.debug:
-    var: priority_test
+```text
+Read `vars_file` '/…/labs/ecrire-code/precedence-variables/essai/vars/journal.yml'.
 ```
 
-If the value changes between the two, it means an intermediate `set_fact` or
-`register: + with_*` hit it.
+`-vvv` tells which `vars_files:` files were read. It does not tell where the
+final value of a variable comes from: no line links `origine` to its source.
+For that, combine three tools: `ansible-inventory --host` for the inventory
+side, a `debug` in the play for the final value, and the levels table to
+understand the gap.
 
-## 🔍 Observations to note
+</details>
 
-- **`--extra-vars` (22)** > `role params` (20) > `set_fact` (19) > `include_vars` (18) > `role vars` (15) > **`vars_files:` (14)** > **play `vars:` (12)** > `facts` (11) > `host_vars` (9-10) > `group_vars/<grp>` (6-7) > `group_vars/all` (4-5) > `role defaults` (2).
-- **`vars_files:` (14) BEATS the play `vars:` (12)**. This is the counter-intuitive point of the lab: the loaded file wins over what is written in the play.
-- **Inventory specificity** (host > group) **does not beat** the play: all the inventory stays under level 12.
-- **Dicts** are **not merged** by default, a higher level **replaces** completely.
-- **`combine(recursive=True)`** is the tool for a real dict merge.
-- **`-vvv`** + grep lets you trace the source of a value.
+## 🧹 Cleanup
 
-## 🤔 Reflection questions
+The exercises wrote nothing on db1.lab. Delete the course working folder:
 
-1. You want an operator to be able to force `app_env=prod` during an emergency
-   deployment without touching the code. Which level do you use, and why not
-   `host_vars/` (level 9-10) which seems "more official"?
+```bash
+rm -r labs/ecrire-code/precedence-variables/essai
+```
 
-2. You have a dict `database:` defined in `group_vars/all.yml` with 5 keys. You
-   want to **add** a 6th key for the `dbservers` group without rewriting the 5
-   first ones. How?
+## 🔍 Notes
 
-3. Why is `set_fact` (level 19) **higher priority** than the play `vars:`
-   (level 12)? What is the **use case** that justifies this precedence?
+- In the inventory, the host (10) wins over the group (7), which wins over
+  `all` (5). The whole inventory stays below the play's `vars:` (12).
+- `ansible-inventory --host` shows the inventory value. With `group_vars/`
+  next to the playbook, it needs `--playbook-dir`.
+- The level decides, not the order of the tasks: an `include_vars` (18) run
+  after a `set_fact` (19) does not replace it.
+- Nothing changes a variable passed through `--extra-vars` (22).
+- A dict from a higher level replaces the whole dict. `combine` completes it,
+  provided you start from a variable with another name.
 
-4. A colleague claims: "my play `vars:` are the strongest thing there is,
-   apart from `--extra-vars`". Give them **two** counter-examples taken from this lab,
-   including one that requires **no** task to execute.
+## 🤔 Questions
+
+1. A colleague set `origine` in `host_vars/db1.lab.yml` and does not
+   understand why the playbook displays another value. What are your first
+   two checks?
+
+   <details><summary>Answer</summary>
+
+   `ansible-inventory --host db1.lab`, with `--playbook-dir` if the files sit
+   next to the playbook, to see whether the inventory really gives its value.
+   Then look for the variable in the play: `vars:`, `vars_files:`,
+   `set_fact`, `include_vars` and the command line are all above level 10.
+
+   </details>
+
+2. Why is `--extra-vars` the right tool for a one-off override, and a bad
+   tool for a permanent setting?
+
+   <details><summary>Answer</summary>
+
+   It wins over everything without changing the repository: that is what you
+   want for an emergency run. For a permanent setting, that strength becomes
+   a flaw: the value lives on a command line, outside the repository, and no
+   level can correct it any more.
+
+   </details>
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **Dynamic `include_vars:`** (level 18): load a vars file according to a
-  runtime condition, higher level than `vars_files:` (static, level 14).
-  Careful: `set_fact` (19) stays **above** `include_vars` (18), even if
-  the `include_vars` executes **after** in the play. The level takes precedence over
-  the chronological order.
-- **Role defaults vs role vars**: `roles/<role>/defaults/main.yml` (level 2, the
-  weakest, easy to override) vs `roles/<role>/vars/main.yml` (level 15,
-  above `vars_files:`, hard to override). To choose according to intent.
-- **`ANSIBLE_HASH_BEHAVIOUR=merge`**: env variable that globally changes the
-  behavior of dicts. **Not recommended**, prefer explicit `combine` per variable.
-- **`var | default(<lookup_string>)` pattern**: chained fallback to reproduce
-  a custom precedence logic.
+- **Roles**: `roles/<role>/defaults/main.yml` is level 2, the weakest, made
+  to be overridden. `roles/<role>/vars/main.yml` is level 15, above
+  `vars_files:`.
+- **`vars_prompt`** (level 13): a value asked when the playbook starts.
 
-## 🔍 Linting with `ansible-lint`
+## 🔍 Lint with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running `dsoxlab check`, run your solution through the linter:
 
 ```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/ecrire-code/precedence-variables/lab.yml
-
-# Lint your challenge solution
 ansible-lint labs/ecrire-code/precedence-variables/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/ecrire-code/precedence-variables/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+The `.ansible-lint` file at the repository root enforces the `production`
+profile. The linter checks in particular full module names (FQCN), a `name:`
+on every task and file modes written as strings.
