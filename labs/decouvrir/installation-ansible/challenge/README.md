@@ -29,51 +29,32 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Objective
 
-Write a Bash script `solution.sh` at the root of **this directory**
-(`labs/decouvrir/installation-ansible/challenge/solution.sh`) that:
+Write a Bash script `solution.sh` in **this directory**
+(`labs/decouvrir/installation-ansible/challenge/solution.sh`), executable, that:
 
-1. Checks that **`ansible --version`** returns `core 2.18` or higher
-2. Checks that the **8 standard binaries** are in the `PATH`
-3. Checks that at least **100 modules** are available via `ansible-doc -l`
-4. Checks that the **3 key collections** are installed:
-   `ansible.posix`, `community.general`, `community.libvirt`
-5. **Exit 0** if everything is OK, **exit 1** otherwise with a clear error message
+| Step | What the script checks | Command from the course |
+| --- | --- | --- |
+| 1 | `ansible-core` is version **2.18 or higher** | `ansible --version` |
+| 2 | the **8 commands** are on the `PATH`: `ansible`, `ansible-playbook`, `ansible-doc`, `ansible-galaxy`, `ansible-vault`, `ansible-inventory`, `ansible-config`, `ansible-console` | `command -v` |
+| 3 | at least **100 modules** are available | `ansible-doc -l` |
+| 4 | the **3 collections** `ansible.posix`, `community.general` and `community.libvirt` are installed | `ansible-galaxy collection list` |
 
-Skeleton to complete:
+The script stops at the first failure, with **exit 1** and a message that names
+what is missing. If everything is compliant, it exits with **exit 0**. It
+starts with `set -euo pipefail`, so that a failing command does not go
+unnoticed.
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
+Two traps seen in the course:
 
-# 1. Get the ansible-core version (e.g.: "2.18")
-#    Tip: `ansible --version | head -1` returns "ansible [core 2.x.y]".
-VERSION=$(ansible --version | ???)
-# Compare "$VERSION" to 2.18, exit 1 if lower.
-
-# 2. Check that the 8 standard binaries are in the PATH.
-#    List: ansible, ansible-playbook, ansible-doc, ansible-galaxy,
-#            ansible-vault, ansible-inventory, ansible-config, ansible-console.
-for bin in ???; do
-    command -v "$bin" >/dev/null || { echo "MISSING $bin"; exit 1; }
-done
-
-# 3. Count the available modules via `ansible-doc -l` (>= 100 expected).
-COUNT=$(ansible-doc -l 2>/dev/null | wc -l)
-[[ ??? ]] || { echo "Trop peu de modules ($COUNT)"; exit 1; }
-
-# 4. Check that the 3 key collections are present via `ansible-galaxy collection list`.
-for col in ansible.posix community.general community.libvirt; do
-    ansible-galaxy collection list "$col" >/dev/null 2>&1 \
-        || { echo "Collection $col manquante"; exit 1; }
-done
-
-echo "Installation OK"
-```
+- `command -v` prints nothing for a missing command: its exit code is what
+  counts.
+- `ansible-galaxy collection list <name>` exits with code 0 even when the
+  collection is not installed: you have to read its output.
 
 ### 🧪 Validation
 
-The `tests/test_functional.py` script runs your `solution.sh` and checks that
-it returns **exit 0** without error:
+`tests/test_functional.py` reads your `solution.sh` to check that it runs
+these four checks, then runs it and expects **exit 0**:
 
 ```bash
 dsoxlab check decouvrir-installation-ansible
@@ -81,7 +62,7 @@ dsoxlab check decouvrir-installation-ansible
 
 ### 🚀 Going further
 
-- Add a **Python version** check (≥ 3.11 expected).
+- Add a **Python version** check (≥ 3.12 expected).
 - Display the **detected installation method** (pipx vs dnf vs mise) by
   parsing `ansible --version`.
 

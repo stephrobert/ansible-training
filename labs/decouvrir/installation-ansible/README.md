@@ -1,205 +1,351 @@
-# Lab 02 — Installing Ansible (checking your control node)
+# Install Ansible and check your control node
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. This one is done **entirely on
-> your workstation**: no VM and no server to prepare. If Ansible is not
-> installed yet, the "Preparation" section below tells you how to do it.
+## 🧠 Reminder
 
-## 🧠 Recap
+🔗 [**Installing Ansible: pipx, mise, dnf, Execution Environment**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/installation-ansible/)
 
-🔗 [**Installing Ansible: pipx, mise, dnf, Execution Environment**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/installation-ansible/) (in French)
+Ansible is installed on a single machine, the one you drive your servers from:
+the control node. Here, that is your workstation.
 
-Before writing a single playbook, you need **a control node that works**: Ansible installed, the right binaries in the `PATH`, the main collections present. You will first **inspect** your installation with a few commands, then gather these checks in a small **Bash script** that says whether the node is ready.
+This lab installs nothing. It opens a terminal on your workstation, and you
+install Ansible yourself. The commands of this course also work outside the
+lab.
 
-The blog page presents the **5 installation methods** recommended in 2026:
-
-| Method | For whom | Typical command |
-| --- | --- | --- |
-| **`pipx`** | Personal machine (recommended) | `pipx install --include-deps ansible` |
-| **`dnf` / `apt`** | Stable distro | `sudo dnf install ansible` |
-| **`mise`** | Several versions side by side | `mise use ansible@latest` |
-| **`uv tool install`** | Modern alternative to pipx | `uv tool install ansible` |
-| **Execution Environment** | Total reproducibility (RHCE 2026 target) | `ansible-navigator run …` |
-
-You do **not** need all 5 on your machine: a single one is enough. But you must know which one you use: it determines **where** Ansible is installed and **how** to update it.
+The lesson compares five installation methods. This course follows one, the
+one used throughout the training: `ansible-core` 2.21.7 installed with `pipx`.
+If `ansible --version` already prints `ansible [core 2.21.7]` on your
+workstation, go straight to exercise 2.
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. Read `ansible --version` and identify your **installation method**.
-2. Check that the **8 standard** Ansible binaries are in your `PATH`.
-3. Measure how many **modules** are accessible via `ansible-doc`.
-4. Confirm the presence of the repo's **key collections** (`ansible.posix`, `community.general`, `community.libvirt`).
-5. Write a **script** that runs these checks for you, and have it graded by `dsoxlab check`.
+1. Install `ansible-core` 2.21.7 with `pipx`.
+2. Read `ansible --version`: the version, the configuration file loaded and
+   the installation method.
+3. Check that the eight Ansible commands are on your `PATH`.
+4. Count the available modules with `ansible-doc`.
+5. Install the repository's collections from its `requirements.yml`, then
+   check them.
 
-## 🔧 Preparation
+## 🔧 Open the lab
 
-No VM needed: all the commands run **on your workstation** (the control node). Move to the repo root:
+Open the lab first. The whole course takes place in the terminal it opens:
 
 ```bash
-cd $ANSIBLE_TRAINING
+dsoxlab run decouvrir-installation-ansible
 ```
 
-> 💡 **If Ansible is not installed at all**: the blog page cites `pipx install --include-deps ansible` as a quick install, or `mise install` at the repo root which installs the entire chain (Ansible + lint tools + libvirt). Run it **before** continuing.
+```text
+ℹ Starting lab decouvrir-installation-ansible (runtime: shell)…
+✔ Lab decouvrir-installation-ansible ready. You are now in challenge/work/, your
+isolated working directory.
+```
 
-## 📚 Exercise 1 — Which Ansible version do you have?
+You are in the lab's `challenge/work` folder. `exit` closes this terminal, and
+the same `dsoxlab run` command brings you back.
+
+## 📚 Exercise 1: install Ansible with pipx
+
+**Predict** what `command -v ansible` prints on a workstation without Ansible,
+then run it. It prints nothing: `command -v` gives the path of a command it
+finds, and stays silent otherwise. Its exit code confirms it:
+
+```bash
+command -v ansible
+echo $?
+```
+
+```text
+1
+```
+
+`pipx` installs each Python tool in its own environment and puts its commands
+in `~/.local/bin`. Install it with your system's package manager. Refresh the
+package list first: on a fresh machine, apt does not know `pipx` yet and
+answers "Unable to locate package".
+
+```bash
+sudo apt update               # Ubuntu 24.04, Debian 13
+sudo apt install -y pipx
+```
+
+On AlmaLinux 10, it is `sudo dnf install -y pipx`, with the EPEL repository
+enabled. For another system, follow the matching tab in the lesson.
+
+Then ask `pipx` to put its folder on your `PATH`:
+
+```bash
+pipx ensurepath
+```
+
+```text
+/home/<you>/.local/bin is already in PATH.
+
+⚠️  All pipx binary directories have been added to PATH. If you are sure you want to proceed,
+try again with the '--force' flag.
+
+Otherwise pipx is ready to go! ✨ 🌟 ✨
+```
+
+The folder is already there, because `dsoxlab` lives in it too. If `pipx`
+tells you instead that it added it, type `exit`, open a new terminal, then run
+`dsoxlab run decouvrir-installation-ansible` again.
+
+Now **install** `ansible-core` version 2.21.7. The version goes after the
+package name, separated by `==`:
+
+```bash
+pipx install ansible-core==2.21.7
+```
+
+The end of the output lists the installed commands:
+
+```text
+  installed package ansible-core 2.21.7, installed using Python 3.12.3
+  These apps are now globally available
+    - ansible
+    - ansible-config
+    - ansible-console
+    - ansible-doc
+    - ansible-galaxy
+    - ansible-inventory
+    - ansible-playbook
+    - ansible-pull
+    - ansible-test
+    - ansible-vault
+done! ✨ 🌟 ✨
+```
+
+**Count them**: `ansible-core` installs ten commands. The lab checks eight,
+the ones you will use in the training. `ansible-pull` and `ansible-test` serve
+other purposes.
+
+## 📚 Exercise 2: read `ansible --version`
 
 ```bash
 ansible --version
 ```
 
-Typical output:
-
 ```text
-ansible [core 2.20.1]
-  config file = /home/<vous>/Projets/ansible-training/ansible.cfg
-  configured module search path = ['/home/<vous>/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
-  ansible python module location = /home/<vous>/.local/share/pipx/venvs/ansible/lib/python3.12/site-packages/ansible
-  ansible collection location = /home/<vous>/.ansible/collections:/usr/share/ansible/collections
-  executable location = /home/<vous>/.local/bin/ansible
-  python version = 3.12.x (...) [GCC 13.3.0] (/home/<vous>/.local/share/pipx/venvs/ansible/bin/python)
+/home/<you>/.local/share/pipx/venvs/ansible-core/lib/python3.12/site-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.
+  from cryptography.hazmat.primitives.asymmetric.dsa import (
+ansible [core 2.21.7]
+  config file = None
+  configured module search path = ['/home/<you>/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
+  ansible python module location = /home/<you>/.local/share/pipx/venvs/ansible-core/lib/python3.12/site-packages/ansible
+  ansible collection location = /home/<you>/.ansible/collections:/usr/share/ansible/collections
+  executable location = /home/<you>/.local/bin/ansible
+  python version = 3.12.3 (…) (/home/<you>/.local/share/pipx/venvs/ansible-core/bin/python)
   jinja version = 3.1.6
-  pyyaml version = 6.0.3 (with libyaml v0.2.5)
+  pyyaml version = 6.0.5 (with libyaml v0.2.6)
 ```
 
-🔍 **Observation** (three lines to analyze):
+The first two lines are not a failure. The `CryptographyDeprecationWarning`
+comes from the Python library `cryptography`, which announces the end of an
+old algorithm that Ansible still loads. It shows up at the start of every
+`ansible*` command and blocks nothing. Ansible tracks the fix in issue
+[ansible/ansible#88014](https://github.com/ansible/ansible/issues/88014).
+
+Three lines tell you what matters:
 
 | Line | What it tells you |
 | --- | --- |
-| `ansible [core 2.x.y]` | The `ansible-core` version. The RHCE 2026 target expects **`core 2.18+`** (RHEL 9/10). |
-| `config file =` | The loaded `ansible.cfg`. Must point to **the repo's one** when you are inside it (`/.../ansible-training/ansible.cfg`). Otherwise, your local settings will not apply. |
-| `executable location =` | The binary's **path**. If it is `~/.local/bin/ansible` (a wrapper pointing to `~/.local/share/pipx/venvs/ansible/...`) → pipx install. If `/usr/bin/...` → distro package. If `~/.local/share/mise/shims/...` → mise. This is how you identify the method. |
+| `ansible [core 2.21.7]` | The engine version, the one used in the training. |
+| `config file` | The `ansible.cfg` file loaded. Here `None`: none. |
+| `executable location` | The path of the command, hence the installation method: `~/.local/bin/ansible` with `pipx`, `/usr/bin/ansible` with a distribution package. |
 
-## 📚 Exercise 2 — Are all 8 standard binaries present?
+Ansible looks for its `ansible.cfg` in this order and takes the first one
+found: the `ANSIBLE_CONFIG` variable, then `./ansible.cfg` in the current
+folder, then `~/.ansible.cfg`, then `/etc/ansible/ansible.cfg`. The lab
+repository has its `ansible.cfg` at its root. In `challenge/work`, none of the
+four exists.
 
-Ansible is not a single binary: it is a **family of 8 commands** that you will use in turn (lab 03 covers them all). Check that none is missing:
+**Find** the root of the lab repository. `dsoxlab catalog list` shows it, in
+the `Path` column of the "Installed catalogues" table:
 
-```bash
-for bin in ansible ansible-playbook ansible-doc ansible-galaxy \
-           ansible-vault ansible-inventory ansible-config ansible-console; do
-  command -v "$bin" || echo "$bin MANQUANT"
-done
+```text
+┃ Id      ┃ Active ┃ Path                                               ┃
+│ ansible │   ✔    │ /home/<you>/.local/share/dsoxlab/catalogs/ansible │
 ```
 
-🔍 **Observation**: every binary must return a path. All eight ship with `ansible-core`: if one is missing, for example `ansible-vault MANQUANT` ("missing"), the installation is broken. Reinstall Ansible.
+If you play the lab from a clone of the repository, the root is that clone's
+folder. Move to the root with `cd`, run `ansible --version` again, and
+**compare** the `config file` line:
 
-`ansible-lint`, which you will use in the next labs, is not on this list: it is a separate tool. `mise install` installs it with the rest. With pipx, run `pipx install ansible-lint`.
+```text
+ansible [core 2.21.7]
+  config file = /home/<you>/.local/share/dsoxlab/catalogs/ansible/ansible.cfg
+```
 
-## 📚 Exercise 3 — How many modules are available?
+This is why Ansible is run from the root of a project: its settings are only
+read there. Go back to `challenge/work` with `cd -`, which returns to the
+previous folder.
+
+## 📚 Exercise 3: the eight commands
+
+`command -v` accepts several names and prints one line per command found:
+
+```bash
+command -v ansible ansible-playbook ansible-doc ansible-galaxy ansible-vault ansible-inventory ansible-config ansible-console
+```
+
+```text
+/home/<you>/.local/bin/ansible
+/home/<you>/.local/bin/ansible-playbook
+/home/<you>/.local/bin/ansible-doc
+/home/<you>/.local/bin/ansible-galaxy
+/home/<you>/.local/bin/ansible-vault
+/home/<you>/.local/bin/ansible-inventory
+/home/<you>/.local/bin/ansible-config
+/home/<you>/.local/bin/ansible-console
+```
+
+Count eight lines. If one is missing, the installation is incomplete:
+reinstall with `pipx reinstall ansible-core`.
+
+**Predict** the result of `command -v ansible-lint`, then check with
+`echo $?`. Nothing is printed and the exit code is `1`. `ansible-lint`, which
+reviews your playbooks in other labs, is a separate tool: `ansible-core` does
+not install it. Add it with `pipx install ansible-lint==26.11.1` when you need
+it.
+
+## 📚 Exercise 4: how many modules?
+
+A module is the action Ansible runs on a machine: copy a file, install a
+package, start a service. `ansible-doc -l` lists them, one per line, and
+`wc -l` counts the lines:
 
 ```bash
 ansible-doc -l | wc -l
 ```
 
-🔍 **Observation**: with `ansible-core` 2.18 and the collections from `requirements.yml`, the command prints `863`. Your number may differ: it depends on the installed collections. `ansible-core` alone only brings about 70 modules, those of `ansible.builtin`.
-
-If you get **fewer than 100 modules**, collections are missing. Run `ansible-galaxy collection install -r requirements.yml` at the repo root.
-
-## 📚 Exercise 4 — Are the key collections installed?
-
-The repo depends on 3 collections (declared in `requirements.yml`):
-
-```bash
-ansible-galaxy collection list | grep -E "ansible.posix|community.general|community.libvirt"
+```text
+71
 ```
 
-Expected output (excerpt):
+Before the number, the `CryptographyDeprecationWarning` shows up again, with a
+line `[WARNING]: Collection at '…/_protomatter' does not have a MANIFEST.json
+file…`. It is about an internal Ansible collection and has no effect. These
+lines are not counted: they go to the error output, and the `|` pipe only
+passes the normal output to `wc`.
+
+`ansible-core` alone brings about 70 modules, those of `ansible.builtin`. The
+others come from collections, which you install in the next exercise.
+
+## 📚 Exercise 5: the repository's collections
+
+A collection is a package of modules published on Ansible Galaxy, with its own
+version number. List the ones you have:
+
+```bash
+ansible-galaxy collection list
+```
 
 ```text
-ansible.posix             2.2.2
-community.general         11.4.7
-community.libvirt         2.2.0
+[WARNING]: None of the provided paths were usable. Please specify a valid path with --collections-path.
 ```
 
-🔍 **Observation**:
-
-- **`ansible.posix`**: standard POSIX modules (`firewalld`, `mount`, `selinux`, `sysctl`). Essential for the server labs.
-- **`community.general`**: very broad, utilities (`timezone`, `archive`, `pacman`, etc.).
-- **`community.libvirt`**: used by the repo's provisioning infra (VM creation).
-
-If one is missing:
+None. The lab repository declares its own in the `requirements.yml` file, at
+its root. Move to the root and **find** how many it declares: each collection
+takes one `- name:` line:
 
 ```bash
-cd $ANSIBLE_TRAINING
+grep name: requirements.yml
+```
+
+```text
+  - name: ansible.posix
+  - name: community.general
+  - name: ansible.utils
+  - name: ansible.netcommon
+  - name: fedora.linux_system_roles
+  - name: community.libvirt
+  - name: containers.podman
+  - name: community.hashi_vault
+  - name: anatomicjc.passbolt
+```
+
+Install them all at once. Allow about a minute to download them:
+
+```bash
 ansible-galaxy collection install -r requirements.yml
 ```
 
-## 📚 Exercise 5 — Run the lab tests
-
-You ran the 4 checks by hand. The challenge will ask you to write them in a script, and `dsoxlab check` will grade that script. Run the tests a first time, before writing it. `dsoxlab run` prepares the lab and opens a session, which you leave with `exit`:
-
-```bash
-dsoxlab run decouvrir-installation-ansible
-exit
-dsoxlab check decouvrir-installation-ansible
-```
-
-Beginning and end of what `dsoxlab check` prints:
+Run `ansible-galaxy collection list` again and **count** the table rows:
 
 ```text
-ℹ Validating decouvrir-installation-ansible…
-  ✘ test_functional.py::test_solution_script_exists  (FAILED)
-  ✘ test_functional.py::test_solution_script_executable  (FAILED)
-  ✘ test_functional.py::test_solution_script_uses_set_eu  (FAILED)
-  ✘ test_functional.py::test_solution_script_checks_ansible_version  (FAILED)
-  ✘ test_functional.py::test_solution_script_checks_binaries  (FAILED)
-  ✘ test_functional.py::test_solution_script_checks_modules_count  (FAILED)
-  ✘ test_functional.py::test_solution_script_checks_collections  (FAILED)
-  ✘ test_functional.py::test_solution_script_returns_zero  (FAILED)
-...
-╭─ Result: decouvrir-installation-ansible ─╮
-│  0 / 100 pts                             │
-│  ░░░░░░░░░░░░░░░░░░░░  0/8 tests         │
-╰──────────────────────────────────────────╯
+# /home/<you>/.ansible/collections/ansible_collections
+Collection                               Version
+---------------------------------------- -------
+anatomicjc.passbolt                      0.0.15
+ansible.netcommon                        8.8.1
+ansible.posix                            2.2.2
+ansible.utils                            6.1.1
+community.general                        14.1.0
+community.hashi_vault                    7.1.0
+community.library_inventory_filtering_v1 1.1.5
+community.libvirt                        2.4.0
+containers.podman                        1.21.2
+fedora.linux_system_roles                3.0.0
 ```
 
-🔍 **Observation**: `0 / 100` is normal here, the script does not exist yet. Each line names one point the tests check. Your installation is not at fault.
+Ten collections for nine declared. `community.library_inventory_filtering_v1`
+is not in `requirements.yml`: `community.libvirt` depends on it, and
+`ansible-galaxy` installed it along with it.
 
-## 🔍 Observations to note
+Count the modules again with the command from exercise 4. With `ansible-core`
+2.21.7 and these ten collections, the count goes from 71 to 755.
 
-- `ansible-core` ≠ `ansible`: `core` is the engine (`ansible.builtin.*` modules), `ansible` is the metapackage that adds the base collections.
-- The `executable location =` from `ansible --version` is the **number one indicator** of your installation method. Memorize it, it is the first thing to look at when there is a problem.
-- `ansible.cfg` is searched in this order: **(1)** the `ANSIBLE_CONFIG` env variable, **(2)** `./ansible.cfg`, **(3)** `~/.ansible.cfg`, **(4)** `/etc/ansible/ansible.cfg`. The first found wins, no merge. That is why you must **run Ansible from the repo root**.
-- A collection is **versioned** (e.g. `ansible.posix 2.2.2`). Updating Ansible does **not** automatically upgrade the collections: you need `ansible-galaxy collection install --upgrade`.
+A given collection is checked by passing its name:
 
-## 🤔 Reflection questions
+```bash
+ansible-galaxy collection list ansible.posix
+```
 
-1. You work on 3 projects: an RHCE 2026 project that requires `ansible-core 2.18+`, a legacy project that breaks beyond `core 2.14`, and an experimental project on `core 2.20`. Which installation method do you choose, and why?
+```text
+# /home/<you>/.ansible/collections/ansible_collections
+Collection    Version
+------------- -------
+ansible.posix 2.2.2
+```
 
-2. A colleague tells you: "My `ansible --version` shows `core 2.16` but I did run `pipx install ansible` with the most recent command." What is the first hypothesis to check?
-
-3. Why is it important that `config file =` points to the repo's `ansible.cfg`, and not to `~/.ansible.cfg` or `/etc/ansible/ansible.cfg`? Which repo setting would be lost otherwise?
+**Try** with a name that does not exist, then read `echo $?`. No table is
+printed, yet the exit code is still `0`. To know whether a collection is
+installed, you have to read the output, not just the exit code. You will need
+this in the challenge.
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) asks you to write the `challenge/solution.sh` script, which automates the 4 checks with a **clear exit code**: 0 if all is well, 1 otherwise. It is the kind of check you place in a CI job.
+The challenge ([`challenge/README.md`](challenge/README.md)) has you write
+`challenge/solution.sh`, a script that runs these checks again and exits with
+code 0 if the workstation is compliant, 1 otherwise. This is the kind of check
+you put in a CI job.
 
-Once it is written and executable, run the tests again:
+Before writing it, run the tests once from the repository root:
 
 ```bash
 dsoxlab check decouvrir-installation-ansible
 ```
 
-```text
-ℹ Validating decouvrir-installation-ansible…
-  ✔ test_functional.py::test_solution_script_exists
-  ✔ test_functional.py::test_solution_script_executable
-  ✔ test_functional.py::test_solution_script_uses_set_eu
-  ✔ test_functional.py::test_solution_script_checks_ansible_version
-  ✔ test_functional.py::test_solution_script_checks_binaries
-  ✔ test_functional.py::test_solution_script_checks_modules_count
-  ✔ test_functional.py::test_solution_script_checks_collections
-  ✔ test_functional.py::test_solution_script_returns_zero
-...
-╭─ Result: decouvrir-installation-ansible ─╮
-│  100 / 100 pts                           │
-│  ████████████████████  8/8 tests         │
-╰──────────────────────────────────────────╯
+The result is `0 / 100`: the script does not exist yet. Each failing line
+names a point the tests check. Once the script is written and executable, the
+same command must print `100 / 100 pts`.
+
+## 🧹 Cleanup
+
+```bash
+dsoxlab clean decouvrir-installation-ansible
 ```
+
+`dsoxlab clean` puts the lab back in its initial state. It removes neither
+Ansible nor the collections, on purpose: the next labs use them. To uninstall
+Ansible, run `pipx uninstall ansible-core`.
 
 ## 💡 Going further
 
-- **Try `mise`**: create a `.tool-versions` in a test folder containing `ansible 2.18.0`, enter the folder, and check that `ansible --version` automatically switches to that version.
-- **Try an Execution Environment**: follow the EE section of the blog page to build an EE with `ansible-builder` then run a playbook via `ansible-navigator run playbook.yml --mode stdout`. Compare the result with your local install: it is the reference approach for RHCE 2026 (total reproducibility via an OCI image).
-- **Audit the active configuration**: `ansible-config dump --only-changed` shows only the settings that differ from the defaults. Useful to understand what the repo's `ansible.cfg` actually changes.
+- `ansible-config dump --only-changed`, run at the repository root, lists only
+  the settings its `ansible.cfg` changes from the defaults, with the file each
+  one comes from.
+- `type -a ansible` lists every `ansible` command on your `PATH`. When two
+  installations coexist, the first one runs.
