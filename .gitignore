@@ -390,3 +390,4 @@ labs/modules-utilisateurs/authorized-key/essai/
 
 # Playbooks d'essai du cours roles/variables-defaults-vars (retirés par cleanup.yaml)
 labs/roles/variables-defaults-vars/essai-*.yml
+labs/ecrire-code/register-set-fact/essai/
