@@ -51,11 +51,25 @@
 # (community.general) et ipaddr/ipsubnet (ansible.utils) du lab
 # ecrire-code/filtres-jinja-avances. Sans eux, les exercices 5 et 6 échouent
 # dès le premier filtre (blog-roadmap#158). Versions mesurées le 2026-11-14.
-"pipx:ansible-core" = { version = "2.21.7", uvx_args = "--with libvirt-python --with hvac --with py-passbolt --with standard-imghdr --with jmespath==1.1.0 --with netaddr==1.3.0" }
+#
+# cryptography==50.0.2 : cryptography 51 déclare DSA obsolète, et ansible-core
+# importe les classes DSA au chargement (ansible/_internal/_ssh/_ssh_agent.py).
+# Chaque commande ansible-* affichait donc, avant toute sortie :
+#   CryptographyDeprecationWarning: DSA is deprecated and support will be
+#   removed in a future release. Use a more modern signature algorithm.
+# ansible-lint en ajoutait quatre lignes WARNING. Aucun effet sur le
+# fonctionnement, mais les sorties des cours ne correspondaient plus à
+# l'écran de l'apprenant. ansible-core 2.22.1 importe encore DSA (mesuré le
+# 2026-12-25). La même contrainte est posée sur ansible-lint, molecule et
+# ansible-navigator, qui embarquent chacun leur ansible-core.
+# À RETIRER quand ansible/ansible#88014 sera corrigé et que la version
+# d'ansible-core épinglée ici contiendra le correctif.
+"pipx:ansible-core" = { version = "2.21.7", uvx_args = "--with libvirt-python --with hvac --with py-passbolt --with standard-imghdr --with jmespath==1.1.0 --with netaddr==1.3.0 --with cryptography==50.0.2" }
 
 # Chaîne qualité. Le profil production d'ansible-lint est ce que la CI exige :
 # une montée de version change ce qui passe, d'où le pin sur la version exacte.
-"pipx:ansible-lint" = "26.11.1"
+# cryptography==50.0.2 : voir ansible-core ci-dessus.
+"pipx:ansible-lint" = { version = "26.11.1", uvx_args = "--with cryptography==50.0.2" }
 "pipx:yamllint" = "1.35"
 
 # Molecule et ansible-navigator servent les sections molecule/ et ee/.
@@ -71,8 +85,10 @@
 #
 # molecule 6+ a retiré les drivers podman et docker intégrés : les scénarios
 # passent par le driver `default` et un create.yml.
-"pipx:molecule" = "26.12.0"
-"pipx:ansible-navigator" = "26.11.1"
+#
+# cryptography==50.0.2 : voir ansible-core ci-dessus.
+"pipx:molecule" = { version = "26.12.0", uvx_args = "--with cryptography==50.0.2" }
+"pipx:ansible-navigator" = { version = "26.11.1", uvx_args = "--with cryptography==50.0.2" }
 
 # Construit les execution environments : les labs de la section ee en
 # dépendent. Mesuré le 2026-12-22 : la recette de ee-builder-custom se
