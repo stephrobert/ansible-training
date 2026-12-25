@@ -1,7 +1,7 @@
 {
-  "genere_le": "2026-12-24 22:57:10",
+  "genere_le": "2026-12-23 14:24:11",
   "ansible-core": "ansible [core 2.21.7]",
-  "dsoxlab": "dsoxlab 0.13.12",
+  "dsoxlab": "dsoxlab 0.13.11",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
       "id": "bootstrap-prepare-managed-nodes",
@@ -1684,11 +1684,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "7/7",
-      "duree_s": 31.1,
+      "tests": "6/6",
+      "duree_s": 30.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-24"
+      "date": "2026-12-23"
     },
     "vault-playbooks-mixtes": {
       "id": "vault-playbooks-mixtes",
