@@ -12,9 +12,11 @@ what settles it is what Ansible **resolves at runtime**, on each host, from
 
 Your mission:
 
-1. Spread the application port across the inventory's **three levels**: the
-   default for everyone, the web tier's override, and **web1.lab**'s specific
-   value.
+1. Spread the application port, `app_port`, across the inventory's **three
+   levels**: the default for everyone, the web tier's override, and
+   **web1.lab**'s specific value. Each value goes in its own file, in
+   `group_vars/` or `host_vars/` next to `inventory/hosts.yml`, which you do
+   not modify.
 2. Write a play targeting **all hosts** that drops on each one a marker holding
    **the port resolved for that host**, named after the host itself.
 3. Prove the precedence on the three managed nodes: **web1.lab** takes its
@@ -28,7 +30,7 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ## 🎯 Challenge — Demonstrate precedence with a playbook
 
-You have seen that `ansible-inventory --host` resolves the variables correctly. The challenge is to **prove dynamically** the resolution on the 3 hosts via a playbook that lays down a marker file containing the value of `app_port` resolved for that host.
+Once your three files are written, `ansible-inventory --host` must give the right `app_port` value for each host. The playbook proves it on the machines: it drops on each one a marker file holding the value of `app_port` resolved for that host.
 
 ### ✅ Objective
 
@@ -95,11 +97,12 @@ Check the files on each host:
 
 ### 🧪 Validation
 
-The `tests/test_precedence.py` script automatically checks:
+The `tests/test_functional.py` file automatically checks:
 
-- The file `/tmp/lab55-port-web1.lab.txt` exists on `web1.lab` and contains `9090` (host_vars wins).
-- The file `/tmp/lab55-port-web2.lab.txt` exists on `web2.lab` and contains `8080` (group_vars/webservers wins).
-- The file `/tmp/lab55-port-db1.lab.txt` exists on `db1.lab` and contains `80` (group_vars/all wins by default).
+- `group_vars/all`, `group_vars/webservers` and `host_vars/web1.lab` exist next to `inventory/hosts.yml`, as a `.yml` file or a directory.
+- `ansible-inventory --host` resolves `app_port` to `9090` for `web1.lab`, `8080` for `web2.lab` and `80` for `db1.lab`.
+- On each host, `/tmp/lab55-port-<host>.txt` holds exactly the expected line above, with mode `0644`.
+- A second run of the playbook changes nothing.
 
 ```bash
 pytest -v challenge/tests/
@@ -108,7 +111,7 @@ pytest -v challenge/tests/
 ### 🚀 Going further
 
 - Add `app_port: 5555` in `--extra-vars` on the command line and observe: the value **overrides** everything (priority 22 out of 22).
-- Add a `group_vars/webservers/main.yml` folder instead of a `webservers.yml` file: Ansible accepts both formats. Prefer the **folder** if you split into several files (`main.yml`, `vault.yml`, `network.yml`).
+- Add a `group_vars/webservers/main.yml` folder instead of a `webservers.yml` file: Ansible accepts both formats, but not both at once for the same group (the file is then ignored, with no message). Prefer the **folder** if you split into several files (`main.yml`, `vault.yml`, `network.yml`).
 - Create a new host `db2.lab` in `dbservers` without any specific variable: it inherits `app_port: 80`.
 
 ---

@@ -1,8 +1,8 @@
 ---
 # Mise en place du lab group-vars-host-vars : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
-- name: Setup group-vars-host-vars lab (lab_web1:lab_web2)
-  hosts: lab_web1:lab_web2
+- name: Setup group-vars-host-vars lab (lab_web1:lab_web2:lab_db1)
+  hosts: lab_web1:lab_web2:lab_db1
   become: true
   gather_facts: false
   tasks:
@@ -13,7 +13,7 @@
       failed_when: false
 
 - name: Brief the learner (group-vars-host-vars)
-  hosts: lab_web1:lab_web2
+  hosts: lab_web1:lab_web2:lab_db1
   gather_facts: false
   tasks:
     - name: What this lab expects from you

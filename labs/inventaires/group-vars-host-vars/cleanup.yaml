@@ -1,8 +1,8 @@
 ---
 # Reset du lab group-vars-host-vars : rejouable, idempotent, jamais en échec.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
-- name: Cleanup group-vars-host-vars lab (lab_web1:lab_web2)
-  hosts: lab_web1:lab_web2
+- name: Cleanup group-vars-host-vars lab (lab_web1:lab_web2:lab_db1)
+  hosts: lab_web1:lab_web2:lab_db1
   become: true
   gather_facts: false
   tasks:

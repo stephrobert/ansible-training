@@ -230,9 +230,6 @@ _EXTRA_ARGS = {
     "ecrire-code/conditions-when": [
         "--extra-vars", "enable_feature=true",
     ],
-    "inventaires/group-vars-host-vars": [
-        "-i", "labs/inventaires/group-vars-host-vars/inventory/hosts.yml",
-    ],
     "inventaires/dynamique-kvm": [
         "-i", "labs/inventaires/dynamique-kvm/inventory/",
     ],
@@ -292,9 +289,35 @@ def _inventory_args(lab_name: str, lab_root: Path) -> list[str]:
     return args
 
 
+# Labs qui livrent `inventory/hosts.yml` et dont le travail est d'écrire les
+# fichiers de variables à côté : `group_vars/` et `host_vars/`. Le dossier
+# `inventory/` n'est jamais vide (hosts.yml y est livré), donc sa seule présence
+# ne dit pas si l'apprenant a travaillé. On regarde ses fichiers de variables.
+_LABS_VARIABLES_A_ECRIRE = {"inventaires/group-vars-host-vars"}
+
+
+def _a_ecrit_ses_variables(inventaire: Path) -> bool:
+    return any(
+        (inventaire / dossier).is_dir() and any((inventaire / dossier).iterdir())
+        for dossier in ("group_vars", "host_vars")
+    )
+
+
 def _resolve_inventory(lab_name: str, lab_root: Path) -> Path | None:
     """Dossier d'inventaire en jeu : celui de l'apprenant, sinon la référence."""
     learner = lab_root / "inventory"
+    if lab_name in _LABS_VARIABLES_A_ECRIRE:
+        reference = REPO_ROOT / "solution" / lab_name / "inventory"
+        # Sans .vault-pass (le cas de l'apprenant), la référence est illisible :
+        # on garde son inventaire, et des variables absentes échouent comme
+        # telles au lieu d'un « no vault secrets found » sans rapport.
+        if (
+            _a_ecrit_ses_variables(learner)
+            or not reference.is_dir()
+            or not (REPO_ROOT / ".vault-pass").exists()
+        ):
+            return learner if learner.is_dir() else None
+        return reference
     if learner.is_dir() and any(learner.iterdir()):
         return learner
     reference = REPO_ROOT / "solution" / lab_name / "inventory"
@@ -1595,6 +1618,9 @@ _INVENTORY_LABS["rhce/mock-ex294-2"] = _inventory_args
 # L'épreuve A1 fournit un inventaire sans groupe webservers : le compléter
 # fait partie du travail, donc la référence vit chiffrée sous solution/.
 _INVENTORY_LABS["epreuve/converger-un-serveur-web"] = _inventory_args
+# Le lab group_vars/host_vars livre hosts.yml ; les fichiers de variables sont
+# le travail, et leur référence vit chiffrée sous solution/.
+_INVENTORY_LABS["inventaires/group-vars-host-vars"] = _inventory_args
 
 
 def _mot_de_passe_de_l_apprenant(lab_name: str, lab_root: Path) -> list[str]:

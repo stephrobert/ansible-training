@@ -283,6 +283,12 @@ labs/epreuve/converger-un-serveur-web/inventory/
 # livrable. La référence vit chiffrée sous solution/inventaires/statiques/.
 labs/inventaires/statiques/inventory/
 
+# Lab group_vars/host_vars : hosts.yml est livré, les fichiers de variables sont
+# le travail de l'apprenant. La référence vit chiffrée sous
+# solution/inventaires/group-vars-host-vars/inventory/.
+labs/inventaires/group-vars-host-vars/inventory/group_vars/
+labs/inventaires/group-vars-host-vars/inventory/host_vars/
+
 # Collections installées par ansible-galaxy pendant le lab collections/requirements.
 # 36 Mo de dépendances téléchargées : un `git add -A` les suit, et le hook
 # check-solutions-encrypted.sh refuse alors le commit en se plaignant du

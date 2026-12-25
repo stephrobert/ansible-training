@@ -1,209 +1,233 @@
-# Lab 55 — group_vars et host_vars structurés
+# group_vars et host_vars : ranger les variables d'inventaire
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les VM du lab
+> doivent répondre au ping Ansible.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
+>
+> Si une machine ne répond pas, lancez `mise run provision` à la racine du
+> dépôt (voir le [README racine](../../../README.fr.md#installation)).
 
 ## 🧠 Rappel
 
 🔗 [**Inventaires Ansible : group_vars et host_vars**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/inventaires/group-vars-host-vars/)
 
-Ansible cherche **automatiquement** des variables dans deux dossiers placés **à côté de l'inventaire** :
+Ansible charge de lui-même les fichiers rangés dans deux dossiers placés à côté
+de l'inventaire : `group_vars/<groupe>.yml` pour les hôtes d'un groupe, et
+`host_vars/<hôte>.yml` pour un seul hôte. `group_vars/all.yml` vaut pour tous.
+Quand une variable est définie à plusieurs niveaux, le plus précis gagne :
+l'hôte, puis le groupe, puis `all`.
 
-- **`group_vars/<nom_groupe>.yml`** : variables appliquées à **tous les hôtes du groupe**.
-- **`host_vars/<nom_hote>.yml`** : variables appliquées à **un seul hôte** (priorité plus haute).
-
-Il existe aussi le groupe spécial **`all`** : `group_vars/all.yml` est appliqué à **tous les hôtes** de l'inventaire.
-
-**Précédence (de la plus faible à la plus forte)** :
-
-```text
-1. group_vars/all.yml
-2. group_vars/<groupe parent>.yml
-3. group_vars/<groupe enfant>.yml
-4. host_vars/<host>.yml
-```
-
-C'est cette **précédence** que vous allez démontrer dans ce lab.
+Le lab livre l'inventaire `inventory/hosts.yml`, avec deux groupes :
+`webservers` (web1.lab, web2.lab) et `dbservers` (db1.lab). Il ne livre aucun
+fichier de variables : c'est vous qui les écrivez.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. Structurer un **inventaire YAML** avec `group_vars/` et `host_vars/` à côté.
-2. Définir une variable à **3 niveaux** différents (all → groupe → host).
-3. Vérifier la **valeur résolue** par `ansible-inventory --host <host>`.
-4. Démontrer que la **règle "le plus local gagne"** s'applique.
+1. Écrire un fichier de variables pour tous les hôtes, puis pour un groupe.
+2. Lire la valeur qu'Ansible retient pour un hôte avec `ansible-inventory --host`.
+3. Ranger les variables d'un groupe dans un dossier, sans perdre celles d'un fichier.
+4. Trouver pourquoi un fichier `host_vars` n'a aucun effet.
 
 ## 🔧 Préparation
 
+Placez-vous dans le dossier du lab, et affichez les groupes de l'inventaire
+livré :
+
 ```bash
 cd $ANSIBLE_TRAINING/labs/inventaires/group-vars-host-vars
-```
-
-## ⚙️ Arborescence cible
-
-```text
-labs/inventaires/group-vars-host-vars/
-├── README.md           ← ce fichier
-├── inventory/
-│   ├── hosts.yml       ← inventaire YAML
-│   ├── group_vars/
-│   │   ├── all.yml
-│   │   └── webservers.yml
-│   └── host_vars/
-│       └── web1.lab.yml
-└── challenge/
-    ├── README.md
-    ├── solution.yml
-    └── tests/
-        └── test_precedence.py
-```
-
-## 📚 Exercice 1 — L'inventaire YAML
-
-Créez `inventory/hosts.yml` :
-
-```yaml
----
-all:
-  children:
-    webservers:
-      hosts:
-        web1.lab:
-        web2.lab:
-    dbservers:
-      hosts:
-        db1.lab:
-```
-
-🔍 **Observation** : la structure `all.children.<groupe>.hosts.<host>` est la **forme YAML standard**. Pas besoin de spécifier `ansible_host:` si la résolution DNS ou `/etc/hosts` est correcte.
-
-## 📚 Exercice 2 — Variable au niveau `all` (faible précédence)
-
-Créez `inventory/group_vars/all.yml` :
-
-```yaml
----
-app_port: 80
-```
-
-Cette valeur s'applique à **tous les hôtes** par défaut.
-
-## 📚 Exercice 3 — Variable au niveau d'un groupe
-
-Créez `inventory/group_vars/webservers.yml` :
-
-```yaml
----
-app_port: 8080
-```
-
-🔍 **Observation** : `app_port` est maintenant **redéfini** pour les hôtes du groupe `webservers`. La précédence dit que `group_vars/webservers.yml` **gagne** sur `group_vars/all.yml`.
-
-## 📚 Exercice 4 — Variable au niveau d'un host
-
-Créez `inventory/host_vars/web1.lab.yml` :
-
-```yaml
----
-app_port: 9090
-```
-
-🔍 **Observation** : pour `web1.lab` spécifiquement, `app_port` vaut **9090** — la valeur la plus locale gagne.
-
-## 📚 Exercice 5 — Vérifier la résolution
-
-```bash
-ansible-inventory -i inventory/hosts.yml --host web1.lab
-ansible-inventory -i inventory/hosts.yml --host web2.lab
-ansible-inventory -i inventory/hosts.yml --host db1.lab
-```
-
-**Sorties attendues** :
-
-| Host | `app_port` résolu | Source |
-|---|---|---|
-| `web1.lab` | **9090** | `host_vars/web1.lab.yml` |
-| `web2.lab` | **8080** | `group_vars/webservers.yml` |
-| `db1.lab` | **80** | `group_vars/all.yml` |
-
-🔍 **Observation** : Ansible fusionne automatiquement les variables des **3 niveaux** et garde la **plus locale**. C'est exactement ce qu'on attend pour configurer un parc avec quelques exceptions ponctuelles.
-
-## 📚 Exercice 6 — Vérifier le graph
-
-```bash
 ansible-inventory -i inventory/hosts.yml --graph
 ```
 
-**Sortie attendue** :
-
 ```text
 @all:
-  |--@dbservers:
-  |  |--db1.lab
   |--@ungrouped:
   |--@webservers:
   |  |--web1.lab
   |  |--web2.lab
+  |--@dbservers:
+  |  |--db1.lab
 ```
 
-🔍 **Observation** : `@ungrouped` apparaît même vide — c'est normal, c'est un groupe spécial qui contient les hôtes hors groupe.
+Les exercices utilisent une variable `log_level`, que le challenge ne demande
+pas. Vous les retirerez toutes à la fin du cours.
 
-## 🔍 Observations à noter
+## 📚 Exercice 1 : une valeur pour tous les hôtes
 
-- **Idempotence** : un second run de votre solution doit afficher `changed=0`
-  partout dans le `PLAY RECAP`. C'est le signal mécanique d'un playbook
-  conforme aux bonnes pratiques.
-- **FQCN explicite** : préférez toujours `ansible.builtin.<module>` (ou la
-  collection appropriée) plutôt que le nom court — `ansible-lint --profile
-  production` le vérifie.
-- **Convention de ciblage** : ce lab cible all (4 VMs) ; pour adapter à un
-  autre groupe, ajustez `hosts:` dans `lab.yml`/`solution.yml` puis relancez.
-- **Reset isolé** : `dsoxlab clean <id-du-lab>` à la racine du lab désinstalle proprement
-  ce que la solution a posé pour pouvoir rejouer le scénario.
+Créez le fichier `inventory/group_vars/all.yml` (le dossier `group_vars/`
+n'existe pas encore) :
 
-## 🤔 Questions de réflexion
+```yaml
+---
+log_level: info
+```
 
-1. Si vous ajoutez `app_port: 1234` dans le **playbook** (`vars: app_port: 1234`), quelle valeur gagne sur `web1.lab` ?
-
-2. Comment **forcer** une valeur partout, qui ne peut être surchargée par aucun group_vars/host_vars ? (Indice : `--extra-vars`.)
-
-3. Vous voulez stocker **un secret** chiffré pour `db1.lab`. Où le placez-vous et avec quel outil ?
-
-## 🚀 Challenge final
-
-Le challenge ([`challenge/README.md`](challenge/README.md)) demande de définir 3 variables à différents niveaux et de prouver leur résolution via un playbook qui crée des fichiers marqueurs sur chaque host. Tests automatisés via `pytest+testinfra` :
+Demandez à Ansible les variables qu'il retient pour db1.lab :
 
 ```bash
-pytest -v challenge/tests/
+ansible-inventory -i inventory/hosts.yml --host db1.lab
 ```
 
-## 💡 Pour aller plus loin
+```json
+{
+    "ansible_python_interpreter": "/usr/bin/python3.9",
+    "ansible_ssh_common_args": "-F {{ lookup('env', 'HOME') }}/.cache/dsoxlab/ansible-training/ssh_config -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null",
+    "ansible_ssh_private_key_file": "{{ inventory_dir }}/../../../ssh/id_ed25519",
+    "ansible_user": "ansible",
+    "log_level": "info"
+}
+```
 
-- **`group_vars/<groupe>/main.yml`** : si une seule variable devient un dossier, vous pouvez splitter (`main.yml`, `vault.yml`, `network.yml`).
-- **Précédence complète (22 niveaux)** : voir la [page dédiée](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/precedence-variables/).
-- **Patterns d'hôtes** : voir [lab 56 — patterns d'hôtes](../patterns-hotes/) pour cibler avec `--limit`.
+Regardez la dernière ligne : `log_level` vient de votre fichier. Les quatre
+lignes `ansible_*` viennent du bloc `all: vars:` de `hosts.yml`. La commande
+mélange les deux sources et ne dit pas d'où vient chaque valeur. Les modèles
+`{{ … }}` restent tels quels : `ansible-inventory` lit l'inventaire, il ne
+calcule rien.
 
-## 🔍 Linter avec `ansible-lint`
+**À vous.** Lancez la même commande pour web2.lab. Avant de lire la sortie,
+dites quelle valeur aura `log_level`. Réponse : `info`, comme pour db1.lab,
+puisque `all` contient tous les hôtes.
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+## 📚 Exercice 2 : surcharger pour un groupe
+
+Créez `inventory/group_vars/dbservers.yml` :
+
+```yaml
+---
+log_level: warning
+```
+
+Relancez `ansible-inventory --host` pour db1.lab, puis pour web2.lab. Les
+dernières lignes des deux sorties :
+
+```text
+db1.lab   →    "log_level": "warning"
+web2.lab  →    "log_level": "info"
+```
+
+db1.lab est dans `dbservers` : la valeur du groupe passe avant celle de `all`.
+web2.lab n'y est pas, il garde `info`.
+
+Une commande ad hoc lit les mêmes fichiers. Le module `debug` affiche une
+variable sans rien changer sur la machine :
 
 ```bash
-ansible-lint labs/inventaires/group-vars-host-vars/lab.yml
-ansible-lint labs/inventaires/group-vars-host-vars/challenge/solution.yml
-ansible-lint --profile production labs/inventaires/group-vars-host-vars/challenge/solution.yml
+ansible dbservers -i inventory/hosts.yml -m ansible.builtin.debug -a var=log_level
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
+```text
+db1.lab | SUCCESS => {
+    "log_level": "warning"
+}
+```
 
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un
-> hook pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+## 📚 Exercice 3 : un dossier à côté d'un fichier
+
+Quand un groupe a beaucoup de variables, on les range dans un dossier
+`group_vars/<groupe>/`, avec un fichier par thème. Ajoutez une variable de
+sauvegarde dans `inventory/group_vars/dbservers/main.yml`, sans toucher à
+`dbservers.yml` :
+
+```yaml
+---
+backup_hour: 2
+```
+
+Vous avez maintenant `group_vars/dbservers.yml` **et**
+`group_vars/dbservers/main.yml`. Avant de lancer la commande, dites ce que
+vaudront `backup_hour` et `log_level` pour db1.lab.
+
+```bash
+ansible-inventory -i inventory/hosts.yml --host db1.lab
+```
+
+Les deux dernières lignes :
+
+```text
+    "backup_hour": 2,
+    "log_level": "info"
+```
+
+`log_level` est revenu à `info`, la valeur de `all`. Dès que le dossier
+`dbservers/` existe, Ansible ne lit plus le fichier `dbservers.yml`, et il ne
+le signale par aucun message, même avec `-vvv`. Il faut choisir une seule forme
+par groupe.
+
+Corrigez en rangeant le fichier dans le dossier :
+
+```bash
+mv inventory/group_vars/dbservers.yml inventory/group_vars/dbservers/logs.yml
+```
+
+Relancez `ansible-inventory --host db1.lab`. Vous devez lire `"backup_hour": 2`
+et `"log_level": "warning"` : les deux fichiers du dossier sont lus.
+
+## 📚 Exercice 4 : un fichier host_vars sans effet
+
+Un collègue veut des journaux détaillés sur db1 seulement. Il crée
+`inventory/host_vars/db1.yml` :
+
+```yaml
+---
+log_level: error
+```
+
+Créez ce fichier, puis lancez `ansible-inventory --host db1.lab`. La valeur
+lue est toujours `"log_level": "warning"`, et aucun message ne dit que le
+fichier a été ignoré.
+
+Cherchez la cause dans la sortie de `--graph` (en préparation) : comment
+s'appelle l'hôte dans l'inventaire ? Réponse : `db1.lab`. Le nom du fichier
+`host_vars` doit être exactement le nom de l'hôte dans l'inventaire, suivi de
+`.yml`. Ce n'est ni le nom court de la machine, ni son adresse.
+
+Renommez le fichier avec `mv`, à vous d'écrire la commande, puis vérifiez les
+trois hôtes d'un coup :
+
+```bash
+ansible all -i inventory/hosts.yml -m ansible.builtin.debug -a var=log_level -f 1
+```
+
+```text
+web1.lab | SUCCESS => {
+    "log_level": "info"
+}
+web2.lab | SUCCESS => {
+    "log_level": "info"
+}
+db1.lab | SUCCESS => {
+    "log_level": "error"
+}
+```
+
+`-f 1` traite les hôtes un par un : la sortie garde l'ordre de l'inventaire.
+Les trois niveaux sont visibles : `all` pour web1 et web2, l'hôte pour db1. La
+valeur du groupe `dbservers` existe toujours, mais celle de l'hôte passe avant.
+
+## 🧹 Nettoyage
+
+Retirez les deux dossiers que vous avez créés :
+
+```bash
+rm -r inventory/group_vars inventory/host_vars
+ls inventory
+```
+
+```text
+hosts.yml
+```
+
+Le dossier `inventory/` est revenu à son état de départ. `dsoxlab check`
+rend 0 : le challenge n'a rien de fait.
+
+## 🎯 Challenge
+
+Le challenge ([`challenge/README.fr.md`](challenge/README.fr.md)) vous demande
+de répartir le port de l'application sur les trois niveaux, puis de prouver la
+valeur retenue sur chaque machine avec un playbook.
