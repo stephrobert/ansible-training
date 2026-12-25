@@ -10,16 +10,18 @@ désormais, c'est du chiffré, déchiffré au dernier moment sur le nœud de con
 
 Votre mission, depuis **control-node.lab** :
 
-1. Chiffrer les deux fichiers de secrets dont l'application a besoin, pour que ce
-   qui atterrit dans Git soit illisible sans le mot de passe vault, et vérifier
-   que le chiffrement est réel en inspectant le fichier.
-2. Consulter et modifier un fichier chiffré **sans** laisser traîner de copie
-   déchiffrée sur le disque.
+1. Vérifier que les deux fichiers de secrets livrés sont réellement chiffrés,
+   en inspectant leur contenu, et qu'ils le restent : ce qui atterrit dans Git
+   doit être illisible sans le mot de passe vault.
+2. Les consulter avec le mot de passe du lab, **sans** les déchiffrer sur le
+   disque.
 3. Faire consommer les **deux** fichiers chiffrés par un playbook en un seul run
    et prouver, sur **db1.lab**, que leurs valeurs sont arrivées intactes, dans un
    fichier lisible du seul root.
-4. Traiter la rotation elle-même : changer le mot de passe vault d'un fichier
-   existant, et savoir remettre un fichier en clair quand il n'a plus de secret.
+
+La rotation du mot de passe vault (`rekey`) et le retour en clair (`decrypt`)
+sont travaillés dans le cours. Le challenge ne les vérifie pas : il garde le mot
+de passe imposé des fichiers livrés.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/ansible-vault-introduction/
@@ -130,8 +132,9 @@ ansible-playbook \
 pytest -v labs/vault/introduction/challenge/tests/
 ```
 
-6 tests : fichier existant, `db_user`, `api_endpoint`, préfixe du
-`db_password`, `api_key` présent, et **idempotence** (un second passage du
+7 tests : fichier existant, `db_user`, `api_endpoint`, ligne du
+`db_password`, `api_key` présent, fichier en `0600` à root avec les deux
+sources toujours chiffrées, et **idempotence** (un second passage du
 playbook doit afficher `changed=0` partout dans le `PLAY RECAP`, c'est le
 critère RHCE).
 

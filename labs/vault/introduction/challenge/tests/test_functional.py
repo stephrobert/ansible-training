@@ -6,6 +6,8 @@ pas exister en deux versions, son nom étant imposé par le contrat, il suit le
 modèle de `hints.yaml` et porte ses deux langues avec `message(en=, fr=)`.
 """
 
+from pathlib import Path
+
 import pytest
 
 from conftest import assert_idempotent, lab_host, message
@@ -62,14 +64,39 @@ def test_api_secrets_decrypted(host):
 
 
 def test_db_password_partial(host):
-    """db_password (chiffré) commence bien par 'Challenge'."""
+    """La ligne db_password porte la valeur déchiffrée, qui commence par ChallengeDB2026."""
     content = host.file("/tmp/lab77-challenge-result.txt").content_string
-    assert "ChallengeDB2026" in content[:200] or "Challenge" in content, message(
-        en="db_password does not appear in the result: the variable was read "
-           "but never rendered.",
-        fr="db_password n'apparaît pas dans le résultat : la variable a été "
-           "lue mais jamais rendue.",
+    lignes = [ligne.strip() for ligne in content.splitlines()]
+    assert any(ligne.startswith("db_password: ChallengeDB2026") for ligne in lignes), message(
+        en="No line « db_password: ChallengeDB2026… » in the result: the "
+           "variable was read but never rendered, or under another name.",
+        fr="Aucune ligne « db_password: ChallengeDB2026… » dans le résultat : "
+           "la variable a été lue mais jamais rendue, ou sous un autre nom.",
     )
+
+
+def test_resultat_root_0600_sources_chiffrees(host):
+    """Le résultat n'est lisible que par root, et les deux sources restent chiffrées."""
+    f = host.file("/tmp/lab77-challenge-result.txt")
+    assert f.exists, message(
+        en=f"/tmp/lab77-challenge-result.txt is missing. {MDP_EN}",
+        fr=f"/tmp/lab77-challenge-result.txt est absent. {MDP_FR}",
+    )
+    assert f.mode == 0o600 and f.user == "root", message(
+        en=f"The result is {oct(f.mode)}, owned by {f.user}: it holds a password, "
+           f"so it must be 0600 and owned by root.",
+        fr=f"Le résultat est en {oct(f.mode)}, à {f.user} : il contient un mot "
+           f"de passe, il doit être en 0600 et appartenir à root.",
+    )
+    for nom in ("db_secrets.yml", "api_secrets.yml"):
+        source = Path(__file__).resolve().parent.parent / nom
+        debut = source.read_text(encoding="utf-8")[:15] if source.is_file() else ""
+        assert debut.startswith("$ANSIBLE_VAULT;"), message(
+            en=f"challenge/{nom} is no longer encrypted: the proof only counts "
+               f"if the secrets stay encrypted in the repository.",
+            fr=f"challenge/{nom} n'est plus chiffré : la preuve ne vaut que si "
+               f"les secrets restent chiffrés dans le dépôt.",
+        )
 
 
 def test_api_key_present(host):

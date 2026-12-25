@@ -119,7 +119,7 @@ api_token: "tok_demo_abc123xyz789"
 ansible-vault edit secret.yml --vault-password-file=.vault_password
 ```
 
-Ouvre dans `$EDITOR` (vim/nano), déchiffre **en mémoire**, vous éditez, sauvegarde, **re-chiffre** automatiquement à la fermeture. Le fichier reste chiffré sur disque.
+`edit` déchiffre le fichier dans un **fichier temporaire**, ouvre `$EDITOR` (vim, nano) dessus, puis **re-chiffre** le contenu et supprime le temporaire à la fermeture de l'éditeur. Le fichier du dépôt reste chiffré, mais une copie en clair existe sur le disque le temps de l'édition.
 
 🔍 **Observation** : workflow ergonomique pour les modifications quotidiennes — pas besoin de `decrypt` puis `encrypt` manuels.
 
@@ -197,7 +197,7 @@ ansible-vault view secret.yml --vault-password-file=.vault_password
 # → ERROR: Decryption failed
 ```
 
-🔍 **Observation** : `rekey` permet de **rotater** le mot de passe vault sans modifier le contenu. Mandatory en cas de fuite ou de départ d'un membre de l'équipe.
+🔍 **Observation** : `rekey` change le mot de passe vault sans modifier le contenu. C'est la rotation planifiée. Après une fuite ou le départ d'un membre de l'équipe, il ne suffit pas : l'ancien mot de passe ouvre toujours les copies déjà diffusées, historique Git compris. Il faut changer les secrets eux-mêmes, puis les rechiffrer.
 
 ```bash
 # Restaurer pour les tests
@@ -247,7 +247,7 @@ ansible-vault encrypt secret.yml --vault-password-file=.vault_password
 
 ## 🚀 Challenge final
 
-Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'**utiliser 2 fichiers chiffrés** (db_secrets.yml + api_secrets.yml) dans un playbook unifié sur `db1.lab`. Tests automatisés via `pytest+testinfra` (5 tests).
+Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'**utiliser 2 fichiers chiffrés** (db_secrets.yml + api_secrets.yml) dans un playbook unifié sur `db1.lab`. Tests automatisés via `pytest+testinfra` (7 tests).
 
 ```bash
 pytest -v challenge/tests/

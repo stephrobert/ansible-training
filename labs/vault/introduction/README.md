@@ -119,7 +119,7 @@ api_token: "tok_demo_abc123xyz789"
 ansible-vault edit secret.yml --vault-password-file=.vault_password
 ```
 
-Opens in `$EDITOR` (vim/nano), decrypts **in memory**, you edit, save, and it **re-encrypts** automatically on close. The file stays encrypted on disk.
+`edit` decrypts the file into a **temporary file**, opens `$EDITOR` (vim, nano) on it, then **re-encrypts** the content and removes the temporary file when the editor closes. The file in the repository stays encrypted, but a clear-text copy exists on disk while you edit.
 
 🔍 **Observation**: an ergonomic workflow for daily changes: no need for manual `decrypt` then `encrypt`.
 
@@ -197,7 +197,7 @@ ansible-vault view secret.yml --vault-password-file=.vault_password
 # → ERROR: Decryption failed
 ```
 
-🔍 **Observation**: `rekey` lets you **rotate** the vault password without changing the content. Mandatory in case of a leak or the departure of a team member.
+🔍 **Observation**: `rekey` changes the vault password without changing the content. That is planned rotation. After a leak or the departure of a team member it is not enough: the old password still opens the copies already shared, Git history included. The secrets themselves must change, then be encrypted again.
 
 ```bash
 # Restore for the tests
@@ -247,7 +247,7 @@ ansible-vault encrypt secret.yml --vault-password-file=.vault_password
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) asks you to **use 2 encrypted files** (db_secrets.yml + api_secrets.yml) in a unified playbook on `db1.lab`. Automated tests via `pytest+testinfra` (5 tests).
+The challenge ([`challenge/README.md`](challenge/README.md)) asks you to **use 2 encrypted files** (db_secrets.yml + api_secrets.yml) in a unified playbook on `db1.lab`. Automated tests via `pytest+testinfra` (7 tests).
 
 ```bash
 pytest -v challenge/tests/
