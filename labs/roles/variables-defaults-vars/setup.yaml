@@ -1,26 +1,45 @@
 ---
 # Mise en place du lab variables-defaults-vars : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
-- name: Setup variables-defaults-vars lab (lab_db1)
-  hosts: lab_db1
+# Le cours déploie le rôle sur web1.lab, le challenge sur db1.lab.
+- name: Setup variables-defaults-vars lab (web1, db1)
+  hosts: lab_web1:lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset name, state, enabled (variables-defaults-vars)
+    - name: Arrêter nginx (variables-defaults-vars)
       ansible.builtin.systemd_service:
-        name: "nginx"
-        state: "stopped"
-        enabled: "no"
+        name: nginx
+        state: stopped
+        enabled: false
       failed_when: false
-    - name: Reset name, state (variables-defaults-vars)
+
+    - name: Désinstaller nginx (variables-defaults-vars)
       ansible.builtin.dnf:
-        name: "nginx"
-        state: "absent"
+        name: "nginx*"
+        state: absent
       failed_when: false
-    - name: Reset path, state (variables-defaults-vars)
+
+    - name: Retirer la configuration, les pages et les dossiers d'essai (variables-defaults-vars)
       ansible.builtin.file:
-        path: "/usr/share/nginx/html/index.html"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/nginx
+        - /usr/share/nginx
+        - /var/log/nginx
+        - /srv/cas-a
+        - /srv/cas-b
+        - /srv/cas-c
+      failed_when: false
+
+    - name: Refermer les ports du cours et du challenge (variables-defaults-vars)
+      ansible.posix.firewalld:
+        port: "{{ item }}/tcp"
+        permanent: true
+        immediate: true
+        state: disabled
+      loop: [80, 8080, 8008, 8009, 9090, 9999, 12345]
       failed_when: false
 
 - name: Brief the learner (variables-defaults-vars)

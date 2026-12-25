@@ -22,7 +22,7 @@ Your mission, from **control-node.lab**:
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/variables-defaults-vars/ (in French)
 
-## 🎯 Challenge — Override variables at play level
+## 🎯 Challenge — Override variables when calling the role
 
 You have seen the `webserver` role parameterized by `defaults/main.yml`. The challenge is to **override** these values from a playbook that calls the role, and to **prove** that the new values are indeed applied.
 
@@ -42,12 +42,12 @@ Skeleton to complete (`challenge/solution.yml`):
 
 ```yaml
 ---
-- name: Challenge — override des defaults d'un rôle au niveau du play
+- name: Challenge — override a role's defaults when calling it
   hosts: ???
   become: ???
   roles:
     - role: webserver
-      vars:                              # play vars: priority 12
+      vars:                              # vars of the role call
         webserver_listen_port: ???       # 8080
         webserver_worker_connections: ???    # 2048
         webserver_index_content: "{{ ??? }}"   # with inventory_hostname
@@ -62,11 +62,12 @@ ansible-playbook labs/roles/variables-defaults-vars/challenge/solution.yml
 
 > 💡 **Pitfalls**:
 >
-> - **Precedence**: the role's `vars/` (priority 15) > the play's `vars:`
->   (priority 12) > the role's `defaults/` (priority 2). If you try
->   to override `__webserver_html_dir` (defined in `vars/main.yml`), it
->   **does not work**. To override, modify the role or use
->   `--extra-vars` (priority 22, the very top).
+> - **Precedence**: a `vars:` placed under `- role:` is applied right after
+>   the role's `vars/main.yml`. So it beats `defaults/` **and** `vars/`. A
+>   `vars:` placed at play level (level 12) beats `defaults/` (level 2) but
+>   not `vars/` (level 15). The challenge only asks you to change variables
+>   from `defaults/`: both places work, and the skeleton's keeps the role
+>   settings next to its call.
 > - **`ANSIBLE_ROLES_PATH`** is an Ansible env var, **not a `-e`** of the
 >   playbook. The `-e ansible_roles_path=...` configures nothing (it is an
 >   extra-var useless to the play).
@@ -75,32 +76,34 @@ ansible-playbook labs/roles/variables-defaults-vars/challenge/solution.yml
 
 Check on `db1.lab`:
 
-   ```bash
-   ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "sudo firewall-cmd --zone=public --list-ports"
-   # → 8080/tcp must appear
+```bash
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "sudo firewall-cmd --zone=public --list-ports"
+# → 8080/tcp must appear
 
-   ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "cat /usr/share/nginx/html/index.html"
-   # → Custom page from challenge lab 59 on db1.lab
-   ```
+ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab "cat /usr/share/nginx/html/index.html"
+# → Custom page from challenge lab 59 on db1.lab
+```
 
 ### 🧪 Validation
 
-The pytest test automatically checks:
+The tests automatically check:
 
 - nginx installed.
-- nginx service running.
-- Firewalld has port **8080/tcp** open (proof that `webserver_listen_port=8080` was passed via the play's `vars:`, **not** the value 80 from `defaults/`).
-- The file `/usr/share/nginx/html/index.html` contains the **custom message**.
+- nginx service started and enabled.
+- Firewalld has port **8080/tcp** open (proof that `webserver_listen_port=8080` was passed when calling the role, **not** the value 80 from `defaults/`).
+- The file `/usr/share/nginx/html/index.html` contains the **custom message** with the host name.
+- `/etc/nginx/nginx.conf` contains `worker_connections 2048;`.
+- A second run of `solution.yml` changes nothing.
 
 ```bash
-pytest -v challenge/tests/
+dsoxlab check roles-variables-defaults-vars
 ```
 
 ### 🚀 Going further
 
-- Modify the role's `defaults/main.yml` to set `webserver_listen_port: 80` (already the default value). Re-run the solution. The result is the **same**: proof that **the play's `vars:` override the `defaults/`**.
-- Try to override `__webserver_html_dir` (which is in `vars/main.yml`). Observe that the override value **is not taken into account**: `vars/` (priority 15) wins over the play's `vars:` (priority 12). Caution: a `vars:` placed under `- role:` is a role param (priority 20), and it WINS.
-- Combine `--extra-vars "webserver_listen_port=9999"` on the CLI: this value **wins over everything** (priority 22, the top of the precedence).
+- Move the `vars:` block to play level, aligned with `hosts:`. Run again: the result is the **same**, because the three variables come from `defaults/`.
+- Add to the same block, still at play level, `__webserver_html_dir: /srv/cas-a`. The page stays in `/usr/share/nginx/html`: `vars/` (level 15) wins over the play `vars:` (level 12). Then put the block back under `- role:`: this time the override applies.
+- Run again with `-e webserver_listen_port=8009`: this value **wins over everything** (level 22, the top of the precedence). A port such as 9090, on the other hand, makes nginx fail to start: SELinux refuses to let it listen (`bind() to 0.0.0.0:9090 failed (13: Permission denied)`).
 
 ---
 
@@ -114,6 +117,6 @@ To replay the challenge in a neutral state:
 dsoxlab clean roles-variables-defaults-vars
 ```
 
-This target uninstalls/removes what the solution set up on the managed
-nodes (packages, files, services, firewall rules) so that you can
-re-run the solution from scratch.
+This command uninstalls nginx on web1.lab and db1.lab, removes its
+configuration and the test directories, and closes the ports opened in
+firewalld. You can then run the solution again from scratch.

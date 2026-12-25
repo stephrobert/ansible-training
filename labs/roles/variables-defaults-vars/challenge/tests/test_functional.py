@@ -73,7 +73,7 @@ def test_index_custom_content(host):
 def test_worker_connections_override(host):
     """Override de webserver_worker_connections=2048 → effectif dans nginx.conf.
 
-    Le défaut du rôle est 1024 ; l'énoncé impose 2048 via le `vars:` du play.
+    Le défaut du rôle est 1024 ; l'énoncé impose 2048 à l'appel du rôle.
     La preuve est la directive rendue dans /etc/nginx/nginx.conf, pas la
     variable Ansible.
     """
