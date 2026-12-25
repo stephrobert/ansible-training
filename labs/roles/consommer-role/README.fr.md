@@ -1,7 +1,7 @@
 # Lab 71 — Consommer un rôle : `roles:`, `import_role`, `include_role`
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Pré-requis unique : les 4 VMs du lab répondent au ping (cf. [README racine](../../../README.md#-démarrage-rapide)).
+> Pré-requis unique : les 4 VMs du lab répondent au ping (cf. [README racine](../../../README.fr.md#installation)).
 
 ## 🧠 Rappel
 

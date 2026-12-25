@@ -19,7 +19,7 @@
 >
 > `mise run provision` creates the VMs, then prepares the managed nodes.
 >
-> The details are in the [root README](../../../README.md#-démarrage-rapide).
+> The details are in the [root README](../../../README.md#installation).
 
 ## 🧠 Recap
 

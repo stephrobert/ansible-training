@@ -1,7 +1,7 @@
 # Lab 71 — Consume a role: `roles:`, `import_role`, `include_role`
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
-> Single prerequisite: the 4 lab VMs respond to the ping (see [root README](../../../README.md#-démarrage-rapide)).
+> Single prerequisite: the 4 lab VMs respond to the ping (see [root README](../../../README.md#installation)).
 
 ## 🧠 Recap
 
