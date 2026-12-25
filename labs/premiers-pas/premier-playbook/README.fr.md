@@ -395,7 +395,7 @@ erreur. Vérifiez ensuite :
 ansible web2.lab -b -m ansible.builtin.command -a "firewall-cmd --list-services"
 ```
 
-La réponse attendue est `cockpit dhcpv6-client ssh`.
+La réponse attendue est `cockpit dhcpv6-client ssh` : `ftp` n'y figure plus. Si vous avez suivi la leçon du site avant ce lab, `http` y est aussi : la leçon l'ouvre sur web1 et web2, et ce nettoyage ne retire que ce que vous avez posé ici.
 
 <details><summary>Réponse</summary>
 
