@@ -1,7 +1,7 @@
 {
-  "genere_le": "2026-12-23 14:24:11",
+  "genere_le": "2026-12-25 11:54:56",
   "ansible-core": "ansible [core 2.21.7]",
-  "dsoxlab": "dsoxlab 0.13.11",
+  "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
       "id": "bootstrap-prepare-managed-nodes",
@@ -959,11 +959,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 44.5,
+      "tests": "8/8",
+      "duree_s": 35.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "inventaires-patterns-hotes": {
       "id": "inventaires-patterns-hotes",
@@ -972,10 +972,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 76.0,
+      "duree_s": 47.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "inventaires-statiques": {
       "id": "inventaires-statiques",
@@ -984,10 +984,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 34.3,
+      "duree_s": 27.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-diagnostic-assert-fail": {
       "id": "modules-diagnostic-assert-fail",
@@ -1296,10 +1296,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 28.9,
+      "duree_s": 37.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "modules-utilisateurs-group": {
       "id": "modules-utilisateurs-group",
@@ -1433,10 +1433,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 126.4,
+      "duree_s": 97.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "rhce-mock-ex294": {
       "id": "rhce-mock-ex294",
@@ -1541,10 +1541,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 56.2,
+      "duree_s": 89.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "tests-ansible-lint-production": {
       "id": "tests-ansible-lint-production",
@@ -1684,11 +1684,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 30.5,
+      "tests": "7/7",
+      "duree_s": 37.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-25"
     },
     "vault-playbooks-mixtes": {
       "id": "vault-playbooks-mixtes",
