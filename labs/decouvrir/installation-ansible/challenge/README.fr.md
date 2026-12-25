@@ -30,51 +30,31 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Objectif
 
-Écrire un script Bash `solution.sh` à la racine de **ce répertoire**
-(`labs/decouvrir/installation-ansible/challenge/solution.sh`) qui :
+Écrire un script Bash `solution.sh` dans **ce répertoire**
+(`labs/decouvrir/installation-ansible/challenge/solution.sh`), exécutable, qui :
 
-1. Vérifie que **`ansible --version`** retourne `core 2.18` ou supérieur
-2. Vérifie que les **8 binaires standard** sont dans le `PATH`
-3. Vérifie qu'au moins **100 modules** sont disponibles via `ansible-doc -l`
-4. Vérifie que les **3 collections clés** sont installées :
-   `ansible.posix`, `community.general`, `community.libvirt`
-5. **Exit 0** si tout est OK, **exit 1** sinon avec un message d'erreur clair
+| Étape | Ce que le script vérifie | Commande du cours |
+| --- | --- | --- |
+| 1 | `ansible-core` est en version **2.18 ou plus** | `ansible --version` |
+| 2 | les **8 commandes** sont dans le `PATH` : `ansible`, `ansible-playbook`, `ansible-doc`, `ansible-galaxy`, `ansible-vault`, `ansible-inventory`, `ansible-config`, `ansible-console` | `command -v` |
+| 3 | au moins **100 modules** sont disponibles | `ansible-doc -l` |
+| 4 | les **3 collections** `ansible.posix`, `community.general` et `community.libvirt` sont installées | `ansible-galaxy collection list` |
 
-Squelette à compléter :
+Le script s'arrête au premier échec, avec **exit 1** et un message qui nomme ce
+qui manque. Si tout est conforme, il sort en **exit 0**. Il commence par
+`set -euo pipefail`, pour qu'une commande en échec ne passe pas inaperçue.
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
+Deux pièges vus dans le cours :
 
-# 1. Récupérer la version d'ansible-core (ex. : "2.18")
-#    Astuce : `ansible --version | head -1` retourne "ansible [core 2.x.y]".
-VERSION=$(ansible --version | ???)
-# Comparer "$VERSION" à 2.18 — sortir avec exit 1 si inférieur.
-
-# 2. Vérifier la présence des 8 binaires standard dans le PATH.
-#    Liste : ansible, ansible-playbook, ansible-doc, ansible-galaxy,
-#            ansible-vault, ansible-inventory, ansible-config, ansible-console.
-for bin in ???; do
-    command -v "$bin" >/dev/null || { echo "MISSING $bin"; exit 1; }
-done
-
-# 3. Compter les modules disponibles via `ansible-doc -l` (>= 100 attendu).
-COUNT=$(ansible-doc -l 2>/dev/null | wc -l)
-[[ ??? ]] || { echo "Trop peu de modules ($COUNT)"; exit 1; }
-
-# 4. Vérifier la présence des 3 collections clés via `ansible-galaxy collection list`.
-for col in ansible.posix community.general community.libvirt; do
-    ansible-galaxy collection list "$col" >/dev/null 2>&1 \
-        || { echo "Collection $col manquante"; exit 1; }
-done
-
-echo "Installation OK"
-```
+- `command -v` ne dit rien pour une commande absente : c'est son code retour
+  qui compte.
+- `ansible-galaxy collection list <nom>` sort en code 0 même quand la
+  collection n'est pas installée : c'est sa sortie qu'il faut lire.
 
 ### 🧪 Validation
 
-Le script `tests/test_functional.py` lance votre `solution.sh` et vérifie
-qu'il retourne **exit 0** sans erreur :
+`tests/test_functional.py` lit votre `solution.sh` pour vérifier qu'il fait
+bien ces quatre contrôles, puis le lance et attend **exit 0** :
 
 ```bash
 dsoxlab check decouvrir-installation-ansible
@@ -82,7 +62,7 @@ dsoxlab check decouvrir-installation-ansible
 
 ### 🚀 Pour aller plus loin
 
-- Ajoutez un check de la **version Python** (≥ 3.11 attendu).
+- Ajoutez un check de la **version Python** (≥ 3.12 attendu).
 - Affichez la **méthode d'installation détectée** (pipx vs dnf vs mise) en
   parsant `ansible --version`.
 
