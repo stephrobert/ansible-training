@@ -22,7 +22,7 @@
 | **`:!`** | Exclusion | `webservers:!web1.lab` = web2 |
 | **`*`** | Wildcard | `web*.lab` = web1.lab + web2.lab |
 
-À l'examen RHCE, savoir cibler avec précision est **mandatory** pour ne pas exécuter une tâche dangereuse sur le mauvais host.
+À l'examen RHCE, savoir cibler avec précision est **indispensable** pour ne pas exécuter une tâche dangereuse sur le mauvais host.
 
 ## 🎯 Objectifs
 
@@ -52,9 +52,9 @@ labs/inventaires/patterns-hotes/
 │   └── hosts.yml       ← inventaire avec hôtes multi-groupes
 └── challenge/
     ├── README.md
-    ├── solution.yml    ← playbook qui pose un marqueur sur chaque host
+    ├── solution.yml    ← le playbook que vous écrivez pour le challenge
     └── tests/
-        └── test_patterns.py
+        └── test_functional.py
 ```
 
 ## 📚 Exercice 1 — Découvrir l'inventaire
@@ -83,7 +83,7 @@ ansible 'webservers:dbservers' -i inventory/hosts.yml --list-hosts
 
 Sortie : `web1.lab`, `web2.lab`, `db1.lab`. L'**union** retourne tous les hôtes des deux groupes.
 
-🔍 **Observation** : les **quotes simples** sont **mandatory** autour du pattern — sans elles, le shell interprète le `:` comme un séparateur de fichier ou autre.
+🔍 **Observation** : mettez toujours le pattern entre **quotes simples**. Sans elles, le shell lit `&` comme une mise en arrière-plan, `!` comme un rappel de l'historique et `*` comme un joker de noms de fichiers, avant même qu'Ansible voie le pattern.
 
 ## 📚 Exercice 4 — Intersection avec `:&`
 
@@ -137,17 +137,25 @@ ansible 'webservers:dbservers:!staging' -i inventory/hosts.yml --list-hosts
 
 Sortie : `web2.lab`, `db1.lab`. Union de webservers et dbservers, **moins** ceux dans staging (web1).
 
-🔍 **Observation** : les opérateurs s'évaluent **de gauche à droite**. Pour des patterns complexes, **tester avec `--list-hosts` avant** de lancer le vrai playbook.
+Écrivez maintenant les mêmes termes dans un autre ordre :
+
+```bash
+ansible '!staging:webservers:dbservers' -i inventory/hosts.yml --list-hosts
+```
+
+Sortie : `web2.lab`, `db1.lab`, le même résultat. Lu de gauche à droite, ce pattern retirerait `staging` d'une liste encore vide, puis ajouterait `webservers` et `dbservers` : `web1.lab` reviendrait.
+
+🔍 **Observation** : l'ordre d'écriture ne compte pas. Ansible fait d'abord l'**union** de tous les termes simples, puis garde les hôtes de chaque `:&`, puis retire ceux de chaque `:!`. Pour des patterns complexes, **testez avec `--list-hosts`** avant de lancer le vrai playbook.
 
 ## 📚 Exercice 8 — `--limit` sur un playbook
 
-`--limit` applique le pattern **par-dessus** ce qui est dans `hosts:` du playbook :
+`--limit` applique un pattern **par-dessus** la cible déjà choisie. Essayez-le sur une commande ad hoc qui vise `all` :
 
 ```bash
-ansible-playbook -i inventory/hosts.yml challenge/solution.yml --limit 'webservers:!web1.lab'
+ansible all -i inventory/hosts.yml --limit 'prod:!monitoring' --list-hosts
 ```
 
-Le playbook cible `hosts: all` mais `--limit` réduit à **`web2.lab`** uniquement.
+Sortie : `web1.lab`, `web2.lab`. La commande vise `all`, mais `--limit` réduit à ce que le pattern garde. Sur un playbook qui déclare `hosts: all`, `--limit` agit de la même façon : c'est ce que demande le challenge.
 
 ## 🔍 Observations à noter
 
@@ -157,8 +165,8 @@ Le playbook cible `hosts: all` mais `--limit` réduit à **`web2.lab`** uniqueme
 - **FQCN explicite** : préférez toujours `ansible.builtin.<module>` (ou la
   collection appropriée) plutôt que le nom court — `ansible-lint --profile
   production` le vérifie.
-- **Convention de ciblage** : ce lab cible all (4 VMs avec patterns) ; pour adapter à un
-  autre groupe, ajustez `hosts:` dans `lab.yml`/`solution.yml` puis relancez.
+- **Convention de ciblage** : le playbook du challenge déclare `hosts: all`, et le
+  périmètre passe par `--limit` au lancement. Le YAML ne change pas d'un périmètre à l'autre.
 - **Reset isolé** : `dsoxlab clean <id-du-lab>` à la racine du lab désinstalle proprement
   ce que la solution a posé pour pouvoir rejouer le scénario.
 
@@ -166,11 +174,11 @@ Le playbook cible `hosts: all` mais `--limit` réduit à **`web2.lab`** uniqueme
 
 1. Quelle commande lancera une tâche sur **tous les serveurs sauf `web1.lab` et `db1.lab`** ?
 2. Comment cibler **uniquement les hôtes présents dans `prod` ET dans `monitoring`** ?
-3. Si vous avez 50 webservers nommés `web01` à `web50`, comment cibler **uniquement `web10` à `web20`** ? (Indice : combiner ranges et exclusion).
+3. Si vous avez 50 webservers nommés `web01` à `web50`, comment cibler **uniquement `web10` à `web20`** ? (Indice : dans un pattern, les crochets ne sont pas une plage ; regardez `~` et la position dans un groupe.)
 
 ## 🚀 Challenge final
 
-Le challenge ([`challenge/README.md`](challenge/README.md)) demande d'écrire 3 commandes `ansible-playbook --limit ...` qui posent des fichiers marqueurs **uniquement sur les hôtes attendus** par chaque pattern. Tests automatisés via `pytest+testinfra` :
+Le challenge ([`challenge/README.fr.md`](challenge/README.fr.md)) demande d'écrire un playbook qui vise `hosts: all` et pose un fichier marqueur. Le test le lance avec trois `--limit` différents et vérifie que seuls les hôtes attendus portent le marqueur. Tests automatisés via `pytest+testinfra` :
 
 ```bash
 pytest -v challenge/tests/
@@ -178,20 +186,19 @@ pytest -v challenge/tests/
 
 ## 💡 Pour aller plus loin
 
-- **Ranges dans les patterns** : `web[01:05].lab` matche `web01.lab` à `web05.lab`.
+- **Crochets dans un pattern** : `web[01:05].lab` n'est pas une plage. Sur l'inventaire du lab, il ne vise que `web1.lab`, et `web[1:2].lab` vise `web1.lab` et `web2.lab` : les crochets se comportent comme une liste de caractères. La plage `[01:05]` ne s'écrit que dans l'inventaire. Dans un pattern, on vise une position dans un groupe : `webservers[0]` donne `web1.lab`, `webservers[0:1]` donne les deux, borne de fin comprise.
 - **Regex** : préfixer par `~` (`~web[1-3]\.lab`) — peu utilisé mais existe.
 - **`ansible-inventory -i ... --list --limit '...'`** : montre le résultat d'un pattern sans exécuter.
-- **Précédence** : `:` est un OU, `:&` est ET, `:!` est NOT, évalués de gauche à droite.
+- **Ordre de traitement** : `:` est un OU, `:&` est un ET, `:!` est un SAUF. Ansible traite d'abord les `:`, puis les `:&`, puis les `:!`, quel que soit l'ordre d'écriture.
 
 ## 🔍 Linter avec `ansible-lint`
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Avant de lancer pytest, validez la qualité de votre `challenge/solution.yml`
+avec **`ansible-lint`**, depuis le dossier du lab :
 
 ```bash
-ansible-lint labs/inventaires/patterns-hotes/lab.yml
-ansible-lint labs/inventaires/patterns-hotes/challenge/solution.yml
-ansible-lint --profile production labs/inventaires/patterns-hotes/challenge/solution.yml
+ansible-lint challenge/solution.yml
+ansible-lint --profile production challenge/solution.yml
 ```
 
 Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
