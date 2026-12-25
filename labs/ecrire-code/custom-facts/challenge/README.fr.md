@@ -23,23 +23,55 @@ Votre mission :
 4. Re-collecter les facts, puis relire les deux via **`ansible_local`** et
    écrire le fichier de preuve sur db1.
 
-La méthode complète est dans le guide compagnon :
+Le cours du lab fait pratiquer chacun de ces gestes. Le guide compagnon les
+explique :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/custom-facts/
 
-## 🎯 Challenge — Combiner custom facts INI + script Bash
+## 🎯 Challenge : deux custom facts et un fichier de preuve
 
 ### ✅ Objectif
 
-Déposer **deux** custom facts sur `db1.lab` (un INI statique + un script Bash dynamique), puis dans un playbook **lire les deux** et écrire un fichier preuve qui combine les valeurs.
+Écrire `challenge/solution.yml`, un playbook qui vise **db1.lab** et fait tout
+dans **un seul play** :
 
-| Élément | Valeur attendue |
-| --- | --- |
-| Hôte cible | `db1.lab` |
-| Custom fact 1 | `/etc/ansible/facts.d/lab14a.fact` (INI, mode `0644`) |
-| Custom fact 2 | `/etc/ansible/facts.d/lab14a-uptime.fact` (script Bash, mode `0755`) |
-| Fichier produit | `/tmp/lab14a-custom-facts.txt` |
-| Permissions | `0644`, owner `root` |
-| Contenu | Valeurs des 2 facts (au moins 4 lignes) |
+1. Déposer `/etc/ansible/facts.d/lab14a.fact`, en mode `0644`, avec ce
+   contenu :
+
+   ```ini
+   [project]
+   name = lab14a
+   version = 2.3.0
+
+   [team]
+   owner = equipe-data
+   ```
+
+2. Déposer `/etc/ansible/facts.d/lab14a-uptime.fact`, en mode `0755` : un
+   script Bash qui affiche un objet JSON à deux clés, `kernel` (la sortie de
+   `uname -r`) et `uptime_seconds` (un entier, les secondes depuis le
+   démarrage).
+3. Relire les deux facts avec `ansible_local`, puis écrire
+   `/tmp/lab14a-custom-facts.txt`, en mode `0644`, propriétaire `root`, avec
+   quatre lignes, dans cet ordre :
+
+   ```text
+   project: <name de la section project>
+   version: <version de la section project>
+   owner: <owner de la section team>
+   kernel: <kernel renvoyé par le script>
+   ```
+
+   Par exemple, pour un autre projet sur une autre machine :
+
+   ```text
+   project: facturation
+   version: 1.0.7
+   owner: equipe-web
+   kernel: 6.12.0-55.el10.x86_64
+   ```
+
+Chaque ligne du fichier de preuve est lue dans `ansible_local`, jamais écrite
+en dur.
 
 ### 🧩 Bloqué ?
 
@@ -56,11 +88,34 @@ dernier débloque.
 ansible-playbook labs/ecrire-code/custom-facts/challenge/solution.yml
 ```
 
+```bash
+ansible db1.lab -m ansible.builtin.setup -a "filter=ansible_local"
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/lab14a-custom-facts.txt"
+```
+
+> 💡 **Pièges** :
+>
+> - **Le cache de facts du dépôt.** Au second lancement, les custom facts
+>   viennent du cache, et un playbook qui oublie de relire les facts après le
+>   dépôt semble marcher. Testez avec `dsoxlab clean ecrire-code-custom-facts`
+>   puis `--flush-cache`.
+> - **Un fichier mal lu ne fait pas échouer la collecte** : Ansible affiche un
+>   `[WARNING]` et met un message d'erreur à la place de la valeur. C'est la
+>   tâche qui lit une clé qui échoue ensuite.
+
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/custom-facts/challenge/tests/
+dsoxlab check ecrire-code-custom-facts
 ```
+
+Les tests vérifient les modes des deux fichiers, puis ce qu'Ansible relit
+avec `setup -a "filter=ansible_local"` : le contenu du fact INI, et un
+`kernel` égal au noyau de db1 avec un `uptime_seconds` entier. Ils comparent
+le fichier de preuve aux quatre lignes attendues. Ils rejouent enfin votre
+playbook sur un db1 sans `/etc/ansible/facts.d` et avec un cache de facts
+vide : il doit tout refaire du premier coup, puis ne rien changer au second
+passage.
 
 ### 🧹 Reset
 
@@ -70,5 +125,10 @@ dsoxlab clean ecrire-code-custom-facts
 
 ### 💡 Pour aller plus loin
 
-- **Custom path** : `setup -a "fact_path=/custom/path"` pour ne pas utiliser le défaut `/etc/ansible/facts.d/`.
-- **`ansible-lint --profile production`** doit retourner vert.
+- **Un autre dossier** : le module `setup` accepte `fact_path:` pour lire les
+  custom facts ailleurs que dans `/etc/ansible/facts.d`.
+- **Lint** :
+
+   ```bash
+   ansible-lint labs/ecrire-code/custom-facts/challenge/solution.yml
+   ```
