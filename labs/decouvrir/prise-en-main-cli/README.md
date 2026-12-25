@@ -407,6 +407,9 @@ Run the tool:
 ansible-lint ping.yml
 ```
 
+`CryptographyDeprecationWarning` lines may appear before the verdict. They
+come from a Python library and do not change the result.
+
 ```text
 INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.
 ...

@@ -410,6 +410,10 @@ Lancez l'outil :
 ansible-lint ping.yml
 ```
 
+Des lignes `CryptographyDeprecationWarning` peuvent s'afficher avant le
+verdict. Elles viennent d'une bibliothèque Python et ne changent pas le
+résultat.
+
 ```text
 INFO     Identified $ANSIBLE_TRAINING as project root due config file $ANSIBLE_TRAINING/.ansible-lint.
 ...
