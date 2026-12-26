@@ -1,13 +1,17 @@
 """Tests pytest pour le challenge installation-ansible.
 
-Ce lab est local au control node — pas d'invocation testinfra/SSH.
-Le test lance le `solution.sh` écrit par l'apprenant et vérifie son code
-retour, **et** que le script invoque réellement les vérifications attendues
-(pas juste un `exit 0`).
+Ce lab est local au control node : pas de testinfra ni de SSH. Les tests
+lancent le `solution.sh` de l'apprenant deux fois : sur le poste tel qu'il
+est, où il doit sortir en 0, puis avec un défaut simulé à chaque étape
+vérifiable (version trop ancienne, trop peu de modules, aucune collection),
+où il doit sortir en 1 et nommer ce qui manque. Seule la liste des 8
+commandes se vérifie en lisant le script.
 """
 
 import os
 import re
+import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -15,6 +19,8 @@ from conftest import message
 
 CHALLENGE_DIR = Path(__file__).resolve().parent.parent
 SOLUTION = CHALLENGE_DIR / "solution.sh"
+TIMEOUT = 120
+COLLECTIONS = ["ansible.posix", "community.general", "community.libvirt"]
 
 
 def test_solution_script_exists():
@@ -40,13 +46,6 @@ def test_solution_script_uses_set_eu():
     )
 
 
-def test_solution_script_checks_ansible_version():
-    """Le script vérifie la version d'ansible-core (≥ 2.18)."""
-    content = SOLUTION.read_text()
-    assert "ansible --version" in content or "ansible-core" in content, message(
-        en="The script must invoke `ansible --version` to check the version.",
-        fr="Le script doit invoquer `ansible --version` pour vérifier la version.",
-    )
 
 
 def test_solution_script_checks_binaries():
@@ -77,26 +76,8 @@ def test_solution_script_checks_binaries():
     )
 
 
-def test_solution_script_checks_modules_count():
-    """Le script compte les modules disponibles via ansible-doc."""
-    content = SOLUTION.read_text()
-    assert "ansible-doc" in content, message(
-        en="The script must invoke `ansible-doc` to count the modules.",
-        fr="Le script doit invoquer `ansible-doc` pour compter les modules.",
-    )
 
 
-def test_solution_script_checks_collections():
-    """Le script vérifie au moins une collection clé."""
-    content = SOLUTION.read_text()
-    expected_collections = ["ansible.posix", "community.general", "community.libvirt"]
-    missing = [c for c in expected_collections if c not in content]
-    assert not missing, message(
-        en=f"The script must check the 3 key collections it announces. "
-        f"Missing: {missing}.",
-        fr=f"Le script doit vérifier les 3 collections clés annoncées. "
-        f"Manquant(s) : {missing}.",
-    )
 
 
 def test_solution_script_returns_zero():
@@ -105,7 +86,7 @@ def test_solution_script_returns_zero():
         [str(SOLUTION)],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=TIMEOUT,
         check=False,
     )
     assert result.returncode == 0, message(
@@ -115,4 +96,100 @@ def test_solution_script_returns_zero():
         fr=f"solution.sh a échoué (exit {result.returncode}).\n"
         f"stdout : {result.stdout}\n"
         f"stderr : {result.stderr}",
+    )
+
+
+# Les trois tests suivants jouent le script sur un poste NON conforme.
+#
+# Lire le script ne prouve rien : des noms en commentaire suivis d'un
+# `exit 0` passaient, et un script qui se fiait au code retour
+# d'`ansible-galaxy collection list <nom>` aussi, alors que c'est le piège
+# enseigné par le cours. Chaque test place en tête du PATH une fausse
+# commande qui simule un seul défaut, et renvoie tout le reste à la vraie
+# commande : le script doit alors sortir en 1 et nommer ce qui manque.
+
+
+
+def _fake(bin_dir: Path, name: str, condition: str, body: str) -> None:
+    """Écrit une fausse commande qui joue `body` si `condition`, sinon la vraie."""
+    real = shutil.which(name)
+    assert real, message(
+        en=f"`{name}` is not in the PATH: install ansible-core first.",
+        fr=f"`{name}` n'est pas dans le PATH : installez d'abord ansible-core.",
+    )
+    script = bin_dir / name
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f"if {condition}; then\n{body}\nfi\n"
+        f'exec {shlex.quote(real)} "$@"\n'
+    )
+    script.chmod(0o755)
+
+
+def _run_with(bin_dir: Path) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    return subprocess.run(
+        [str(SOLUTION)],
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
+        check=False,
+        env=env,
+    )
+
+
+def _assert_refuses(result: subprocess.CompletedProcess[str], defect_en: str,
+                    defect_fr: str, names: list[str]) -> None:
+    output = (result.stdout + result.stderr).lower()
+    assert result.returncode == 1, message(
+        en=f"With {defect_en}, solution.sh must exit 1. It exited "
+        f"{result.returncode}.\nstdout: {result.stdout}\nstderr: {result.stderr}",
+        fr=f"Avec {defect_fr}, solution.sh doit sortir en 1. Il est sorti en "
+        f"{result.returncode}.\nstdout : {result.stdout}\nstderr : {result.stderr}",
+    )
+    assert any(n.lower() in output for n in names), message(
+        en=f"With {defect_en}, the message must name what is missing "
+        f"(one of: {names}).\nstdout: {result.stdout}\nstderr: {result.stderr}",
+        fr=f"Avec {defect_fr}, le message doit nommer ce qui manque "
+        f"(l'un de : {names}).\nstdout : {result.stdout}\nstderr : {result.stderr}",
+    )
+
+
+def test_solution_refuses_old_version(tmp_path):
+    """ansible-core 2.15 annoncé : le script refuse, en nommant la version."""
+    _fake(
+        tmp_path, "ansible", '[ "${1:-}" = "--version" ]',
+        "echo 'ansible [core 2.15.13]'\nexit 0",
+    )
+    _assert_refuses(
+        _run_with(tmp_path),
+        "ansible-core 2.15", "ansible-core 2.15",
+        ["2.18", "2.15", "version"],
+    )
+
+
+def test_solution_refuses_too_few_modules(tmp_path):
+    """50 modules listés : le script refuse, en parlant des modules."""
+    _fake(
+        tmp_path, "ansible-doc", '[[ " $* " == *" -l "* ]]',
+        'for i in $(seq 1 50); do echo "faux.module$i  module factice"; done\nexit 0',
+    )
+    _assert_refuses(
+        _run_with(tmp_path),
+        "only 50 modules", "seulement 50 modules",
+        ["module"],
+    )
+
+
+def test_solution_refuses_missing_collections(tmp_path):
+    """Aucune collection : `collection list` ne montre rien et sort en 0."""
+    _fake(
+        tmp_path, "ansible-galaxy",
+        '[ "${1:-}" = "collection" ] && [ "${2:-}" = "list" ]',
+        "exit 0",
+    )
+    _assert_refuses(
+        _run_with(tmp_path),
+        "no collection installed", "aucune collection installée",
+        COLLECTIONS,
     )

@@ -200,8 +200,10 @@ command -v ansible ansible-playbook ansible-doc ansible-galaxy ansible-vault ans
 /home/<vous>/.local/bin/ansible-console
 ```
 
-Comptez huit lignes. S'il en manque une, l'installation est incomplète :
-réinstallez avec `pipx reinstall ansible-core`.
+Comptez huit lignes. S'il en manque une ou deux, l'installation est
+incomplète : réinstallez avec `pipx reinstall ansible-core`. Si aucune ne
+s'affiche, c'est `~/.local/bin` qui manque dans le `PATH` : lancez
+`pipx ensurepath`, puis ouvrez un nouveau terminal.
 
 **Prédisez** le résultat de `command -v ansible-lint`, puis vérifiez avec
 `echo $?`. Rien ne s'affiche et le code retour vaut `1`. `ansible-lint`, qui
