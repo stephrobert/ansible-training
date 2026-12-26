@@ -102,9 +102,11 @@ ansible-playbook labs/ecrire-code/failed-when-changed-when/challenge/solution.ym
 > - **`changed_when:`** redéfinit la condition `changed`. Sans, une
 >   `command:` ou `shell:` est **toujours** marquée `changed=1` (anti-
 >   idempotence). Pour une lecture-seule : `changed_when: false`.
-> - **`changed_when:` + `failed_when:` ensemble** : `failed_when` est
->   évalué en premier ; si la tâche échoue, `changed_when` n'est pas
->   évalué.
+> - **`changed_when:` + `failed_when:` ensemble** : pour la mission 4,
+>   ne le devinez pas, faites-le dire à Ansible. Écrivez
+>   `failed_when: result is changed` sur une tâche qui porte aussi un
+>   `changed_when:`, puis regardez si la tâche échoue : `failed_when` ne
+>   peut lire `result is changed` que si `changed_when` a déjà été évalué.
 > - **Boolean expression** : `failed_when: result.stdout != ""` (string
 >   non vide), `failed_when: "'ERROR' in result.stderr"` (substring).
 

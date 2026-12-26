@@ -147,36 +147,36 @@ Ansible treats that as a failure. But for an audit, it is often **a success**.
 **Without `failed_when:`**, the `rc=1` would have failed the task, and you would
 need a heavy `block/rescue` or a dangerous `ignore_errors: true`.
 
-## 📚 Exercise 5 — Combining `failed_when: + changed_when:` (full idempotence)
+## 📚 Exercise 5 — Combining `failed_when:` and `changed_when:` on `diff`
 
-Full pattern to make a shell command **idempotent** (equivalent to a native
-module):
+`diff` compares two files and returns **0** when they are identical, **1**
+when they differ, **2** when it could not compare them. Comparing changes
+nothing: the task must never be `changed`. A difference is information, not a
+failure. Only code 2 is a real error.
 
-```yaml
-- name: Activer SELinux en enforcing (idempotent)
-  ansible.builtin.shell: |
-    current=$(getenforce)
-    if [ "$current" != "Enforcing" ]; then
-      setenforce 1
-      echo "CHANGED"
-    else
-      echo "OK"
-    fi
-  register: selinux_result
-  changed_when: "'CHANGED' in selinux_result.stdout"
-  failed_when: false  # The shell handles the cases itself
+First put a reference file on `db1.lab`:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.copy -a "dest=/tmp/motd.reference content='Welcome to db1' mode=0644"
 ```
 
-🔍 **Observation**:
+In `lab.yml`, add a task that runs `diff /etc/motd /tmp/motd.reference` and
+registers its result in `ecart`. Write yourself:
 
-- 1st run: SELinux not enforcing → output `CHANGED` → task `changed`.
-- 2nd run: already enforcing → output `OK` → task `ok`.
+- the `failed_when:` that accepts 0 and 1, and fails on anything else;
+- the `changed_when:` of a command that only compares;
+- an `ansible.builtin.debug` task that only shows when `ecart.rc` is 1.
 
-This is exactly like the idempotence of **builtin modules**, but coded by hand
-because `setenforce` has no native module.
+**Run** the playbook. `/etc/motd` is empty on AlmaLinux 9, so `diff` returns
+1: the comparison stays `ok`, and the `debug` task prints its message.
 
-**Better**: use **`ansible.posix.selinux`** (dedicated module). Always prefer a
-native module when one exists.
+**Try it**: replace `/tmp/motd.reference` with `/tmp/absent` in the command.
+`diff` then returns 2, and the task must fail with
+"A 'failed_when' expression evaluated to 'True'". Then put the right path
+back.
+
+This pattern replaces a `shell:` script that runs its own tests: the command
+stays simple, and Ansible decides the verdict.
 
 ## 📚 Exercise 6 — The pitfall: a badly written `failed_when:`
 
@@ -195,10 +195,17 @@ native module when one exists.
 ```
 
 🔍 **Observation**: `failed_when:` and `changed_when:` are **already Jinja2
-expressions**, so do **not** add `{{ }}` (Ansible warning since 2.16).
+expressions**. With `{{ }}`, ansible-core 2.21 prints:
 
-**Another pitfall**: confusing `or` / `and`. `failed_when: r.rc != 0 or 'Error' in r.stdout`
-is more restrictive than `r.rc != 0` alone. Think carefully about the semantics.
+```text
+[DEPRECATION WARNING]: Conditionals should not be surrounded by templating delimiters such as {{ }} or {% %}. This feature will be removed from ansible-core version 2.23.
+```
+
+**Another pitfall**: a **list** under `failed_when:` is an **`and`**.
+`failed_when: [r.rc != 0, "'Error' in r.stdout"]` only fails when both
+conditions are true. For an "or", write a single expression:
+`failed_when: r.rc != 0 or 'Error' in r.stdout`, which fails in more cases
+than `r.rc != 0` alone.
 
 ## 🔍 Observations to note
 
@@ -222,14 +229,27 @@ is more restrictive than `r.rc != 0` alone. Think carefully about the semantics.
 3. What is the difference between `failed_when: false` (forces `failed=False`)
    and `ignore_errors: true` (lab 24)?
 
+## 🧹 Cleanup
+
+When you are done with the exercises, remove what they left behind:
+
+```bash
+rm labs/ecrire-code/failed-when-changed-when/lab.yml
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/motd.reference state=absent"
+```
+
+`dsoxlab clean ecrire-code-failed-when-changed-when` also puts the lab back to
+its starting state, challenge included.
+
 ## 🚀 Final challenge
 
 See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
 
 ## 💡 Going further
 
-- **`failed_when:` with a list**: `failed_when: ['fatal' in r.stderr, r.rc not in [0,1]]`
-  is an **implicit OR** between the list conditions (like `when:`).
+- **`failed_when:` with a list**: `failed_when: ["'fatal' in r.stderr", r.rc not in [0, 1]]`
+  is an **`and`** between the list conditions, like `when:`: the task only
+  fails when all of them are true.
 - **`unreachable_when:` does not exist**: to handle an unreachable host, use
   `block/rescue` at the play level or `serial: + max_fail_percentage:`.
 - **`check_mode:` + `changed_when:`**: a `command:` in `--check` does not run by
