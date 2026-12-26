@@ -182,6 +182,7 @@ Modify exercise 2 so that `async: 5` but the sleep is `sleep 8`:
   ansible.builtin.command: sleep 8
   async: 5    # Timeout cote managed node — INSUFFISANT
   poll: 0
+  register: sleep_job
 ```
 
 **Run it**:

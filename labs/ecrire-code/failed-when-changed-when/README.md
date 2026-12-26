@@ -250,8 +250,10 @@ See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra valida
 - **`failed_when:` with a list**: `failed_when: ["'fatal' in r.stderr", r.rc not in [0, 1]]`
   is an **`and`** between the list conditions, like `when:`: the task only
   fails when all of them are true.
-- **`unreachable_when:` does not exist**: to handle an unreachable host, use
-  `block/rescue` at the play level or `serial: + max_fail_percentage:`.
+- **`unreachable_when:` does not exist**, and `rescue:` does not catch an
+  unreachable host: the host leaves the play, and the following plays. The
+  `ignore_unreachable: true` keyword (task or play) lets the play go on with
+  that host; `max_fail_percentage:` sets the share of lost hosts you accept.
 - **`check_mode:` + `changed_when:`**: a `command:` in `--check` does not run by
   default. Force it with `check_mode: false` + `changed_when: false` for an audit
   during check mode (lab 08).

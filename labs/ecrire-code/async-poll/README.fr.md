@@ -182,6 +182,7 @@ Modifiez l'exercice 2 pour que `async: 5` mais que le sleep soit `sleep 8` :
   ansible.builtin.command: sleep 8
   async: 5    # Timeout cote managed node — INSUFFISANT
   poll: 0
+  register: sleep_job
 ```
 
 **Lancez** :

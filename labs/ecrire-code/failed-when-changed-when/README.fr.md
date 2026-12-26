@@ -250,8 +250,10 @@ Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+test
 - **`failed_when:` avec liste** : `failed_when: ["'fatal' in r.stderr", r.rc not in [0, 1]]`
   est un **`and`** entre les conditions de la liste, comme `when:` : la tâche
   n'échoue que si toutes sont vraies.
-- **`unreachable_when:` n'existe pas** : pour gérer un host injoignable, utiliser
-  `block/rescue` au niveau du play ou `serial: + max_fail_percentage:`.
+- **`unreachable_when:` n'existe pas**, et `rescue:` ne rattrape pas un hôte
+  injoignable : l'hôte sort du play, et des plays suivants. Le mot-clé
+  `ignore_unreachable: true` (tâche ou play) laisse le play continuer sur cet
+  hôte ; `max_fail_percentage:` fixe la part d'hôtes perdus que vous acceptez.
 - **`check_mode:` + `changed_when:`** : un `command:` en `--check` ne tourne pas par
   défaut. Forcer avec `check_mode: false` + `changed_when: false` pour un audit
   pendant le check mode (lab 08).
