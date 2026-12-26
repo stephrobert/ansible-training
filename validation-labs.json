@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-25 18:06:57",
+  "genere_le": "2026-12-26 07:56:27",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -157,10 +157,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 11.5,
+      "duree_s": 16.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-26"
     },
     "decouvrir-prise-en-main-cli": {
       "id": "decouvrir-prise-en-main-cli",
