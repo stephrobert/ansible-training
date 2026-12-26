@@ -34,105 +34,157 @@ By the end of this lab, you will know how to:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak"
+ansible db1.lab -m ansible.builtin.ping
+ansible db1.lab -b -m ansible.builtin.command -a "grep -nE 'LoginGraceTime|MaxSessions' /etc/ssh/sshd_config"
+```
+
+Both directives are commented out: sshd applies their default value.
+
+```text
+39:#LoginGraceTime 2m
+43:#MaxSessions 10
+```
+
+All exercises go in the same file, `labs/modules-fichiers/lineinfile/lab.yml`.
+Start from this skeleton. The handler restarts sshd when a task notifies it:
+
+```yaml
+---
+- name: Exercices lineinfile
+  hosts: db1.lab
+  become: true
+  tasks:
+    # your tasks here
+
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.systemd_service:
+        name: sshd
+        state: restarted
 ```
 
 ## 📚 Exercise 1 — Add an idempotent line
 
-Create `lab.yml`:
+Add an `ansible.builtin.lineinfile` task that writes the line
+`net.ipv4.ip_forward=1` into `/etc/sysctl.conf`. The useful parameters are
+`path:`, `line:` and `state: present`.
 
-```yaml
----
-- name: Demo lineinfile — ajout simple
-  hosts: db1.lab
-  become: true
-  tasks:
-    - name: Activer le forwarding IPv4
-      ansible.builtin.lineinfile:
-        path: /etc/sysctl.conf
-        line: "net.ipv4.ip_forward=1"
-        state: present
-```
-
-Run it twice and observe:
+Run the playbook twice:
 
 ```bash
 ansible-playbook labs/modules-fichiers/lineinfile/lab.yml
-ansible-playbook labs/modules-fichiers/lineinfile/lab.yml   # → 2e run = ok (idempotent)
+ansible-playbook labs/modules-fichiers/lineinfile/lab.yml
 ```
 
-## 📚 Exercise 2 — Replace via regexp + validate
+On the first run the task is `changed`, on the second it is `ok`: the line is
+already there, the module does not add it a second time.
 
-```yaml
-- name: Désactiver le login root SSH
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^\s*#?\s*PermitRootLogin\s'
-    line: "PermitRootLogin no"
-    state: present
-    validate: "sshd -t -f %s"
-  notify: Restart sshd
+## 📚 Exercise 2 — Replace a line by regexp, with `validate`
+
+Set `LoginGraceTime` to `1m`. The starting line is `#LoginGraceTime 2m`: your
+regexp must match the line, commented out or not. Add a `lineinfile` task
+with:
+
+- `regexp: '^#?LoginGraceTime\s'`: `#?` accepts an optional `#` at the start
+  of the line;
+- `line: "LoginGraceTime 1m"`: the line that replaces the matched one;
+- `validate: "sshd -t -f %s"`: sshd checks the file before it is written;
+- `notify: Restart sshd`.
+
+Run it, then check the value sshd loaded:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.shell -a "sshd -T | grep -i logingracetime"
 ```
 
-**To test**: modify the regexp so that it no longer matches, verify that the
-line is added at the end of the file instead of being replaced.
+sshd answers `logingracetime 60`, in seconds.
 
-## 📚 Exercise 3 — Backrefs
+**Try 1**: replace `1m` with `deux-minutes` in `line:` and run again.
+`validate` refuses the file, and the disk is not touched:
 
-```yaml
-- name: Réduire MaxAuthTries SSH en gardant le format
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^(\s*MaxAuthTries\s+).*$'
-    line: '\g<1>3'
-    backrefs: true
-    validate: "sshd -t -f %s"
+```text
+failed to validate: rc:255 error:... invalid time value.
 ```
 
-**Observe**: with `backrefs: true`, if the regexp does not match, the line is
-**NOT added** (crucial difference).
+Put `1m` back.
+
+**Try 2**: in a second task, set `regexp: '^LoginGraceTime\s+2m'` and
+`line: "LoginGraceTime 90s"`. The line now holds `1m`, so the regexp matches
+nothing: `lineinfile` **adds** the line at the end of the file. Look at the
+result:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "grep -n LoginGraceTime /etc/ssh/sshd_config"
+ansible db1.lab -b -m ansible.builtin.shell -a "sshd -T | grep -i logingracetime"
+```
+
+The file holds two active lines, and sshd still loads `60`: for this
+directive, it keeps the **first** value it reads. A regexp that does not match
+the target line replaces nothing, it creates a duplicate. Keep this task for
+exercise 4.
+
+## 📚 Exercise 3 — Keep part of the line with `backrefs`
+
+Set `MaxSessions` to `4` while keeping the start of the line as it is. A
+regexp can **capture** part of a line between parentheses, and `line:` gives
+it back with `\g<1>`. This needs `backrefs: true`.
+
+Write the task with:
+
+- `regexp: '^#?(MaxSessions\s+).*$'`: group 1 captures the directive name and
+  the spaces after it;
+- `line: '\g<1>4'`, between single quotes;
+- `backrefs: true`, `validate:` and `notify:` as in exercise 2.
+
+After the run, line 43 reads `MaxSessions 4`. Had the starting line been
+indented, the indentation captured by the group would have stayed.
+
+**Try it**: copy the task, replacing `MaxSessions` with `MaxStartupz`, a
+directive that does not exist in the file. The task is `ok` and nothing is
+added: with `backrefs: true`, a regexp that matches nothing does **not**
+create a line. Without `backrefs`, `lineinfile` would have added it at the end
+of the file.
+
+## 📚 Exercise 4 — Remove a line with `state: absent`
+
+Remove what the previous exercises left behind:
+
+- the `LoginGraceTime 90s` line from exercise 2;
+- the `net.ipv4.ip_forward=1` line from exercise 1.
+
+Change the two tasks involved: keep `path:`, replace `line:` with `regexp:`
+(`'^LoginGraceTime 90s$'`, then `'^net\.ipv4\.ip_forward=1$'`) and set
+`state: absent`. Delete the remaining "Try" tasks, then run twice. The second
+run must show `changed=0`.
+
+`state: absent` removes **every** line the regexp matches, not only the last
+one.
 
 ## 🔍 Observations to note
 
-- **Idempotence**: a second run of the playbook must show `changed=0` on all
-  the tasks of the `ansible.builtin.lineinfile` module. If a task stays
-  `changed=1`, the regex/condition is not anchored correctly (see exercises).
-- **Explicit FQCN**: `ansible.builtin.lineinfile` (and not its short name),
-  `ansible-lint --profile production` checks it.
-- **`validate:`** when it is available (lineinfile, copy, template): an external
-  binary checks the syntax of the file before writing, which avoids breaking a
-  service with an invalid config.
-- **Targeting convention**: this lab targets **db1.lab** (a single host to
-  isolate the destructive impact).
+- **Idempotence**: on the second run, every `lineinfile` task is `ok`. A task
+  that stays `changed` has a regexp that does not match the line it just
+  wrote.
+- **One line replaced**: with `state: present`, only the last line matched by
+  the regexp is replaced. With `state: absent`, they are all removed.
+- **`validate:`**: the file is checked before it is written. A refused
+  configuration never reaches the disk, and sshd is not restarted on it.
+- **`sshd -T`** shows the configuration actually loaded. The file alone does
+  not tell which line wins.
 
 ## 🤔 Reflection questions
 
-1. When should you use `ansible.builtin.lineinfile` rather than `replace:`
-   (multi-occurrence regex) or `template:` (whole file generated)? List 2 cases
-   where each alternative would be preferable (readability, idempotence,
-   performance).
-
-2. If you had to modify config files line by line on **50 servers in parallel**,
-   which Ansible parameters (`forks`, `serial`, `strategy`) would you adjust to
-   hold a 5-minute SLA?
-
-3. How do you handle the case where the module fails **partially** (success on
-   some tasks, failure on others)? Which strategies allow resuming without
-   replaying everything (`block/rescue`, `--start-at-task`, state marker)?
+1. When should you prefer `ansible.builtin.replace` (every occurrence of a
+   pattern) or `ansible.builtin.template` (whole generated file) to
+   `lineinfile`? Give one case for each.
+2. Why does exercise 2 use `#?` in its regexp? What happens on the first run
+   without it?
+3. In exercise 2, what do you gain by putting `validate:` on a task that
+   touches `sshd_config`, on a machine you only reach over SSH?
 
 ## 🚀 Final challenge
 
-Once the exercises above are digested, run the **standalone challenge**:
-
-```bash
-$ANSIBLE_TRAINING/bin/dsoxlab lab modules-fichiers/lineinfile --challenge
-# ou
-cat labs/modules-fichiers/lineinfile/challenge/README.md
-```
-
-The challenge asks you to write your `challenge/solution.yml` without looking at
-the exercises. Validation via `pytest`:
+See [`challenge/README.md`](challenge/README.md). Validation runs with pytest:
 
 ```bash
 pytest -v labs/modules-fichiers/lineinfile/challenge/tests/
@@ -140,30 +192,22 @@ pytest -v labs/modules-fichiers/lineinfile/challenge/tests/
 
 ## 💡 Going further
 
-- Combine `ansible.builtin.lineinfile` with **`backup: true`** to keep a
-  timestamped copy of the original file before modification, useful for
-  rollback.
-- Study **`check_mode: true`** + `--diff`: Ansible shows you what it would do
-  without applying anything. Indispensable in production.
-- Compare the **performance** between 1 `ansible.builtin.lineinfile` task × 10
-  and 1 `template:` task that generates the whole file at once, the template is
-  often faster AND more readable when the number of changes grows.
+- **`backup: true`** keeps a timestamped copy of the file before each change.
+- **`--check --diff`** shows what the playbook would change, without applying
+  anything.
+- Beyond a few lines to manage in the same file, a `template:` that generates
+  the whole file is often easier to read.
 
 ## 🧹 Cleanup
 
 ```bash
-`dsoxlab clean <id-du-lab>`
+rm labs/modules-fichiers/lineinfile/lab.yml
+dsoxlab clean modules-fichiers-lineinfile
 ```
 
-Or manually:
-
-```bash
-ansible db1.lab -b -m shell -a "cp /etc/ssh/sshd_config.bak /etc/ssh/sshd_config && systemctl restart sshd"
-```
-
-## 📂 Solution
-
-See `solution/modules-fichiers/lineinfile/solution.yml`.
+`dsoxlab clean` puts `LoginGraceTime`, `MaxSessions` and the challenge
+directives back to their commented value, removes `AllowUsers` and the sysctl
+line, then restarts sshd.
 
 ## 🔍 Linting with `ansible-lint`
 

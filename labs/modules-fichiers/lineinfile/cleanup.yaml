@@ -11,11 +11,17 @@
   hosts: lab_db1
   become: true
   gather_facts: false
+  vars:
+    directives_du_lab:
+      - { directive: PermitRootLogin, defaut: prohibit-password }
+      - { directive: MaxAuthTries, defaut: "6" }
+      - { directive: LoginGraceTime, defaut: 2m }
+      - { directive: MaxSessions, defaut: "10" }
   tasks:
     - name: Remove the sysctl line added by the lab
       ansible.builtin.lineinfile:
         path: /etc/sysctl.conf
-        regexp: '^net\.ipv4\.ip_forward=1$'
+        regexp: '^\s*net\.ipv4\.ip_forward\s*='
         state: absent
 
     # AllowUsers doit disparaître : une valeur restante qui ne nomme pas le
@@ -27,17 +33,30 @@
         state: absent
         validate: "sshd -t -f %s"
 
+    # Une regexp de lineinfile ne remplace que la DERNIÈRE ligne reconnue : un
+    # doublon actif laissé plus haut (exercice « à tester » du cours, ou
+    # solution qui ajoute au lieu de remplacer) survivrait. On remet donc le
+    # défaut commenté, puis on retire toute ligne active restante.
     - name: Restore the sshd defaults touched by the lab
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
-        regexp: "{{ item.regexp }}"
-        line: "{{ item.line }}"
+        regexp: "^\\s*#?\\s*{{ item.directive }}\\s"
+        line: "#{{ item.directive }} {{ item.defaut }}"
         validate: "sshd -t -f %s"
-      loop:
-        - { regexp: '^\s*#?\s*PermitRootLogin\s', line: "#PermitRootLogin prohibit-password" }
-        - { regexp: '^\s*#?\s*MaxAuthTries\s', line: "#MaxAuthTries 6" }
+      loop: "{{ directives_du_lab }}"
       loop_control:
-        label: "{{ item.line }}"
+        label: "{{ item.directive }}"
+      notify: Restart sshd
+
+    - name: Remove any active duplicate left behind
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^\\s*{{ item.directive }}\\s"
+        state: absent
+        validate: "sshd -t -f %s"
+      loop: "{{ directives_du_lab }}"
+      loop_control:
+        label: "{{ item.directive }}"
       notify: Restart sshd
 
     - name: Drop the stale backup left by earlier runs of this lab
