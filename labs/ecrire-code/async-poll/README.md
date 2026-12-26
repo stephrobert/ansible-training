@@ -112,10 +112,12 @@ ansible-playbook labs/ecrire-code/async-poll/lab-async.yml
 - `async_status` polls every 2 seconds (`delay: 2`) up to 15 times (`retries: 15` = max 30s).
 - When the sleep finishes on the managed node, `async_status` returns `finished: 1`.
 
-**Why not just `poll > 0`?** With `async: 30` and `poll: 5`, Ansible polls
-**every 5 seconds** but **keeps the connection open** between two polls. Ideal
-for **medium** tasks (10-60s). With `poll: 0`, the connection is **closed
-immediately**: ideal for **really long** tasks (>5min).
+**Why not just `poll > 0`?** With `async: 30` and `poll: 5`, the task also
+runs in the background, and Ansible asks for its status every 5 seconds. Each
+request is a short SSH exchange: no session stays open for the whole task. But
+**the play waits** on that task until it ends. With `poll: 0`, the play moves
+on to the next task at once, and it is up to you to come back for the result
+with `async_status`.
 
 ## 📚 Exercise 3 — Several jobs in parallel on the same host
 
@@ -180,6 +182,7 @@ Modify exercise 2 so that `async: 5` but the sleep is `sleep 8`:
   ansible.builtin.command: sleep 8
   async: 5    # Timeout cote managed node — INSUFFISANT
   poll: 0
+  register: sleep_job
 ```
 
 **Run it**:
@@ -188,8 +191,12 @@ Modify exercise 2 so that `async: 5` but the sleep is `sleep 8`:
 ansible-playbook labs/ecrire-code/async-poll/lab-async.yml
 ```
 
-🔍 **Observation**: `async_status` ends up returning `finished: 1` BUT with a
-**`failed: 1`** and a message `async task did not complete within the requested time`.
+🔍 **Observation**: after a few attempts, `async_status` fails with
+`"finished": true` and the message `Timeout exceeded`:
+
+```text
+[ERROR]: Task failed: Module failed: Timeout exceeded
+```
 
 This is the **managed-node-side timeout**: Ansible (actually the `async_wrapper` helper)
 **kills** the process if the task exceeds `async:` seconds.
@@ -197,36 +204,51 @@ This is the **managed-node-side timeout**: Ansible (actually the `async_wrapper`
 **Rule**: `async:` must be **always greater** than the maximum expected duration
 of the task, with a generous margin (×2 or ×3).
 
-## 📚 Exercise 5 — Orphan job (true fire-and-forget)
+## 📚 Exercise 5 — Orphan job: started, never awaited
 
-`async + poll: 0` **without** `async_status:` launches a job that you **never wait for**.
-Handy to trigger something whose result you do not care about in
-this play (notification, metrics push, etc.).
+`async` + `poll: 0` **without** `async_status` starts a job the play never
+waits for. The play ends, the job goes on on the machine, and Ansible does not
+know whether it succeeded.
 
-```yaml
-- name: Notifier Slack en arriere-plan (on s en fout du resultat)
-  ansible.builtin.command: |
-    curl -X POST -H 'Content-type: application/json'
-    --data '{"text":"deploy done on {{ inventory_hostname }}"}'
-    https://hooks.slack.com/services/...
-  async: 60
-  poll: 0
-  changed_when: false
+Write `lab-orphelin.yml`: on `web1.lab`, with `become: true`, a task that runs
+`sleep 60` in the background with `async: 120` and `poll: 0`, and registers its
+result. Add a `debug` task that shows its `ansible_job_id`.
+
+**Run it**. The play ends in a few seconds. Check that the job is still
+running, and find its status file:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "pgrep -a sleep"
+ansible web1.lab -b -m ansible.builtin.command -a "ls /root/.ansible_async/"
 ```
 
-🔍 **Observation**: Ansible **does not know** whether the curl succeeded. If the Slack API is
-down, you lose the notification but the deploy continues. This is **acceptable** for
-best-effort notifications.
+The file is named after the job. With that id, query the job from another
+command, long after the play has ended:
 
-**Warning**: for a **critical operation** (database insert, backup
-generation), **never** do fire-and-forget without `async_status:`: you lose the
-visibility of errors.
+```bash
+ansible web1.lab -b -m ansible.builtin.async_status -a "jid=<id>"
+```
+
+During the minute of the `sleep`, the answer carries `"finished": false`.
+Afterwards, it carries `"finished": true`, `"rc": 0` and the real duration.
+
+The status file stays in `/root/.ansible_async/` until you remove it. Remove it
+with `mode=cleanup`:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.async_status -a "jid=<id> mode=cleanup"
+```
+
+**Takeaway**: an orphan job suits an action whose result does not matter. For
+an operation that matters, such as a backup, keep the id and come back for it
+with `async_status`.
 
 ## 🔍 Observations to note
 
 - **`async: <seconds>`** = managed-node-side timeout (kill if exceeded).
-- **`poll: 0`** = fire-and-forget, SSH connection closed immediately.
-- **`poll: > 0`** = sync with heartbeat every N seconds (connection open but lightweight).
+- **`poll: 0`** = fire-and-forget: the play goes on without waiting for the task.
+- **`poll: > 0`** = the play waits for the task, and Ansible asks for its status
+  every N seconds, through short SSH exchanges.
 - **`async_status:` + `jid:`** = retrieval of the result (to be used with `until: finished`).
 - **Several jobs in parallel on the same host** = **local parallelization** pattern.
 - **`async:` must be > max duration** otherwise the job is killed prematurely.
@@ -243,14 +265,25 @@ visibility of errors.
 3. On 100 hosts, you want to launch a long download (5 min) in parallel. Why
    is `async + poll: 0` more efficient than `forks: 100` with a synchronous `command:`?
 
+## 🧹 Cleanup
+
+```bash
+rm -f labs/ecrire-code/async-poll/lab-*.yml
+ansible web1.lab -b -m ansible.builtin.file -a "path=/root/.ansible_async state=absent"
+```
+
+`dsoxlab clean ecrire-code-async-poll` also puts the challenge back to its
+starting state.
+
 ## 🚀 Final challenge
 
 See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
 
 ## 💡 Going further
 
-- **`async: 0` + `poll: 0`**: **forbidden** combination (Ansible refuses). `async`
-  must always have a value > 0.
+- **`async: 0` + `poll: 0`**: Ansible accepts it, but `async: 0` cancels the
+  asynchronous mode. The task runs like an ordinary one, the play waits for
+  it, and its result carries no `ansible_job_id`.
 - **The `async_wrapper` helper**: Ansible copies a Python script onto the managed
   node that supervises the task. If you kill the wrapper (`pkill async_wrapper`),
   you lose the `jid` (a real orphan job).

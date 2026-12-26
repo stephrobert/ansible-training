@@ -83,9 +83,10 @@ dsoxlab clean ecrire-code-async-poll
 
 ### 💡 Pour aller plus loin
 
-- **`async: 0`** : équivaut à un run synchrone classique (l'inverse d'async).
-- **Job qui dépasse le timeout** : posez `async: 3` sur un `sleep 5` et observez
-  l'erreur `'rc': -1, 'msg': 'Timeout'` — le job est **tué** par Ansible.
+- **`async: 0`** : la tâche s'exécute comme une tâche ordinaire, sans identifiant
+  de job.
+- **Job qui dépasse sa durée** : posez `async: 3` sur un `sleep 5` et observez
+  l'erreur `Timeout exceeded` : le job est **tué** sur la machine.
 - **`fire-and-forget` complet** : sans `async_status`, le job tourne en
   arrière-plan et le play se termine sans attendre. Utile pour des jobs très
   longs (backups, indexations) où on ne veut pas que Ansible bloque.

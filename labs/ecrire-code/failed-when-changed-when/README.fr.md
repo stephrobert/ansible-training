@@ -147,36 +147,36 @@ le traite comme un échec. Or, pour un audit, c'est souvent **un succès**.
 **Sans `failed_when:`**, le `rc=1` aurait fait failer la tâche — vous auriez besoin
 d'un `block/rescue` lourd ou `ignore_errors: true` dangereux.
 
-## 📚 Exercice 5 — Combinaison `failed_when: + changed_when:` (idempotence complète)
+## 📚 Exercice 5 — Combiner `failed_when:` et `changed_when:` sur `diff`
 
-Pattern complet pour rendre une commande shell **idempotente** (équivalent d'un module
-natif) :
+`diff` compare deux fichiers et rend **0** s'ils sont identiques, **1** s'ils
+diffèrent, **2** s'il n'a pas pu les comparer. Comparer ne modifie rien : la
+tâche ne doit jamais être `changed`. Une différence est une information, pas
+une panne. Seul le code 2 est une vraie erreur.
 
-```yaml
-- name: Activer SELinux en enforcing (idempotent)
-  ansible.builtin.shell: |
-    current=$(getenforce)
-    if [ "$current" != "Enforcing" ]; then
-      setenforce 1
-      echo "CHANGED"
-    else
-      echo "OK"
-    fi
-  register: selinux_result
-  changed_when: "'CHANGED' in selinux_result.stdout"
-  failed_when: false  # Le shell gere lui-meme les cas
+Posez d'abord un fichier de référence sur `db1.lab` :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.copy -a "dest=/tmp/motd.reference content='Bienvenue sur db1' mode=0644"
 ```
 
-🔍 **Observation** :
+Dans `lab.yml`, ajoutez une tâche qui lance `diff /etc/motd /tmp/motd.reference`
+et enregistre son résultat dans `ecart`. Écrivez vous-même :
 
-- 1er run : SELinux pas en enforcing → output `CHANGED` → tâche `changed`.
-- 2ème run : déjà en enforcing → output `OK` → tâche `ok`.
+- le `failed_when:` qui accepte 0 et 1, et fait échouer tout le reste ;
+- le `changed_when:` d'une commande qui ne fait que comparer ;
+- une tâche `ansible.builtin.debug` qui ne s'affiche que si `ecart.rc` vaut 1.
 
-C'est exactement comme l'idempotence des **modules builtin** — mais codée à la main
-parce que `setenforce` n'a pas de module natif.
+**Lancez** le playbook. `/etc/motd` est vide sur AlmaLinux 9, donc `diff` rend
+1 : la comparaison reste `ok`, et le message de la tâche `debug` s'affiche.
 
-**Mieux** : utiliser **`ansible.posix.selinux`** (module dédié) — toujours préférer un
-module natif quand il existe.
+**À tester** : remplacez `/tmp/motd.reference` par `/tmp/absent` dans la
+commande. `diff` rend alors 2, et la tâche doit échouer avec
+« A 'failed_when' expression evaluated to 'True' ». Remettez ensuite le bon
+chemin.
+
+Ce schéma remplace un script `shell:` qui ferait ses propres tests : la
+commande reste simple, et c'est Ansible qui décide du verdict.
 
 ## 📚 Exercice 6 — Le piège : `failed_when:` mal écrit
 
@@ -195,10 +195,17 @@ module natif quand il existe.
 ```
 
 🔍 **Observation** : `failed_when:` et `changed_when:` sont **déjà des expressions
-Jinja2** — ne **pas** ajouter `{{ }}` (Ansible warning depuis 2.16).
+Jinja2**. Avec `{{ }}`, ansible-core 2.21 affiche :
 
-**Autre piège** : confusion `or` / `and`. `failed_when: r.rc != 0 or 'Error' in r.stdout`
-est plus restrictif que `r.rc != 0` seul. Bien réfléchir à la sémantique.
+```text
+[DEPRECATION WARNING]: Conditionals should not be surrounded by templating delimiters such as {{ }} or {% %}. This feature will be removed from ansible-core version 2.23.
+```
+
+**Autre piège** : une **liste** sous `failed_when:` vaut un **`and`**.
+`failed_when: [r.rc != 0, "'Error' in r.stdout"]` n'échoue que si les deux
+conditions sont vraies. Pour un « ou », écrivez une seule expression :
+`failed_when: r.rc != 0 or 'Error' in r.stdout`, qui échoue dans plus de cas
+que `r.rc != 0` seul.
 
 ## 🔍 Observations à noter
 
@@ -222,16 +229,31 @@ est plus restrictif que `r.rc != 0` seul. Bien réfléchir à la sémantique.
 3. Quelle est la différence entre `failed_when: false` (force le `failed=False`)
    et `ignore_errors: true` (lab 24) ?
 
+## 🧹 Nettoyage
+
+Quand vous avez fini les exercices, retirez ce qu'ils ont laissé :
+
+```bash
+rm labs/ecrire-code/failed-when-changed-when/lab.yml
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/motd.reference state=absent"
+```
+
+`dsoxlab clean ecrire-code-failed-when-changed-when` remet aussi le lab à son
+état de départ, challenge compris.
+
 ## 🚀 Challenge final
 
 Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
 
 ## 💡 Pour aller plus loin
 
-- **`failed_when:` avec liste** : `failed_when: ['fatal' in r.stderr, r.rc not in [0,1]]`
-  est un **OR implicite** entre les conditions de la liste (comme `when:`).
-- **`unreachable_when:` n'existe pas** : pour gérer un host injoignable, utiliser
-  `block/rescue` au niveau du play ou `serial: + max_fail_percentage:`.
+- **`failed_when:` avec liste** : `failed_when: ["'fatal' in r.stderr", r.rc not in [0, 1]]`
+  est un **`and`** entre les conditions de la liste, comme `when:` : la tâche
+  n'échoue que si toutes sont vraies.
+- **`unreachable_when:` n'existe pas**, et `rescue:` ne rattrape pas un hôte
+  injoignable : l'hôte sort du play, et des plays suivants. Le mot-clé
+  `ignore_unreachable: true` (tâche ou play) laisse le play continuer sur cet
+  hôte ; `max_fail_percentage:` fixe la part d'hôtes perdus que vous acceptez.
 - **`check_mode:` + `changed_when:`** : un `command:` en `--check` ne tourne pas par
   défaut. Forcer avec `check_mode: false` + `changed_when: false` pour un audit
   pendant le check mode (lab 08).

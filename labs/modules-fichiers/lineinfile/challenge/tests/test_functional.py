@@ -73,6 +73,34 @@ def test_max_auth_tries_3(host):
     )
 
 
+# Le setup pose la directive indentée de deux espaces : « garder l'indentation
+# existante » se voit donc dans le fichier. Une ligne réécrite en entier
+# (line: "MaxAuthTries 3" sans backrefs) la perd.
+INDENTATION_SETUP = "  "
+
+
+def test_max_auth_tries_indentation_kept(host):
+    """La ligne MaxAuthTries active garde l'indentation posée par le setup."""
+    _garde_sshd_running(host)
+    _garde_sshd_config_valide(host)
+    actives = [
+        ligne for ligne in _sshd_config(host).splitlines()
+        if ligne.strip().startswith("MaxAuthTries")
+    ]
+    assert actives == [f"{INDENTATION_SETUP}MaxAuthTries 3"], message(
+        en="sshd_config must hold exactly one active MaxAuthTries line, still "
+        f"indented by two spaces: '{INDENTATION_SETUP}MaxAuthTries 3'. Seen: "
+        f"{actives or 'no active line'}.\n"
+        "Capture the start of the line in the regexp and give it back with "
+        "backrefs: true and \\g<1>.",
+        fr="sshd_config doit porter une seule ligne MaxAuthTries active, toujours "
+        f"indentée de deux espaces : '{INDENTATION_SETUP}MaxAuthTries 3'. Vu : "
+        f"{actives or 'aucune ligne active'}.\n"
+        "Capture le début de la ligne dans la regexp et rends-le avec "
+        "backrefs: true et \\g<1>.",
+    )
+
+
 def test_allow_users_ansible(host):
     """AllowUsers doit être EFFECTIF et porter le compte du lab."""
     _garde_sshd_running(host)

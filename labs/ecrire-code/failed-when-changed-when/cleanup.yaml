@@ -8,5 +8,8 @@
   tasks:
     - name: Reset path, state (failed-when-changed-when)
       ansible.builtin.file:
-        path: "/tmp/failed-when-result.txt"
+        path: "{{ item }}"
         state: "absent"
+      loop:
+        - /tmp/failed-when-result.txt
+        - /tmp/motd.reference

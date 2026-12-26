@@ -82,9 +82,9 @@ dsoxlab clean ecrire-code-async-poll
 
 ### 💡 Going further
 
-- **`async: 0`**: equivalent to a classic synchronous run (the opposite of async).
-- **Job that exceeds the timeout**: set `async: 3` on a `sleep 5` and observe
-  the error `'rc': -1, 'msg': 'Timeout'`: the job is **killed** by Ansible.
+- **`async: 0`**: the task runs like an ordinary one, without a job id.
+- **Job that exceeds its duration**: set `async: 3` on a `sleep 5` and observe
+  the error `Timeout exceeded`: the job is **killed** on the machine.
 - **Full `fire-and-forget`**: without `async_status`, the job runs in the
   background and the play ends without waiting. Useful for very
   long jobs (backups, indexing) where you do not want Ansible to block.
