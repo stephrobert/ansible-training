@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-26 08:33:29",
+  "genere_le": "2026-12-26 21:56:34",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -192,11 +192,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "2/2",
-      "duree_s": 36.2,
+      "tests": "3/3",
+      "duree_s": 49.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "ecrire-code-block-rescue-always": {
       "id": "ecrire-code-block-rescue-always",
@@ -301,10 +301,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 27.6,
+      "duree_s": 30.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "ecrire-code-filtres-jinja-avances": {
       "id": "ecrire-code-filtres-jinja-avances",
@@ -385,10 +385,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 32.0,
+      "duree_s": 33.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "ecrire-code-lookups": {
       "id": "ecrire-code-lookups",
@@ -444,11 +444,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "5/5",
-      "duree_s": 32.6,
+      "tests": "6/6",
+      "duree_s": 36.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-26"
     },
     "ecrire-code-register-set-fact": {
       "id": "ecrire-code-register-set-fact",
@@ -504,11 +504,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 28.7,
+      "tests": "8/8",
+      "duree_s": 40.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-26"
     },
     "ee-builder-custom": {
       "id": "ee-builder-custom",
@@ -984,10 +984,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 27.2,
+      "duree_s": 29.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "modules-diagnostic-assert-fail": {
       "id": "modules-diagnostic-assert-fail",
@@ -1103,11 +1103,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "4/4",
-      "duree_s": 29.1,
+      "tests": "5/5",
+      "duree_s": 47.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-26"
     },
     "modules-fichiers-replace": {
       "id": "modules-fichiers-replace",
