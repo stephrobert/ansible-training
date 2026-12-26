@@ -13,8 +13,7 @@ Tout se passe sur **votre propre control node**, aucun managed node impliqué.
 
 Votre mission :
 
-1. Identifier comment Ansible a été installé ici, et refuser toute version
-   antérieure à **ansible-core 2.18**.
+1. Refuser toute version antérieure à **ansible-core 2.18**.
 2. Vérifier la présence des **8 binaires standard** dans le `PATH` : un control
    node sans `ansible-vault` ne sait pas gérer le moindre secret.
 3. Vérifier qu'une vraie bibliothèque de modules est accessible (**au moins
@@ -23,7 +22,8 @@ Votre mission :
 4. Le rendre exploitable en CI : **exit 0** si le poste est conforme, **exit 1**
    avec un message qui nomme ce qui manque.
 
-La méthode complète est dans le guide compagnon :
+Le cours du lab fait pratiquer chaque commande dont le script a besoin.
+Le guide compagnon explique les méthodes d'installation :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/decouvrir/installation-ansible/
 
 ## 🎯 Challenge — Script de vérification d'installation
@@ -53,8 +53,13 @@ Deux pièges vus dans le cours :
 
 ### 🧪 Validation
 
-`tests/test_functional.py` lit votre `solution.sh` pour vérifier qu'il fait
-bien ces quatre contrôles, puis le lance et attend **exit 0** :
+`tests/test_functional.py` lance votre `solution.sh` sur votre poste et
+attend **exit 0**. Il le relance ensuite trois fois en simulant un défaut :
+un `ansible --version` qui annonce 2.15, un `ansible-doc -l` qui ne liste
+que 50 modules, puis un `ansible-galaxy collection list` qui ne montre
+aucune collection tout en sortant en 0. À chaque fois, il attend **exit 1**
+et un message qui nomme ce qui manque. La liste des 8 commandes, elle, se
+vérifie en lisant le script :
 
 ```bash
 dsoxlab check decouvrir-installation-ansible
