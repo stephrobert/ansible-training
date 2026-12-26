@@ -137,6 +137,14 @@ repos:
         pass_filenames: false
         files: '^(scripts/(valider-labs|lecture_yaml)\.py|tests/test_valider_labs\.py)$'
 
+      # Le README cite la vidéo d'un lab qui en a une, depuis videos.yml.
+      - id: readme-videos
+        name: le README cite la vidéo des labs déclarés dans videos.yml
+        entry: uv run --no-project --with pytest --with pyyaml pytest tests/test_readme_videos.py -q
+        language: system
+        pass_filenames: false
+        files: '^(scripts/(render-readme|lecture_yaml)\.py|videos\.yml|tests/test_readme_videos\.py)$'
+
       - id: outillage-coherent
         name: les vérificateurs de catalogue sont présents et câblés
         entry: uv run --no-project --with pytest --with pyyaml pytest tests/test_outillage_coherent.py -q

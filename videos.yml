@@ -1,0 +1,4 @@
+# Vidéo de chaque lab qui en a une, par identifiant de lab (celui de lab.yaml).
+# scripts/render-readme.py la cite dans la liste des labs des deux README.
+# Une même adresse sert aux deux langues quand la vidéo a une piste anglaise.
+decouvrir-installation-ansible: https://youtu.be/bHAyjaUCpUY

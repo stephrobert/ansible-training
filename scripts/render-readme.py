@@ -28,6 +28,12 @@ META_YML = REPO_ROOT / "meta.yml"
 #: laisserait l'autre moitié des lecteurs sur un catalogue périmé.
 TARGETS = {"README.md": "en", "README.fr.md": "fr"}
 
+#: La vidéo de chaque lab qui en a une, par identifiant de lab. Règle du
+#: 2026-12-26 : le catalogue cite la vidéo d'un lab dès qu'elle existe. Le
+#: fichier est facultatif.
+VIDEOS_YML = REPO_ROOT / "videos.yml"
+LIBELLE_VIDEO = {"en": "video", "fr": "vidéo"}
+
 START_MARKER = "<!-- LABS_LIST_START -->"
 END_MARKER = "<!-- LABS_LIST_END -->"
 
@@ -43,6 +49,38 @@ def load_meta() -> dict:
         return lire_yaml(META_YML)
     except YamlIllisible as exc:
         sys.exit(f"catalogue ingénérable — {exc}")
+
+
+def charger_videos(fichier: Path = VIDEOS_YML) -> dict[str, str]:
+    """Les vidéos déclarées, `{identifiant de lab: URL}`. Absent : aucune.
+
+    Une valeur qui n'est pas une URL http(s) arrête le rendu en le disant :
+    un lien cassé publié dans le README est pire qu'un lien absent.
+    """
+    if not fichier.exists():
+        return {}
+    try:
+        brut = lire_yaml(fichier) or {}
+    except YamlIllisible as exc:
+        sys.exit(f"vidéos illisibles — {exc}")
+    if not isinstance(brut, dict):
+        sys.exit(f"{fichier.name} : attendu une table identifiant: URL")
+    videos = {str(k): str(v) for k, v in brut.items()}
+    for identifiant, url in videos.items():
+        if not url.startswith(("https://", "http://")):
+            sys.exit(f"{fichier.name} : {identifiant} n'a pas d'URL http(s) ({url})")
+    return videos
+
+
+def verifier_videos(videos: dict[str, str], identifiants: set[str]) -> None:
+    """Une vidéo rattachée à un lab qui n'existe pas arrête le rendu.
+
+    Sans ce contrôle, un identifiant mal tapé ferait disparaître le lien sans
+    un mot, et le README sortirait « à jour ».
+    """
+    inconnus = sorted(set(videos) - identifiants)
+    if inconnus:
+        sys.exit("videos.yml cite des labs absents de meta.yml : " + ", ".join(inconnus))
 
 
 def lab_declare(lab_rel: str, lang: str) -> tuple[str, str]:
@@ -100,8 +138,11 @@ def surcharge(lang: str) -> dict[str, dict]:
     return {str(s.get("id", "")): s for s in (traduit.get("sections") or [])}
 
 
-def render_section(section: dict, lang: str = "fr") -> list[str]:
+def render_section(
+    section: dict, lang: str = "fr", videos: dict[str, str] | None = None
+) -> list[str]:
     """Rend une section en liste de lignes Markdown."""
+    videos = videos or {}
     lines = []
     traduite = surcharge(lang).get(str(section.get("id", "")), {})
     title = traduite.get("title") or section["title"]
@@ -120,13 +161,17 @@ def render_section(section: dict, lang: str = "fr") -> list[str]:
         identifiant, titre = lab_declare(lab_rel, lang)
         separateur = " : " if lang == "fr" else ": "
         suite = f"{separateur}{titre}" if titre else ""
+        if identifiant in videos:
+            suite += f" ([{LIBELLE_VIDEO[lang]}]({videos[identifiant]}))"
         lines.append(f"- [`{identifiant}`](./labs/{lab_rel}/){suite}")
 
     lines.append("")
     return lines
 
 
-def render_labs_list(meta: dict, lang: str = "fr") -> str:
+def render_labs_list(
+    meta: dict, lang: str = "fr", videos: dict[str, str] | None = None
+) -> str:
     """Rend la liste complète des labs (toutes sections), dans la langue voulue."""
     lines = []
     total_labs = sum(len(s["labs"]) for s in meta["sections"])
@@ -139,7 +184,7 @@ def render_labs_list(meta: dict, lang: str = "fr") -> str:
                      f"(source de vérité : [`meta.yml`](./meta.yml)).")
     lines.append("")
     for section in meta["sections"]:
-        lines.extend(render_section(section, lang))
+        lines.extend(render_section(section, lang, videos))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -151,6 +196,15 @@ def update_readme(meta: dict, check_only: bool = False) -> bool:
     laisserait l'autre catalogue mentir en silence.
     """
     perimes: list[str] = []
+    videos = charger_videos()
+    verifier_videos(
+        videos,
+        {
+            lab_declare(lab_rel, "en")[0]
+            for section in meta["sections"]
+            for lab_rel in section["labs"]
+        },
+    )
     for nom, lang in TARGETS.items():
         chemin = REPO_ROOT / nom
         if not chemin.exists():
@@ -173,7 +227,7 @@ def update_readme(meta: dict, check_only: bool = False) -> bool:
             )
             sys.exit(1)
 
-        bloc = f"{START_MARKER}\n\n{render_labs_list(meta, lang)}\n{END_MARKER}"
+        bloc = f"{START_MARKER}\n\n{render_labs_list(meta, lang, videos)}\n{END_MARKER}"
         neuf = motif.sub(bloc, contenu)
 
         if neuf != contenu:
