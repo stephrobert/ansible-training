@@ -288,7 +288,7 @@ System preparation of the managed nodes, played by `mise run provision`.
 First contact: declarative versus imperative, installation, the CLI, configuration.
 
 - [`decouvrir-declaratif-vs-imperatif`](./labs/decouvrir/declaratif-vs-imperatif/): Declarative vs imperative: why Ansible does not drift
-- [`decouvrir-installation-ansible`](./labs/decouvrir/installation-ansible/): Ansible installation: verify your control node
+- [`decouvrir-installation-ansible`](./labs/decouvrir/installation-ansible/): Ansible installation: verify your control node ([video](https://youtu.be/bHAyjaUCpUY))
 - [`decouvrir-configuration-ansible`](./labs/decouvrir/configuration-ansible/): ansible.cfg: precedence and critical options
 - [`decouvrir-prise-en-main-cli`](./labs/decouvrir/prise-en-main-cli/): Ansible CLI: the 8 everyday commands
 
