@@ -18,5 +18,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Capture module output with register, reuse it in when and loop, create a runtime fact and persist it with cacheable: true
+          Capture module output with register, follow it across plays, build a runtime fact with set_fact and keep it with cacheable: true
       run_once: true

@@ -1,7 +1,7 @@
 ---
 id: ecrire-code-register-set-fact
 title: "register and set_fact: capture and create variables"
-description: "Capture module output with register, reuse it in when and loop, create a runtime fact and persist it with cacheable: true."
+description: "Capture module output with register, follow it across plays, build a runtime fact with set_fact and keep it with cacheable: true."
 section: ecrire-code
 level: l2
 difficulty: intermediate

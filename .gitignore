@@ -396,3 +396,6 @@ labs/roles/variables-defaults-vars/essai-*.yml
 
 # Dossier d'essai du cours ecrire-code/custom-facts (playbooks d'exercice)
 labs/ecrire-code/custom-facts/essai/
+
+# Dossier d'essai du cours ecrire-code/register-set-fact (playbooks d'exercice)
+labs/ecrire-code/register-set-fact/essai/
