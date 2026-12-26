@@ -288,7 +288,7 @@ Premiers contacts : déclaratif vs impératif, installation, CLI, configuration.
 - [`decouvrir-declaratif-vs-imperatif`](./labs/decouvrir/declaratif-vs-imperatif/) : Déclaratif vs impératif : pourquoi Ansible ne dérive pas
 - [`decouvrir-installation-ansible`](./labs/decouvrir/installation-ansible/) : Installation d'Ansible : vérifier son poste de contrôle ([vidéo](https://youtu.be/bHAyjaUCpUY))
 - [`decouvrir-configuration-ansible`](./labs/decouvrir/configuration-ansible/) : ansible.cfg : précédence et options critiques
-- [`decouvrir-prise-en-main-cli`](./labs/decouvrir/prise-en-main-cli/) : CLI Ansible : les 8 commandes du quotidien
+- [`decouvrir-prise-en-main-cli`](./labs/decouvrir/prise-en-main-cli/) : CLI Ansible : les 8 commandes du quotidien ([vidéo](https://youtu.be/vO00DvSft6c))
 
 ### Premiers pas
 
