@@ -28,6 +28,7 @@ runtime:
         web1: web1.lab
         web2: web2.lab
   default: rhce
+  session: local
 validation:
   functional: true
   security: false

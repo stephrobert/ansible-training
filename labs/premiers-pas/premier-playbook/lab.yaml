@@ -28,6 +28,7 @@ runtime:
       roles:
         db1: db1.lab
   default: rhce
+  session: local
 validation:
   functional: true
   security: false
