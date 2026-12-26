@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-26 07:56:27",
+  "genere_le": "2026-12-26 08:33:29",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -265,10 +265,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 38.5,
+      "duree_s": 54.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-26"
     },
     "ecrire-code-delegation": {
       "id": "ecrire-code-delegation",
@@ -288,11 +288,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "7/7",
-      "duree_s": 30.7,
+      "tests": "9/9",
+      "duree_s": 46.0,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "ecrire-code-failed-when-changed-when": {
       "id": "ecrire-code-failed-when-changed-when",
@@ -456,11 +456,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "4/4",
-      "duree_s": 31.4,
+      "tests": "5/5",
+      "duree_s": 36.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-26"
     },
     "ecrire-code-tags": {
       "id": "ecrire-code-tags",
