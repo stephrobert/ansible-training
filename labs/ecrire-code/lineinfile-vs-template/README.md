@@ -29,268 +29,197 @@ Choosing the wrong module leads to **two different problems**:
 - `template:` on a file you do not own → you overwrite the modifications of the
   user or of other tools.
 
-This lab demonstrates the **two modules** side by side on concrete cases.
+The exercises work on the `sauvegarde.lab` entry of `/etc/hosts` and on a
+`/etc/rapport.ini` file. The challenge uses the same gestures on other files.
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Choose** between `lineinfile:` and `template:` depending on the scenario.
-2. **Use** `lineinfile:` with `regexp:`, `line:`, `state:`, `backup:`.
-3. **Combine** the two modules: `template:` for the base, `lineinfile:` for overrides.
-4. **Identify** the threshold where `lineinfile:` becomes `blockinfile:` or `template:`.
-5. **Diagnose** a `lineinfile:` that stacks up instead of replacing (missing regex).
+1. **Add** a line with `lineinfile:` without touching the rest of the file.
+2. **Replace** a line with a `regexp:` on the part that does not change.
+3. **Generate** a whole file with `template:` from variables.
+4. **See** that a `template:` erases what another tool added.
+5. **Choose** between `lineinfile:`, `blockinfile:` and `template:`.
 
 ## 🔧 Preparation
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /etc/myapp.conf*; rm -f /etc/hosts.bak"
+ansible db1.lab -m ansible.builtin.ping
+ansible db1.lab -m ansible.builtin.command -a "cat /etc/hosts"
 ```
 
-## 📚 Exercise 1 — Simple `lineinfile:` (1 line)
+Note the lines already in `/etc/hosts`: they must all survive the exercises.
 
-```yaml
----
-- name: Demo lineinfile - 1 ligne
-  hosts: db1.lab
-  become: true
-  tasks:
-    - name: Ajouter une entree DNS dans /etc/hosts
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '^192\.168\.99\.99\s'
-        line: '192.168.99.99 mon-host.lab'
-        state: present
-        backup: true
-```
+All exercises go in `labs/ecrire-code/lineinfile-vs-template/lab.yml`, a play
+on `db1.lab` with `become: true`.
 
-**Run**:
+## 📚 Exercise 1 — Add a line with `lineinfile:`
+
+Write an `ansible.builtin.lineinfile` task that adds the line
+`192.168.99.50 sauvegarde.lab` to `/etc/hosts`, with only `path:` and `line:`.
+
+Run the playbook twice, then read the file again:
 
 ```bash
 ansible-playbook labs/ecrire-code/lineinfile-vs-template/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'cat /etc/hosts'
+ansible-playbook labs/ecrire-code/lineinfile-vs-template/lab.yml
+ansible db1.lab -m ansible.builtin.command -a "grep -n sauvegarde /etc/hosts"
 ```
 
-🔍 **Observation**: the line `192.168.99.99 mon-host.lab` is added to
-`/etc/hosts`. **The rest of the file is intact**: Ansible rewrote nothing.
+The task is `changed` then `ok`, and the line shows only once. Without
+`regexp:`, `lineinfile` looks for the **exact** line: if it exists, it does
+nothing. The other lines of the file did not move.
 
-**Re-run the playbook**: no modification (idempotent thanks to the `regexp:`).
+## 📚 Exercise 2 — Change the line: the trap without `regexp:`
 
-## 📚 Exercise 2 — `lineinfile:` with `regexp:` (modify an existing line)
-
-```yaml
-- name: Modifier la valeur de PermitRootLogin
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^#?PermitRootLogin'
-    line: 'PermitRootLogin no'
-    state: present
-    backup: true
-    validate: 'sshd -t -f %s'
-```
-
-🔍 **Observation**:
-
-- **`regexp:`** matches the **existing** line (commented or uncommented).
-- **`line:`** **replaces** it with the new value.
-- **Without `regexp:`**, Ansible **adds** a new line (and stacks up on every run).
-
-**Always** set `regexp:` when you modify an existing option. Without regexp,
-on the 2nd run you have **2 lines `PermitRootLogin no`**.
-
-## 📚 Exercise 3 — `template:` for a complete file
-
-For an **application** config file (myapp.conf), `template:` is cleaner.
-
-Create `templates/myapp.conf.j2`:
-
-```jinja
-[server]
-host = {{ server.host }}
-port = {{ server.port }}
-workers = {{ server.workers }}
-
-[database]
-url = {{ database.url }}
-pool_size = {{ database.pool_size }}
-```
-
-```yaml
-- name: Generer myapp.conf depuis template
-  ansible.builtin.template:
-    src: templates/myapp.conf.j2
-    dest: /etc/myapp.conf
-    owner: root
-    group: root
-    mode: "0644"
-    backup: true
-```
-
-🔍 **Observation**: the file is **generated completely** from the template. No
-need for 5 separate `lineinfile:` for 5 sections. Simpler maintenance.
-
-## 📚 Exercise 4 — Demonstrate the difference on the same file
-
-Suppose we want to manage `/etc/myapp.conf`, which has 6 lines:
-
-**`lineinfile:` approach (wrong choice here)**:
-
-```yaml
-- ansible.builtin.lineinfile:
-    path: /etc/myapp.conf
-    regexp: '^host'
-    line: 'host = 0.0.0.0'
-
-- ansible.builtin.lineinfile:
-    path: /etc/myapp.conf
-    regexp: '^port'
-    line: 'port = 8080'
-
-- ansible.builtin.lineinfile:
-    path: /etc/myapp.conf
-    regexp: '^workers'
-    line: 'workers = 4'
-
-# ... 3 other lineinfile for [database]
-```
-
-🔍 **Problems**:
-
-- **6 tasks** instead of 1.
-- The **`[server]`** and `[database]` sections are not managed (Ansible does not
-  understand the INI structure).
-- If an expected line is **missing** at first, `lineinfile:` **adds it at the end
-  of the file**, not in the right section!
-
-**`template:` approach (good choice)**:
-
-```yaml
-- ansible.builtin.template:
-    src: templates/myapp.conf.j2
-    dest: /etc/myapp.conf
-```
-
-→ **A single task**, structure preserved, idempotent code.
-
-## 📚 Exercise 5 — Combine the two: `template:` + `lineinfile:`
-
-Real pattern: you generate `nginx.conf` via `template:`, but you want to **add
-a line** in `/etc/sysctl.conf` (a file you do not own, managed by several tools).
-
-```yaml
-- name: Generer nginx.conf depuis template (controle complet)
-  ansible.builtin.template:
-    src: templates/nginx.conf.j2
-    dest: /etc/nginx/nginx.conf
-    validate: 'nginx -t -c %s'
-  notify: Reload nginx
-
-- name: Ajouter une ligne dans sysctl.conf (cohabitation avec d autres outils)
-  ansible.builtin.lineinfile:
-    path: /etc/sysctl.conf
-    regexp: '^net.core.somaxconn'
-    line: 'net.core.somaxconn = 4096'
-  notify: Apply sysctl
-
-handlers:
-  - name: Reload nginx
-    ansible.builtin.systemd_service:
-      name: nginx
-      state: reloaded
-
-  - name: Apply sysctl
-    ansible.builtin.command: sysctl -p
-```
-
-🔍 **Observation**: `template:` for the **app-specific** files you control;
-`lineinfile:` for the **shared** files (`/etc/hosts`,
-`/etc/sysctl.conf`, `/etc/security/limits.conf`).
-
-## 📚 Exercise 6 — The pitfall: `lineinfile:` without `regexp:` stacks up
-
-```yaml
-# ❌ Wrong: no regexp
-- ansible.builtin.lineinfile:
-    path: /tmp/lab-piege.txt
-    line: 'option = valeur'
-    create: true
-```
-
-**Run 3 times**:
+The backup server changes address. In your task, replace `192.168.99.50` with
+`192.168.99.51`, still without `regexp:`, and run again.
 
 ```bash
-for i in 1 2 3; do
-  ansible-playbook labs/ecrire-code/lineinfile-vs-template/lab.yml
-done
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'cat /tmp/lab-piege.txt'
+ansible db1.lab -m ansible.builtin.command -a "grep -n sauvegarde /etc/hosts"
 ```
 
-🔍 **Observation**: without `regexp:`, Ansible **checks whether the line already
-exists exactly**. If you change just one character (space, case), it is
-added again → **a file that grows**.
+```text
+18:192.168.99.50 sauvegarde.lab
+19:192.168.99.51 sauvegarde.lab
+```
 
-**Solution**: **always** set a `regexp:` that matches the **key** (`^option\s*=`),
-even if the full `line:` changes.
+The new line did not exist as such: `lineinfile` **added** it, and the old one
+stayed. The same name now points to two addresses. This is how a file fills
+up with duplicates: not by replaying the same line, but by changing it
+without saying which one to replace.
+
+Add a `regexp:` that matches the part that does not change, the name:
+`'\ssauvegarde\.lab$'`. Set the address to `192.168.99.52` and run again.
+
+```text
+18:192.168.99.50 sauvegarde.lab
+19:192.168.99.52 sauvegarde.lab
+```
+
+The regexp replaced one line, the **last** one it matches. The duplicate on
+line 18 is still there. To start clean, add before your task a task with the
+same `regexp:` and `state: absent`: it removes **every** matched line. Run
+twice: only one line remains, and the second run is `ok`.
+
+Then remove that `state: absent` task, or your playbook deletes and rewrites
+the line on every run.
+
+## 📚 Exercise 3 — Generate a whole file with `template:`
+
+`/etc/rapport.ini` belongs to your application: nobody else writes it. It is
+generated whole. Add these variables to the play:
 
 ```yaml
-# ✅ Good: regexp on the key
-- ansible.builtin.lineinfile:
-    path: /tmp/lab-piege.txt
-    regexp: '^option\s*='
-    line: 'option = valeur'
+  vars:
+    rapport:
+      dossier: /var/lib/rapport
+      frequence: quotidienne
 ```
 
-## 📚 Exercise 7 — When to move from `lineinfile:` to `blockinfile:`?
+Create `labs/ecrire-code/lineinfile-vs-template/templates/rapport.ini.j2`,
+which must produce:
 
-`blockinfile:` (lab 33 later) manages **a block of several lines** with
-automatic markers. When to prefer it?
+```ini
+[rapport]
+dossier = /var/lib/rapport
+frequence = quotidienne
+
+[envoi]
+destinataire = ops@example.org
+```
+
+The first two values come from the variables, with `{{ rapport.dossier }}` and
+`{{ rapport.frequence }}`. Add an `ansible.builtin.template` task with
+`src: rapport.ini.j2`, `dest: /etc/rapport.ini` and `mode: "0644"`. The module
+looks for `src` in the `templates/` folder next to the playbook.
+
+Run twice: `changed` then `ok`.
+
+## 📚 Exercise 4 — What `template:` does to an added line
+
+A colleague adds a delay to the file, with `lineinfile`:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.lineinfile -a "path=/etc/rapport.ini regexp='^delai\s*=' line='delai = 30'"
+ansible db1.lab -m ansible.builtin.command -a "cat -n /etc/rapport.ini"
+```
+
+The key was missing: `lineinfile` added it **at the end of the file**, so in
+the `[envoi]` section, whatever section was meant. The module does not know
+the INI structure.
+
+Now run your playbook again, then read the file. The `template` task is
+`changed`, and the `delai = 30` line is **gone**: the template rewrites the
+whole file on any difference. That is intended for a file you own. It is an
+incident for a shared file: on `/etc/hosts`, a template would erase the lines
+others put there.
+
+To keep this delay, add it to the template, never by hand.
+
+## 📚 Exercise 5 — Choose the module
 
 | Case | Module |
 |---|---|
-| 1 line (`option = valeur`) | `lineinfile:` |
-| 2-3 related lines (block of options) | `blockinfile:` |
-| Full owned file | `template:` |
+| One line in a file others also write (`/etc/hosts`) | `lineinfile:` |
+| A few related lines in a shared file | `blockinfile:` |
+| A file you own entirely (`/etc/rapport.ini`) | `template:` |
 
-**Rule**: if you have **3+ consecutive `lineinfile:`** on the same file,
-move to **`blockinfile:`** (1 task, markers, idempotent).
+For each of these files on `db1.lab`, write in a comment of `lab.yml` the
+module you would choose and why:
+
+- `/etc/sudoers.d/rapport`, a file you create for your application;
+- `/etc/hosts`, where you must declare three servers;
+- `/etc/ssh/sshd_config`, where you change a single directive.
 
 ## 🔍 Observations to note
 
-- **`lineinfile:`** = 1 line, **`template:`** = full file.
-- **`regexp:`** = mandatory to modify an existing line (otherwise it stacks up).
-- **`backup: true`** + **`validate:`** = safety combo on critical configs.
-- **`template:`** on an **owned** file; **`lineinfile:`** on a **shared** file.
-- **3+ consecutive `lineinfile:`** = move to `blockinfile:` (lab 33).
-- **`lineinfile:` without `regexp:`** = classic pitfall (stacks up on every change of the line).
+- **Without `regexp:`**, replaying the same line does not add it twice;
+  changing it adds it next to the old one.
+- **The `regexp:`** matches what does not change (a key, a name), not the
+  whole line.
+- **One line replaced**: the last one matched. `state: absent` removes every
+  matched line.
+- **`template:`** rewrites the whole file: anything added elsewhere is gone on
+  the next run.
 
 ## 🤔 Reflection questions
 
-1. You want to modify `/etc/sudoers` to add a rule. `lineinfile:` or
-   `template:`? Why is `validate: 'visudo -cf %s'` **critical**?
-
-2. You generate `/etc/hosts` via `template:` from a loop over `groups['all']`.
-   What is the **risk** compared to a `lineinfile:` that would just add a line?
-
-3. You have 5 lines to add in `/etc/sysctl.conf`. Compare the approaches:
-   5 `lineinfile:`, 1 `blockinfile:`, or 1 full `template:` for `/etc/sysctl.d/99-myapp.conf`.
+1. You add a rule to `/etc/sudoers` with `lineinfile:`. Why is
+   `validate: 'visudo -cf %s'` essential?
+2. You generate `/etc/hosts` with `template:` from `groups['all']`. What
+   happens to the entries another tool put there?
+3. You have five settings to put in `/etc/sysctl.conf`. Compare five
+   `lineinfile:`, one `blockinfile:` and one `template:` that generates
+   `/etc/sysctl.d/99-rapport.conf`.
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra
+validation.
 
 ## 💡 Going further
 
-- **`lineinfile: insertafter:`** / **`insertbefore:`**: position the line
-  added after/before a marker. Ex: add after `^# Custom rules` in sudoers.
-- **`replace:`** module: **multi-occurrence** substitution by regex. Different
-  from `lineinfile:`, which handles only a single line.
-- **`drop-in config` pattern**: avoid modifying `/etc/<service>.conf` (global
-  file); drop a custom file into `/etc/<service>.conf.d/99-myapp.conf`
-  via `template:`. Cleaner, more modular.
-- **`lineinfile: state: absent`** + `regexp:`: **remove** a line matching
-  the regexp. Handy for **hardening** (removing dangerous options).
+- **`insertafter:`** / **`insertbefore:`** place an added line after or before
+  a marker line, for example under `[envoi]`.
+- **`ansible.builtin.replace`** replaces **every** occurrence of a pattern in a
+  file, where `lineinfile` handles one line.
+- **Drop-in file**: rather than editing a service's global file, drop your own
+  file in its `.d/` folder with `template:`. You own that whole file without
+  touching the others.
+
+## 🧹 Cleanup
+
+```bash
+rm -f labs/ecrire-code/lineinfile-vs-template/lab.yml
+rm -f labs/ecrire-code/lineinfile-vs-template/templates/rapport.ini.j2
+dsoxlab clean ecrire-code-lineinfile-vs-template
+```
+
+`dsoxlab clean` removes the `sauvegarde.lab` lines from `/etc/hosts` and the
+`/etc/rapport.ini` file, along with what the challenge put in place.
 
 ## 🔍 Linting with `ansible-lint`
 

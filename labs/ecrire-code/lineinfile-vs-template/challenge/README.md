@@ -3,8 +3,9 @@
 ## The situation
 
 Two incidents in the same week, opposite causes. First: a `lineinfile` written
-without a `regexp` appended its entry to `/etc/hosts` on every single run —
-forty identical lines by the time anyone looked. Second: a colleague decided to
+without a `regexp` added a new line to `/etc/hosts` every time the server's
+address changed, and the old one stayed. By the time anyone looked, the same
+name pointed to four addresses. Second: a colleague decided to
 manage `/etc/hosts` with a template instead, took ownership of the entire file,
 and wiped the entries another tool had legitimately put there. Neither module
 is wrong. They answer different questions.
@@ -15,8 +16,9 @@ Your mission:
 
 1. Add a **single host entry** to `/etc/hosts` without disturbing the lines
    already there.
-2. Make that addition idempotent by **matching** the line instead of appending
-   blindly: the missing `regexp` is the entire first incident.
+2. Make that addition safe by **matching** the line to replace with a
+   `regexp:`, instead of adding a new one as soon as the line changes: the
+   missing `regexp` is the entire first incident.
 3. Generate `/etc/myapp.conf` **entirely from a template**, every value
    interpolated from structured variables.
 4. Then state the rule out loud: which of the two files you own, which one you
@@ -33,7 +35,7 @@ On **db1.lab**, demonstrate **two opposite philosophies** to manage a
 configuration file:
 
 - **`lineinfile`** = **surgical**, you touch **one line** without rewriting the
-  rest of the file (ideal for `/etc/hosts`, `/etc/sysctl.conf`, etc.).
+  rest of the file (ideal for `/etc/hosts`, a file others also write).
 - **`template`** = **full owner**, you **rewrite** the whole file
   from a Jinja2 template (ideal for configs generated in full, like a business
   `/etc/nginx/nginx.conf`).
@@ -118,7 +120,7 @@ The template must interpolate **each** value from these dicts (e.g.
 > 💡 **Pitfalls**:
 >
 > - **`lineinfile`** = modify **one line** in an existing file
->   (e.g. `/etc/hosts`, `/etc/sshd_config`). If the line is not
+>   (e.g. `/etc/hosts`, `/etc/ssh/sshd_config`). If the line is not
 >   matched by `regexp:`, it is **added** at the end.
 > - **`template`** = replace **the whole file**. Idempotent by
 >   checksum, so no drift.
@@ -154,7 +156,7 @@ dsoxlab clean ecrire-code-lineinfile-vs-template
 - **When to use `lineinfile` vs `template`?**
   - **`lineinfile`**: config managed by several sources (Ansible + another
     tool + admin), or a default config you do not control (e.g.
-    `/etc/sshd_config` shipped by the package).
+    `/etc/ssh/sshd_config` shipped by the package).
   - **`template`**: config 100% managed by Ansible (no other source of
     truth). More predictable, more testable.
 - **`blockinfile`** (lab 33): in between. Manages a **block** delimited by
