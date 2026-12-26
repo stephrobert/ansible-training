@@ -1,87 +1,81 @@
-# Lab 14a — Custom facts (`facts.d/*.fact`, ansible_local)
+# Custom facts : facts.d et ansible_local
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> Chaque lab de ce dépôt est autonome. Les VM du lab doivent répondre au ping
+> Ansible. Depuis la racine du dépôt :
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo.
+> Cinq `pong` sont attendus : `localhost` et les quatre VM. Sinon, lancez à la
+> racine du dépôt :
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Le détail est dans le [README racine](../../../README.fr.md#installation).
 
 ## 🧠 Rappel
 
-🔗 [**Custom facts Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/custom-facts/)
+🔗 [**Custom facts Ansible : facts.d/*.fact, INI vs script Bash, ansible_local**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/custom-facts/)
 
-Les **facts standards** (`ansible_distribution`, `ansible_default_ipv4`, etc.) sont collectés par le module **`setup`** au début de chaque play. Les **custom facts** étendent ce mécanisme : on dépose un script (Bash, Python ou JSON/INI statique) dans **`/etc/ansible/facts.d/<nom>.fact`** sur la cible, et Ansible le lit à chaque `gather_facts` et expose le résultat sous **`ansible_local.<nom>`**.
-
-**Cas d'usage** : tagger un hôte avec son **rôle métier** (`web`, `db`, `cache`), exposer des données spécifiques à l'application (version déployée, hash du dernier déploiement), centraliser des informations propriétaires.
+Un custom fact est un fichier `.fact` que vous déposez sur la machine, dans
+`/etc/ansible/facts.d/`. À chaque collecte, Ansible le relit et range son
+contenu sous `ansible_local`. Le mode du fichier décide de ce qu'il en fait :
+en `0644`, il **lit** le fichier, qui doit être en INI ou en JSON ; en `0755`,
+il **l'exécute** et lit ce que le script affiche.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Déposer** un custom fact statique au format **INI** dans `/etc/ansible/facts.d/`.
-2. **Déposer** un custom fact dynamique (script Bash exécutable retournant du **JSON**).
-3. **Lire** un custom fact via `ansible_local.<nom>` dans un playbook.
-4. **Filtrer** la sortie de `setup` pour ne garder que les `ansible_local`.
-5. **Comprendre** quand utiliser custom facts vs `set_fact` vs `host_vars`.
+1. **Déposer** un custom fact INI et le relire avec `filter=ansible_local`.
+2. **Relire** un fact dans le play qui vient de le déposer.
+3. **Écrire** un script de fact qui affiche du JSON, et lui donner le bon
+   mode.
+4. **Lire** un fact dont le nom contient un tiret.
+5. **Reconnaître** un fichier qu'Ansible ne sait pas lire.
+6. **Ne collecter que** les custom facts avec `gather_subset:`.
 
 ## 🔧 Préparation
 
+Les exercices déposent des fichiers dans `/etc/ansible/facts.d/` sur
+**db1.lab**. Placez-vous à la racine du dépôt, vérifiez que la machine
+répond, puis créez le dossier de travail du cours :
+
 ```bash
 cd $ANSIBLE_TRAINING
-ansible all -m ansible.builtin.ping
-ansible db1.lab -b -m ansible.builtin.file -a "path=/etc/ansible/facts.d state=absent" 2>&1 | tail -2
-ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/lab14a-custom-facts.txt state=absent" 2>&1 | tail -2
+ansible db1.lab -m ansible.builtin.ping
+mkdir -p labs/ecrire-code/custom-facts/essai
 ```
 
-## ⚙️ Arborescence cible
+Le `ansible.cfg` du dépôt garde les facts **en cache pendant 2 heures**. Tant
+que le cache est valable, Ansible ne recollecte pas et la tâche
+`Gathering Facts` n'apparaît pas. L'option `--flush-cache` vide le cache au
+lancement.
 
-```text
-labs/ecrire-code/custom-facts/
-├── README.md                       ← ce fichier (tuto guidé)
-└── challenge/
-    ├── README.md                   ← consigne du challenge
-    └── tests/
-        └── test_custom_facts.py    ← tests pytest+testinfra
-```
+## 📚 Exercice 1 : un custom fact INI
 
-L'apprenant écrit lui-même `lab.yml` et `challenge/solution.yml`.
-
-## 📚 Exercice 1 — Custom fact INI statique
-
-Créer un fichier INI sur la cible. Format reconnu par Ansible :
-
-```ini
-; /etc/ansible/facts.d/server.fact (sur db1.lab)
-[meta]
-role = database
-environment = production
-managed_by = ansible
-
-[deployment]
-version = 1.4.2
-deployed_on = 2026-04-27
-```
-
-Via Ansible (depuis le control node) :
+Créez `labs/ecrire-code/custom-facts/essai/deposer-ini.yml` :
 
 ```yaml
 ---
-- hosts: db1.lab
+- name: Déposer un custom fact INI
+  hosts: db1.lab
   become: true
   gather_facts: false
   tasks:
-    - name: Créer /etc/ansible/facts.d/
+    - name: Créer /etc/ansible/facts.d
       ansible.builtin.file:
         path: /etc/ansible/facts.d
         state: directory
         mode: "0755"
 
-    - name: Déposer le custom fact INI
+    - name: Déposer server.fact
       ansible.builtin.copy:
         dest: /etc/ansible/facts.d/server.fact
         mode: "0644"
@@ -89,175 +83,466 @@ Via Ansible (depuis le control node) :
           [meta]
           role = database
           environment = production
-          managed_by = ansible
 
           [deployment]
           version = 1.4.2
-          deployed_on = 2026-04-27
 ```
-
-Lancer :
 
 ```bash
-ansible-playbook labs/ecrire-code/custom-facts/lab.yml
+ansible-playbook labs/ecrire-code/custom-facts/essai/deposer-ini.yml
 ```
 
-🔍 **Observation** : **`/etc/ansible/facts.d/`** est le chemin par défaut. Format `.fact`. Ansible lit le fichier au prochain `gather_facts: true` (ou `setup` ad-hoc).
+Affichez maintenant les seuls custom facts de db1, avec le module `setup` et
+son filtre. Écrivez la commande vous-même.
 
-## 📚 Exercice 2 — Lire le custom fact
+<details><summary>Réponse</summary>
 
 ```bash
 ansible db1.lab -m ansible.builtin.setup -a "filter=ansible_local"
 ```
 
-Sortie :
-
-```yaml
+```text
 db1.lab | SUCCESS => {
     "ansible_facts": {
         "ansible_local": {
             "server": {
                 "deployment": {
-                    "deployed_on": "2026-04-27",
                     "version": "1.4.2"
                 },
                 "meta": {
                     "environment": "production",
-                    "managed_by": "ansible",
                     "role": "database"
                 }
             }
-        },
-        "discovered_interpreter_python": "/usr/bin/python3"
+        }
     },
     "changed": false
 }
 ```
 
-🔍 **Observation cruciale** : la structure est **`ansible_local.<nom_fichier_sans_.fact>.<section>.<clé>`**. Le nom de fichier `server.fact` produit `ansible_local.server`, les sections INI deviennent des sous-clés. **Filter `ansible_local`** isole les custom facts.
+Le nom du fichier sans `.fact` devient la clé `server`, et chaque section INI
+devient une clé en dessous. Le chemin complet se lit
+`ansible_local.server.meta.role`. Les valeurs d'un fichier INI sont toujours
+des chaînes : `"1.4.2"`.
 
-## 📚 Exercice 3 — Utiliser le fact dans un playbook
+</details>
+
+## 📚 Exercice 2 : relire dans le même play
+
+Créez `labs/ecrire-code/custom-facts/essai/meme-play.yml`. Le play affiche la
+même valeur trois fois : avant le dépôt, juste après, puis après une tâche
+`setup` :
 
 ```yaml
-- hosts: db1.lab
-  gather_facts: true               # ← obligatoire pour collecter ansible_local
+---
+- name: Déposer un fact puis le lire dans le même play
+  hosts: db1.lab
+  become: true
   tasks:
-    - name: Déposer un fichier paramétré par le custom fact
+    - name: Valeur avant le dépôt
+      ansible.builtin.debug:
+        msg: "avant : {{ ansible_local.couleur.meta.teinte | default('ABSENT') }}"
+
+    - name: Déposer couleur.fact
       ansible.builtin.copy:
-        dest: /tmp/lab14a-custom-facts.txt
-        content: |
-          Hostname: {{ inventory_hostname }}
-          Role: {{ ansible_local.server.meta.role }}
-          Env: {{ ansible_local.server.meta.environment }}
-          Deployment version: {{ ansible_local.server.deployment.version }}
+        dest: /etc/ansible/facts.d/couleur.fact
         mode: "0644"
+        content: |
+          [meta]
+          teinte = bleu
+
+    - name: Valeur après le dépôt
+      ansible.builtin.debug:
+        msg: "après dépôt : {{ ansible_local.couleur.meta.teinte | default('ABSENT') }}"
+
+    - name: Relire les facts
+      ansible.builtin.setup:
+
+    - name: Valeur après setup
+      ansible.builtin.debug:
+        msg: "après setup : {{ ansible_local.couleur.meta.teinte | default('ABSENT') }}"
 ```
 
-Sortie sur db1.lab :
+Le filtre `default('ABSENT')` affiche ce texte quand la valeur manque, au lieu
+de faire échouer la tâche. **Avant de lancer**, prédisez les trois valeurs :
+
+```bash
+ansible-playbook labs/ecrire-code/custom-facts/essai/meme-play.yml --flush-cache
+```
+
+<details><summary>Réponse</summary>
 
 ```text
-Hostname: db1.lab
-Role: database
-Env: production
-Deployment version: 1.4.2
-```
-
-🔍 **Observation** : **`gather_facts: true`** (default `true` sauf si désactivé) est **obligatoire**. Sinon `ansible_local` est vide. Pour économiser le temps de gather sur les autres facts : **`gather_subset: '!all,local'`** ne collecte que les `ansible_local`.
-
-## 📚 Exercice 4 — Custom fact dynamique (script Bash → JSON)
-
-Créer un script exécutable qui retourne du JSON :
-
-```bash
-# /etc/ansible/facts.d/uptime.fact (mode 0755, exécutable)
-#!/bin/bash
-cat <<EOF
-{
-  "uptime_seconds": $(awk '{print int($1)}' /proc/uptime),
-  "load_1min": "$(awk '{print $1}' /proc/loadavg)",
-  "kernel": "$(uname -r)"
+TASK [Valeur avant le dépôt] ***************************************************
+ok: [db1.lab] => {
+    "msg": "avant : ABSENT"
 }
-EOF
+
+TASK [Déposer couleur.fact] ****************************************************
+changed: [db1.lab]
+
+TASK [Valeur après le dépôt] ***************************************************
+ok: [db1.lab] => {
+    "msg": "après dépôt : ABSENT"
+}
+
+TASK [Relire les facts] ********************************************************
+ok: [db1.lab]
+
+TASK [Valeur après setup] ******************************************************
+ok: [db1.lab] => {
+    "msg": "après setup : bleu"
+}
 ```
 
-Via Ansible :
+La collecte du début de play a eu lieu avant le dépôt. Déposer le fichier ne
+change pas les facts déjà en mémoire : il faut une nouvelle collecte, ici la
+tâche `ansible.builtin.setup` sans argument.
+
+</details>
+
+Relancez **sans** `--flush-cache`. **Avant de lancer**, prédisez les trois
+valeurs.
+
+<details><summary>Réponse</summary>
+
+```text
+ok: [db1.lab] => {
+    "msg": "avant : bleu"
+}
+...
+ok: [db1.lab] => {
+    "msg": "après dépôt : bleu"
+}
+...
+ok: [db1.lab] => {
+    "msg": "après setup : bleu"
+}
+```
+
+Les trois valeurs sont `bleu` : le fichier est déjà sur db1, et le cache a
+gardé les facts relus par `setup` au lancement précédent. Un playbook qui
+oublie la tâche `setup` peut donc marcher au deuxième lancement et échouer sur
+une machine neuve. Testez avec `--flush-cache`.
+
+</details>
+
+## 📚 Exercice 3 : un script de fact
+
+Un custom fact peut être un script. Ansible l'exécute et lit ce qu'il affiche,
+du JSON le plus souvent. Créez
+`labs/ecrire-code/custom-facts/essai/deposer-script.yml` :
 
 ```yaml
-- name: Déposer le custom fact dynamique
-  ansible.builtin.copy:
-    dest: /etc/ansible/facts.d/uptime.fact
-    mode: "0755"                     # ← exécutable
-    content: |
-      #!/bin/bash
-      cat <<EOF
-      {
-        "uptime_seconds": $(awk '{print int($1)}' /proc/uptime),
-        "load_1min": "$(awk '{print $1}' /proc/loadavg)",
-        "kernel": "$(uname -r)"
-      }
-      EOF
+---
+- name: Déposer un custom fact dynamique
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Déposer machine.fact
+      ansible.builtin.copy:
+        dest: /etc/ansible/facts.d/machine.fact
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          ???
 ```
 
-Vérifier :
+Remplacez `???` par un script qui affiche un objet JSON à deux clés :
+`nom`, le nom court de la machine (`hostname -s`), et `processeurs`, le nombre
+de processeurs (`nproc`), **sous forme de nombre**. Un heredoc fait l'affaire :
+`cat <<FIN` affiche tout le texte jusqu'à la ligne `FIN`, en remplaçant chaque
+`$(commande)` par sa sortie.
+
+Lancez le playbook, puis affichez les custom facts de db1.
+
+<details><summary>Réponse</summary>
+
+```yaml
+        content: |
+          #!/bin/bash
+          cat <<FIN
+          {
+            "nom": "$(hostname -s)",
+            "processeurs": $(nproc)
+          }
+          FIN
+```
 
 ```bash
+ansible-playbook labs/ecrire-code/custom-facts/essai/deposer-script.yml
 ansible db1.lab -m ansible.builtin.setup -a "filter=ansible_local"
 ```
 
+```text
+        "ansible_local": {
+            "couleur": {
+                "meta": {
+                    "teinte": "bleu"
+                }
+            },
+            "machine": {
+                "nom": "db1",
+                "processeurs": 1
+            },
+            "server": {
+                ...
+            }
+        }
+```
+
+`"db1"` est entre guillemets dans le JSON : c'est une chaîne. `$(nproc)` est
+laissé sans guillemets : `processeurs` est un nombre.
+
+</details>
+
+Passez maintenant `mode: "0755"` à `mode: "0644"` dans le playbook, relancez,
+puis affichez de nouveau les custom facts. **Avant de lancer**, prédisez ce
+que devient `machine`.
+
+<details><summary>Réponse</summary>
+
+```text
+[WARNING]: error loading facts as JSON or ini - please check content: /etc/ansible/facts.d/machine.fact
+db1.lab | SUCCESS => {
+    "ansible_facts": {
+        "ansible_local": {
+            ...
+            "machine": "error loading facts as JSON or ini - please check content: /etc/ansible/facts.d/machine.fact",
+            ...
+```
+
+En `0644`, Ansible ne lance plus le script : il essaie de lire son texte comme
+de l'INI ou du JSON, et n'y arrive pas. La collecte réussit quand même, et la
+valeur de `machine` devient ce message d'erreur. C'est la tâche qui lira
+`ansible_local.machine.nom` qui échouera. Un fichier INI, lui, reste en
+`0644` : en `0755`, Ansible essaierait de l'exécuter.
+
+</details>
+
+Remettez `mode: "0755"` et relancez le playbook avant de continuer.
+
+## 📚 Exercice 4 : un tiret dans le nom
+
+Créez `labs/ecrire-code/custom-facts/essai/tiret.yml` :
+
 ```yaml
-"ansible_local": {
-    "server": { ... },
-    "uptime": {
-        "kernel": "5.14.0-...",
-        "load_1min": "0.05",
-        "uptime_seconds": 3242
-    }
+---
+- name: Lire un fact dont le nom porte un tiret
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Déposer mon-app.fact
+      ansible.builtin.copy:
+        dest: /etc/ansible/facts.d/mon-app.fact
+        mode: "0644"
+        content: |
+          [release]
+          tag = v3.1
+
+    - name: Relire les facts
+      ansible.builtin.setup:
+
+    - name: Afficher le tag
+      ansible.builtin.debug:
+        msg: "tag : {{ ansible_local.mon-app.release.tag }}"
+```
+
+```bash
+ansible-playbook labs/ecrire-code/custom-facts/essai/tiret.yml
+```
+
+<details><summary>Réponse</summary>
+
+```text
+TASK [Afficher le tag] *********************************************************
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': object of type 'dict' has no attribute 'mon'
+```
+
+Dans `ansible_local.mon-app`, le tiret est lu comme une soustraction :
+Ansible cherche une clé `mon`, puis voudrait lui retirer `app`.
+
+</details>
+
+Corrigez l'expression pour lire la clé `mon-app` entre crochets, puis
+relancez.
+
+<details><summary>Réponse</summary>
+
+```yaml
+        msg: "tag : {{ ansible_local['mon-app'].release.tag }}"
+```
+
+```text
+TASK [Afficher le tag] *********************************************************
+ok: [db1.lab] => {
+    "msg": "tag : v3.1"
 }
 ```
 
-🔍 **Observation** : Ansible **détecte automatiquement** si le fichier est exécutable (bit `+x`). Si oui, il l'exécute et parse la sortie comme JSON. Permet des facts **dynamiques** (uptime, load, statut d'un service local). Format alternatif accepté : YAML, INI. Le script peut être en Python, Perl, n'importe quel langage.
+Entre crochets et guillemets, le nom est une chaîne, tiret compris. La suite
+du chemin reprend la notation pointée.
 
-## 📚 Exercice 5 — Custom facts vs `set_fact` vs `host_vars`
+</details>
 
-| Mécanisme | Stockage | Persistance | Cas d'usage |
-|-----------|----------|-------------|-------------|
-| **Custom fact** (`facts.d/*.fact`) | Sur la cible | **Persistant** entre runs | Tag métier, rôle, version déployée |
-| **`set_fact`** | En mémoire pendant le play | Détruit en fin de play | Calcul intermédiaire dans un playbook |
-| **`host_vars/<host>.yml`** | Sur le control node (Git) | Versionné dans le repo | Config statique connue à l'avance |
-| **Inventaire dynamique** | Source externe (Cloud, DB) | Re-collecté à chaque run | Cloud, K8s, NetBox, infra dynamique |
+## 📚 Exercice 5 : un fichier qu'Ansible ne sait pas lire
 
-🔍 **Observation** : custom facts = **vérité côté cible** (la machine sait elle-même son rôle). `host_vars` = **vérité côté gestion** (le repo Git sait). Les deux peuvent coexister.
+Créez `labs/ecrire-code/custom-facts/essai/yaml.yml`, qui dépose un fichier
+écrit en YAML :
+
+```yaml
+---
+- name: Déposer un fact au format YAML
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Déposer reseau.fact
+      ansible.builtin.copy:
+        dest: /etc/ansible/facts.d/reseau.fact
+        mode: "0644"
+        content: |
+          vlan: 120
+          passerelle: 10.10.20.1
+```
+
+Lancez-le, puis affichez les custom facts. **Avant de lancer**, prédisez la
+valeur de `reseau`.
+
+<details><summary>Réponse</summary>
+
+```bash
+ansible-playbook labs/ecrire-code/custom-facts/essai/yaml.yml
+ansible db1.lab -m ansible.builtin.setup -a "filter=ansible_local"
+```
+
+```text
+[WARNING]: error loading facts as JSON or ini - please check content: /etc/ansible/facts.d/reseau.fact
+...
+            "reseau": "error loading facts as JSON or ini - please check content: /etc/ansible/facts.d/reseau.fact",
+```
+
+Un fichier statique doit être en INI ou en JSON : le YAML n'est pas reconnu.
+Le symptôme est le même que pour un script en `0644`. Devant ce message,
+vérifiez le mode du fichier, puis son format.
+
+</details>
+
+Retirez ce fichier avant de continuer :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.file -a "path=/etc/ansible/facts.d/reseau.fact state=absent"
+```
+
+## 📚 Exercice 6 : ne collecter que les custom facts
+
+Créez `labs/ecrire-code/custom-facts/essai/local-seul.yml` :
+
+```yaml
+---
+- name: Ne collecter que les custom facts
+  hosts: db1.lab
+  gather_subset:
+    - "!all"
+    - "!min"
+    - local
+  tasks:
+    - name: Ce qui a été collecté
+      ansible.builtin.debug:
+        msg:
+          - "custom facts : {{ ansible_local | list }}"
+          - "systeme : {{ ansible_facts['distribution'] | default('non collecté') }}"
+```
+
+Le filtre `list` donne les noms des clés de `ansible_local`. **Avant de
+lancer**, prédisez les deux lignes.
+
+```bash
+ansible-playbook labs/ecrire-code/custom-facts/essai/local-seul.yml --flush-cache
+```
+
+<details><summary>Réponse</summary>
+
+```text
+ok: [db1.lab] => {
+    "msg": [
+        "custom facts : ['couleur', 'machine', 'mon-app', 'server']",
+        "systeme : non collecté"
+    ]
+}
+```
+
+Le sous-ensemble `local` ne ramène que les custom facts. `!min` écarte le
+socle, dont la distribution.
+
+</details>
+
+## 🧹 Nettoyage
+
+Retirez les custom facts déposés par le cours, puis le dossier de travail :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.file -a "path=/etc/ansible/facts.d state=absent"
+rm -r labs/ecrire-code/custom-facts/essai
+```
 
 ## 🔍 Observations à noter
 
-- **`/etc/ansible/facts.d/<nom>.fact`** = chemin par défaut.
-- **Format** : INI, JSON, YAML statique **OU** script exécutable retournant du JSON/YAML.
-- **Lecture** : `ansible_local.<nom>.<section>.<clé>` après `gather_facts: true`.
-- **`ansible -m setup -a "filter=ansible_local"`** isole les custom facts.
-- **Bit exécutable** (`mode: 0755`) → Ansible exécute le script. Sinon le lit comme statique.
-- **Pas testé directement** à l'EX294 mais utile en prod.
+- Un custom fact vit sur la machine, dans `/etc/ansible/facts.d/<nom>.fact`,
+  et se lit `ansible_local.<nom>.<section>.<clé>`.
+- En `0644`, Ansible lit le fichier (INI ou JSON). En `0755`, il l'exécute et
+  lit ce que le script affiche.
+- Un fichier mal lu ne fait pas échouer la collecte : sa valeur devient le
+  message `error loading facts as JSON or ini`.
+- Un fact déposé pendant le play n'est visible qu'après une nouvelle tâche
+  `ansible.builtin.setup`. Le cache peut cacher cet oubli.
+- Un nom avec un tiret se lit entre crochets : `ansible_local['mon-app']`.
 
 ## 🤔 Questions de réflexion
 
-1. Que se passe-t-il si **deux fichiers** dans `/etc/ansible/facts.d/` ont le même nom de section ?
-2. Pourquoi placer un script de fact **exécutable en mode 0755** plutôt que 0644 ?
-3. Comment **désactiver temporairement** la collecte des custom facts ? (Indice : `gather_subset: '!local'`).
-4. Quel **risque sécurité** d'avoir un script exécutable dans `facts.d/` writable par un user non-root ?
+1. Où ranger la version de l'application installée sur une machine : dans un
+   custom fact, dans `host_vars/`, ou avec `set_fact` ?
+
+   <details><summary>Réponse</summary>
+
+   Dans un custom fact, si c'est la machine qui sait quelle version elle
+   porte : la valeur reste sur la machine d'une exécution à l'autre.
+   `host_vars/` convient à une valeur que vous décidez à l'avance et
+   versionnez dans le dépôt. `set_fact` ne dure que le temps de l'exécution
+   en cours.
+
+   </details>
+
+2. Un script de fact est déposé dans un dossier où un utilisateur ordinaire
+   peut écrire. Quel est le risque ?
+
+   <details><summary>Réponse</summary>
+
+   La collecte des facts se fait souvent avec `become: true`. Cet utilisateur
+   pourrait remplacer le script, qu'Ansible exécuterait alors en root. Le
+   dossier et les scripts doivent appartenir à root.
+
+   </details>
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) — déposer un custom fact INI **et** un custom fact script Bash, lire les deux dans un playbook qui dépose un fichier preuve.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md).
 
 ## 💡 Pour aller plus loin
 
-- **Custom path** : `/etc/ansible/facts.d/` est le défaut. Modifier avec `ansible.builtin.setup -a "fact_path=/custom/path"`.
-- **Caching** : combiner custom facts + `fact_caching = jsonfile` dans `ansible.cfg` pour éviter de re-collecter à chaque run.
-- **Module `set_fact: cacheable: true`** : alternative pour persister un fact côté cache (pas côté cible).
-- **Lab 14** : facts standards et magic vars (prérequis).
+- **Un autre dossier** : le module `setup` accepte `fact_path:` pour lire les
+  custom facts ailleurs que dans `/etc/ansible/facts.d/`.
 
 ## 🔍 Linter avec `ansible-lint`
 
+Avant de lancer `dsoxlab check`, passez votre solution au linter :
+
 ```bash
-ansible-lint labs/ecrire-code/custom-facts/lab.yml
-ansible-lint --profile production labs/ecrire-code/custom-facts/challenge/solution.yml
+ansible-lint labs/ecrire-code/custom-facts/challenge/solution.yml
 ```
+
+Le fichier `.ansible-lint` à la racine du dépôt impose le profil
+`production`. Le linter vérifie notamment les noms de modules complets
+(FQCN), un `name:` sur chaque tâche et les modes de fichier écrits en chaîne.

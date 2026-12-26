@@ -20,107 +20,79 @@ Votre mission :
 3. Y ajouter l'**adresse IP de web1.lab** via `hostvars`, depuis un play qui
    tourne sur db1.
 4. S'assurer que les facts de web1 existent avant de les lire : `hostvars` ne
-   porte que ce qui a déjà été collecté. Puis réduire le coût de la collecte
-   avec `gather_subset`.
+   porte que ce qui a déjà été collecté. Le play qui collecte web1 limite sa
+   collecte au sous-ensemble `network` avec `gather_subset`.
 
-La méthode complète est dans le guide compagnon :
+Le cours du lab fait pratiquer chaque expression dont vous avez besoin. Le
+guide compagnon les explique :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/facts-magic-vars/
 
-## 🎯 Challenge — Synthèse des facts via `hostvars`
+## 🎯 Challenge : synthèse des facts via `hostvars`
 
 ### ✅ Objectif
 
-Écrire `challenge/solution.yml` qui sur **db1.lab** pose un fichier
-`/tmp/facts-summary.txt` contenant 5 informations agrégées **depuis 2 hôtes
-différents** : facts locaux de db1 + IP de web1 lue via `hostvars`.
+Écrire `challenge/solution.yml`, un playbook en **deux plays** :
 
-Contenu attendu :
+1. un premier play sur **web1.lab**, sans tâche, qui collecte ses facts en se
+   limitant au sous-ensemble `network` ;
+2. un second play sur **db1.lab** qui écrit `/tmp/facts-summary.txt`.
+
+Le fichier contient exactement ces cinq lignes, dans cet ordre :
 
 ```text
 db1_hostname=db1.lab
 db1_os=AlmaLinux
 db1_memory=<entier>
 webservers_count=2
-web1_ip=<IPv4 réelle de web1, lue depuis ses facts>
+web1_ip=<IPv4 réelle de web1, lue dans ses facts>
 ```
 
-### 🧩 Pièce-clé : `hostvars`
+Aucune valeur n'est écrite en dur : chacune vient d'un fact, d'une variable
+magique ou de `hostvars`.
 
-`hostvars` est un dictionnaire **global** qui contient les variables (et facts)
-de **tous** les hôtes que Ansible a déjà *gathered* dans le run courant.
+### 🧩 Bloqué ?
 
-> ⚠️ **Pour lire `hostvars['web1.lab'].ansible_default_ipv4.address`**, il faut
-> que web1 ait été **gathered au préalable**. Sinon, `hostvars['web1.lab']`
-> ne contient que les vars statiques de l'inventaire — pas les facts.
-
-### 🧩 Pattern à utiliser : 2 plays
-
-Le solution.yml contient **deux plays consécutifs** :
-
-```yaml
----
-# Play 1 : pre-gather sur web1 (rend ses facts visibles dans hostvars)
-- name: Pre-gather web1
-  hosts: web1.lab
-  gather_facts: true
-  tasks: []
-
-# Play 2 : synthèse sur db1
-- name: Synthèse sur db1
-  hosts: db1.lab
-  become: true
-  gather_facts: true
-  tasks:
-    - name: Poser /tmp/facts-summary.txt
-      ansible.builtin.copy:
-        dest: /tmp/facts-summary.txt
-        mode: "0644"
-        content: |
-          db1_hostname={{ ??? }}
-          db1_os={{ ??? }}
-          db1_memory={{ ??? }}
-          webservers_count={{ ??? }}
-          web1_ip={{ ??? }}
+```bash
+dsoxlab hint ecrire-code-facts-magic-vars
 ```
 
-### 🧩 Variables magiques à utiliser
-
-| Champ | Variable Ansible |
-| --- | --- |
-| `db1_hostname` | `inventory_hostname` (variable magique, le nom court depuis l'inventaire) |
-| `db1_os` | `ansible_distribution` (fact, ex: `AlmaLinux`) |
-| `db1_memory` | `ansible_memtotal_mb` (fact, entier) |
-| `webservers_count` | `groups['webservers'] \| length` (variable magique : liste des hôtes du groupe) |
-| `web1_ip` | `hostvars['web1.lab'].ansible_default_ipv4.address` |
-
-> 💡 **Pièges** :
->
-> - **`gather_facts: true`** obligatoire pour utiliser `ansible_*`. S'il
->   est `false`, les facts sont absents et le templating crash sur
->   `'ansible_distribution' is undefined`.
-> - **`hostvars[...]`** : pour accéder aux facts d'un autre hôte, l'autre
->   hôte doit déjà avoir gather_facts. Si pas dans le play actuel,
->   utiliser `delegate_to: <hôte>` + `delegate_facts: true` au préalable.
-> - **`groups[]`** retourne une **liste**, pas un dict. `length` filtre
->   pour compter, `[0]` pour prendre le premier.
-> - **`ansible_default_ipv4.address`** vs `ansible_all_ipv4_addresses` :
->   le premier est l'IP de la route par défaut, le second la liste
->   complète. Choisir selon le contexte.
+Les indices sont progressifs et **coûtent des points** : le premier oriente, le
+dernier débloque.
 
 ### 🚀 Lancement
 
 ```bash
 ansible-playbook labs/ecrire-code/facts-magic-vars/challenge/solution.yml
+```
+
+```bash
 ansible db1.lab -m ansible.builtin.command -a "cat /tmp/facts-summary.txt"
 ```
 
-🔍 Vérifiez que les 5 lignes sont présentes avec les bonnes valeurs.
+Vérifiez que les cinq lignes sont présentes, avec les bonnes valeurs.
+
+> 💡 **Pièges** :
+>
+> - **Le cache de facts du dépôt.** `ansible.cfg` garde les facts pendant
+>   2 heures. Un playbook sans le play qui collecte web1 peut donc marcher chez
+>   vous, avec les facts d'une exécution précédente, et échouer ailleurs.
+>   Rejouez avec `--flush-cache` pour partir d'un cache vide.
+> - **`gather_facts: false`** sur le play de db1 : ses facts n'existent plus,
+>   sauf ceux que le cache aurait gardés.
+> - **L'ancienne écriture** `ansible_distribution` marche encore, mais
+>   affiche un avertissement de dépréciation. Écrivez `ansible_facts['...']`.
 
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/facts-magic-vars/challenge/tests/
+dsoxlab check ecrire-code-facts-magic-vars
 ```
+
+Les tests relisent `/tmp/facts-summary.txt` sur db1.lab et comparent l'adresse
+de web1 à celle de la machine. Ils rejouent aussi votre playbook avec un cache
+de facts vide : il doit réussir, et les facts de web1 collectés doivent porter
+l'adresse sans porter la mémoire. Enfin, le second passage ne doit rien
+changer.
 
 ### 🧹 Reset
 
@@ -130,12 +102,9 @@ dsoxlab clean ecrire-code-facts-magic-vars
 
 ### 💡 Pour aller plus loin
 
-- **Cache des facts** : si vous avez configuré un fact cache (`fact_caching:
-  jsonfile` dans `ansible.cfg` — c'est le cas dans ce repo), le pre-gather de
-  web1 n'est plus nécessaire au 2ème run, les facts sont **lus depuis le
-  cache**. Démontrez-le en supprimant le 1er play et en relançant.
-- **`magic_variables`** : `ansible_play_hosts`, `play_hosts`, `groups['all']`,
-  `inventory_hostname_short`. Inspectez-les avec `debug: var=...`.
+- **Le rôle du cache** : mettez le premier play en commentaire, puis lancez
+  le playbook deux fois, sans option puis avec `--flush-cache`. Notez ce qui
+  change, puis remettez le premier play.
 - **Lint** :
 
    ```bash
