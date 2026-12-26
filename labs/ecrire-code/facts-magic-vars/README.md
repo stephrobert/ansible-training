@@ -1,300 +1,646 @@
-# Lab 14 — Facts and magic vars (`ansible_facts`, `hostvars`)
+# Facts and magic vars: ansible_facts, hostvars
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> 💡 **Coming straight to this lab without doing the previous ones?**
+> Each lab in this repository stands on its own. The lab VMs must answer the
+> Ansible ping. From the repository root:
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
+> Five `pong` are expected: `localhost` and the four VMs. Otherwise, run at the
+> repository root:
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Details are in the [root README](../../../README.md#installation).
 
-## 🧠 Recap
+## 🧠 Reminder
 
 🔗 [**Ansible facts and magic vars: ansible_facts, gather_subset, hostvars**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/facts-magic-vars/) (in French)
 
-**Facts** are system information collected automatically by Ansible
-at the start of a play (`gather_facts: true` by default): OS, version, IP, memory,
-CPU, network interfaces, etc. **Magic vars** are variables provided by
-Ansible (not by the managed nodes): `inventory_hostname`, `groups`, `hostvars`,
-`play_hosts`, `ansible_play_batch`, `ansible_play_hosts_all`. Mastering these two
-categories lets you **make your playbooks dynamic** and **multi-host** without
-hardcoding values.
+At the start of every play, Ansible runs the `setup` module on the targeted
+machines and stores their answers in the `ansible_facts` dictionary:
+distribution, IP address, memory. **Magic vars** come from Ansible itself,
+from the inventory and the play: `inventory_hostname`, `groups`, `hostvars`.
+They exist even without fact gathering.
 
-## 🎯 Objectives
+## 🎯 Goals
 
-By the end of this lab, you will know how to:
+By the end of this lab, you will be able to:
 
-1. **Read** the most useful system facts (`ansible_distribution`, `ansible_default_ipv4`).
-2. **Use** the magic vars (`inventory_hostname`, `groups`, `hostvars`).
-3. **Access** another host's facts via `hostvars['<hostname>']`.
-4. **Limit** the collection with `gather_subset:` to gain performance.
-5. **Disable** `gather_facts:` when the facts are not needed.
+1. **Display** a machine's facts with the `setup` module and its filter.
+2. **Read** a fact with `ansible_facts['...']` and recognise the old syntax.
+3. **Use** `inventory_hostname` and `groups`.
+4. **Read** another machine's facts with `hostvars`, and fix the playbook that
+   fails because nothing was gathered.
+5. **Limit** fact gathering with `gather_subset:`.
+6. **Predict** what `gather_facts: false` changes, with and without the cache.
+7. **Tell** `ansible_play_batch` from `ansible_play_hosts`.
 
 ## 🔧 Preparation
 
+The exercises target **web1.lab**, **web2.lab** and **db1.lab**, and write
+nothing there: they display values with `debug`. Go to the repository root,
+check that the machines answer, then create the course working directory:
+
 ```bash
 cd $ANSIBLE_TRAINING
-ansible all -m ping
+ansible web1.lab:web2.lab:db1.lab -m ansible.builtin.ping
+mkdir -p labs/ecrire-code/facts-magic-vars/essai
 ```
 
-## 📚 Exercise 1 — See all the facts (curiosity)
+The repository's `ansible.cfg` keeps facts **in a cache for 2 hours**
+(`gathering = smart` and `fact_caching = jsonfile`). While the cache is valid,
+Ansible does not gather again, and the `Gathering Facts` task does not appear
+in the output. The `--flush-cache` option empties the cache at start-up:
+several exercises use it to start from scratch.
 
-Run `setup` ad-hoc to explore:
+## 📚 Exercise 1: what the machine answers
+
+Display web1's facts whose name starts with `ansible_distribution`:
 
 ```bash
-ansible web1.lab -m ansible.builtin.setup | less
+ansible web1.lab -m ansible.builtin.setup -a "filter=ansible_distribution*"
 ```
 
-🔍 **Observation**: huge output! Each managed node returns **300-500 facts**.
-The most useful:
+**Before running it**, predict one thing: will `ansible_distribution_version`
+be a number or a string?
 
-- `ansible_distribution`, `ansible_distribution_version` (`AlmaLinux`, `10.1`)
-- `ansible_default_ipv4.address` (`10.10.20.21`)
-- `ansible_memtotal_mb` (total memory in MB)
-- `ansible_processor_count` / `ansible_processor_vcpus` (CPU)
-- `ansible_hostname` / `ansible_fqdn` (short hostname / FQDN)
-- `ansible_kernel`, `ansible_architecture`
-- `ansible_interfaces` (list of network interfaces)
+<details><summary>Answer</summary>
 
-**Filter** a specific fact:
+```text
+web1.lab | SUCCESS => {
+    "ansible_facts": {
+        "ansible_distribution": "AlmaLinux",
+        "ansible_distribution_file_parsed": true,
+        "ansible_distribution_file_path": "/etc/redhat-release",
+        "ansible_distribution_file_variety": "RedHat",
+        "ansible_distribution_major_version": "9",
+        "ansible_distribution_release": "Chartreuse Bobcat",
+        "ansible_distribution_version": "9.9"
+    },
+    "changed": false
+}
+```
+
+`"9.9"` is in quotes: it is a string. To compare versions, use the `version`
+test, or `distribution_major_version` converted with `| int`.
+
+</details>
+
+Now display the facts whose name starts with `ansible_mem`. Write the command
+yourself.
+
+<details><summary>Answer</summary>
 
 ```bash
-ansible web1.lab -m ansible.builtin.setup -a "filter=ansible_default_ipv4"
+ansible web1.lab -m ansible.builtin.setup -a "filter=ansible_mem*"
 ```
 
-## 📚 Exercise 2 — Read the facts in a play
+```text
+web1.lab | SUCCESS => {
+    "ansible_facts": {
+        "ansible_memfree_mb": 450,
+        "ansible_memory_mb": {
+            ...
+        },
+        "ansible_memtotal_mb": 950
+    },
+    "changed": false
+}
+```
 
-Create `lab.yml`:
+Total memory is `ansible_memtotal_mb`, an integer in MB. Free memory changes
+from one run to the next.
+
+</details>
+
+## 📚 Exercise 2: reading a fact in a playbook
+
+Create `labs/ecrire-code/facts-magic-vars/essai/facts.yml`:
 
 ```yaml
 ---
-- name: Demo facts systeme
+- name: Lire les facts de web1
   hosts: web1.lab
-  become: true
   tasks:
-    - name: Afficher les facts cles
+    - name: Afficher quelques facts
       ansible.builtin.debug:
-        msg: |
-          host : {{ inventory_hostname }}
-          fqdn : {{ ansible_fqdn }}
-          os : {{ ansible_distribution }} {{ ansible_distribution_version }}
-          kernel : {{ ansible_kernel }}
-          memoire : {{ ansible_memtotal_mb }} MB
-          cpu : {{ ansible_processor_vcpus }} vCPU
-          ipv4 : {{ ansible_default_ipv4.address }}
-          interfaces : {{ ansible_interfaces | join(', ') }}
+        msg:
+          - "systeme : {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+          - "noyau : {{ ansible_facts['kernel'] }}"
+          - "processeurs : {{ ansible_facts['processor_vcpus'] }}"
+          - "adresse : {{ ansible_facts['default_ipv4']['address'] }}"
+          - "memoire : ??? Mo"
 ```
 
-**Run it**:
+In a playbook, a fact is read **without the `ansible_` prefix**, as a key of
+`ansible_facts`. Replace `???` with the expression that displays the total
+memory seen in exercise 1, then run:
 
 ```bash
-ansible-playbook labs/ecrire-code/facts-magic-vars/lab.yml
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/facts.yml --flush-cache
 ```
 
-🔍 **Observation**: all the facts are available **without `vars:`**: Ansible collected
-them at the start of the play (`gather_facts: true` is implicit by default).
-
-## 📚 Exercise 3 — Magic vars (`inventory_hostname`, `groups`, `hostvars`)
-
-Modify `lab.yml` to use the magic vars:
+<details><summary>Answer</summary>
 
 ```yaml
-- name: Demo magic vars
-  hosts: webservers
-  tasks:
-    - name: Afficher les magic vars
-      ansible.builtin.debug:
-        msg: |
-          mon hostname (inventaire) : {{ inventory_hostname }}
-          mon hostname (managed node) : {{ ansible_hostname }}
-          membres du groupe webservers : {{ groups['webservers'] }}
-          tous les hosts du play : {{ ansible_play_hosts_all }}
-          batch courant : {{ ansible_play_batch }}
+          - "memoire : {{ ansible_facts['memtotal_mb'] }} Mo"
 ```
 
-**Run it**:
+```text
+TASK [Gathering Facts] *********************************************************
+ok: [web1.lab]
 
-```bash
-ansible-playbook labs/ecrire-code/facts-magic-vars/lab.yml
+TASK [Afficher quelques facts] *************************************************
+ok: [web1.lab] => {
+    "msg": [
+        "systeme : AlmaLinux 9.9",
+        "noyau : 5.14.0-741.27.1.el9_9.x86_64",
+        "processeurs : 1",
+        "adresse : 10.10.20.12",
+        "memoire : 950 Mo"
+    ]
+}
 ```
 
-🔍 **Observation**:
+`default_ipv4` is itself a dictionary: the keys are chained,
+`['default_ipv4']['address']`.
 
-- **`inventory_hostname`** = the name **in the inventory** (what Ansible sees). It is
-  always **`web1.lab`** here, regardless of the VM's real hostname.
-- **`ansible_hostname`** = the name **reported by the VM** (`hostname -s`). It can be
-  different (renamed machine, different FQDN, etc.).
-- **`groups['webservers']`** = list of the group's members.
-- **`ansible_play_hosts_all`** = all the hosts of the play (even those that failed).
-- **`ansible_play_batch`** = hosts of the **current batch** (useful with `serial:`).
+</details>
 
-## 📚 Exercise 4 — `hostvars`: access another host's facts
+Run the same command again **without** `--flush-cache`. Which task disappears?
 
-```yaml
-- name: Demo hostvars
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Afficher des facts d autres hotes
-      ansible.builtin.debug:
-        msg: |
-          IP de web2 : {{ hostvars['web2.lab'].ansible_default_ipv4.address | default('inconnu') }}
-          OS de db1 : {{ hostvars['db1.lab'].ansible_distribution | default('inconnu') }}
-```
+<details><summary>Answer</summary>
 
-**Run first**:
+`TASK [Gathering Facts]` no longer appears, and the recap goes from `ok=2` to
+`ok=1`. web1's facts come from the cache filled by the previous run: the
+displayed values are the same.
 
-```bash
-ansible-playbook labs/ecrire-code/facts-magic-vars/lab.yml
-```
+</details>
 
-🔍 **Observation**: depending on whether web2 and db1 have already been "fact-gathered"
-in this session, you get either the real values or `inconnu` (the `default` filter).
-
-**Why**? `hostvars` only contains facts if Ansible **has contacted** those
-hosts. In the play `hosts: web1.lab`, Ansible only gathers web1's facts.
-
-**Solution**: pre-collect the facts by running a first `hosts: all` play.
+Finally, create `labs/ecrire-code/facts-magic-vars/essai/ancien.yml`, which
+reads the same fact with the old syntax:
 
 ```yaml
 ---
-- name: Pre-gather facts pour tout le lab
-  hosts: all
-  gather_facts: true
+- name: Ancienne forme des facts
+  hosts: web1.lab
+  tasks:
+    - name: Afficher le système
+      ansible.builtin.debug:
+        msg: "systeme : {{ ansible_distribution }}"
+```
+
+```bash
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/ancien.yml
+```
+
+<details><summary>Answer</summary>
+
+```text
+[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to `True` is deprecated, top-level facts will not be auto injected after the change. This feature will be removed from ansible-core version 2.24.
+...
+Use `ansible_facts["fact_name"]` (no `ansible_` prefix) instead.
+
+ok: [web1.lab] => {
+    "msg": "systeme : AlmaLinux"
+}
+```
+
+The value is displayed, but Ansible announces that this syntax will be removed
+in ansible-core 2.24. Write `ansible_facts['distribution']`.
+
+</details>
+
+## 📚 Exercise 3: magic vars
+
+Create `labs/ecrire-code/facts-magic-vars/essai/magiques.yml`:
+
+```yaml
+---
+- name: Variables magiques
+  hosts: dbservers
+  tasks:
+    - name: Deux noms pour la même machine
+      ansible.builtin.debug:
+        msg:
+          - "inventaire : {{ inventory_hostname }}"
+          - "machine : {{ ansible_facts['hostname'] }}"
+
+    - name: Les groupes de l'inventaire
+      ansible.builtin.debug:
+        msg:
+          - "dbservers : {{ groups['dbservers'] }}"
+          - "nombre de dbservers : {{ groups['dbservers'] | length }}"
+          - "nombre total : {{ groups['all'] | length }}"
+```
+
+**Before running it**, predict the two names of the first task: are they the
+same?
+
+```bash
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/magiques.yml
+```
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Deux noms pour la même machine] ******************************************
+ok: [db1.lab] => {
+    "msg": [
+        "inventaire : db1.lab",
+        "machine : db1"
+    ]
+}
+
+TASK [Les groupes de l'inventaire] *********************************************
+ok: [db1.lab] => {
+    "msg": [
+        "dbservers : ['db1.lab']",
+        "nombre de dbservers : 1",
+        "nombre total : 5"
+    ]
+}
+```
+
+`inventory_hostname` is the name written in the inventory, `db1.lab`. The
+`hostname` fact is the name the machine gives itself, `db1`. It is
+`inventory_hostname` that serves as the key in `groups` and `hostvars`.
+
+`groups['dbservers']` is a list, and the `length` filter counts it.
+
+</details>
+
+The total is 5 although the lab has four VMs. Find the fifth host with
+`ansible-inventory --graph`.
+
+<details><summary>Answer</summary>
+
+```text
+@all:
+  |--@ungrouped:
+  |--@local:
+  |  |--localhost
+  |--@control:
+  |  |--control-node.lab
+  |--@webservers:
+  |  |--web1.lab
+  |  |--web2.lab
+  |--@dbservers:
+  |  |--db1.lab
+  ...
+```
+
+The inventory also declares `localhost`, in the `local` group.
+`groups['all']` counts every host of the inventory, even those the play does
+not target.
+
+</details>
+
+## 📚 Exercise 4: another machine's facts
+
+Create `labs/ecrire-code/facts-magic-vars/essai/voisin.yml`. The play runs on
+web2 and wants to display db1's address:
+
+```yaml
+---
+- name: Lire l'adresse d'une autre machine
+  hosts: web2.lab
+  tasks:
+    - name: Adresse de db1
+      ansible.builtin.debug:
+        msg: "db1 répond sur {{ hostvars['db1.lab']['ansible_facts']['default_ipv4']['address'] }}"
+```
+
+**Before running it**, predict the result with an empty cache:
+
+```bash
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/voisin.yml --flush-cache
+```
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Adresse de db1] **********************************************************
+[ERROR]: Task failed: Finalization of task args for 'ansible.builtin.debug' failed: Error while resolving value for 'msg': object of type 'dict' has no attribute 'default_ipv4'
+```
+
+The play only targets web2: Ansible gathered web2's facts only.
+`hostvars['db1.lab']` exists, but its `ansible_facts` are empty, hence the
+missing `default_ipv4`.
+
+</details>
+
+Fix the playbook: add, **before** the existing play, a play that targets
+`db1.lab` and holds no task (`tasks: []`). Run again with `--flush-cache`.
+
+<details><summary>Answer</summary>
+
+```yaml
+---
+- name: Collecter les facts de db1
+  hosts: db1.lab
   tasks: []
 
-- name: Vrai play qui utilise les facts d autres hotes
-  hosts: web1.lab
+- name: Lire l'adresse d'une autre machine
+  hosts: web2.lab
   tasks:
-    - name: Afficher l IP de web2 (maintenant disponible)
+    - name: Adresse de db1
       ansible.builtin.debug:
-        msg: "IP de web2 : {{ hostvars['web2.lab'].ansible_default_ipv4.address }}"
+        msg: "db1 répond sur {{ hostvars['db1.lab']['ansible_facts']['default_ipv4']['address'] }}"
 ```
 
-## 📚 Exercise 5 — `gather_subset:` to limit the collection
+```text
+PLAY [Collecter les facts de db1] **********************************************
 
-On 100 hosts, the full `gather_facts: true` takes **30+ seconds**. Often, you
-only need a fraction.
+TASK [Gathering Facts] *********************************************************
+ok: [db1.lab]
+
+PLAY [Lire l'adresse d'une autre machine] **************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [web2.lab]
+
+TASK [Adresse de db1] **********************************************************
+ok: [web2.lab] => {
+    "msg": "db1 répond sur 10.10.20.14"
+}
+```
+
+The first play has no task, but its fact gathering takes place: db1's facts
+are now in `hostvars`, for the rest of the playbook.
+
+</details>
+
+Remove the first play you just added, then run again **without**
+`--flush-cache`. **Before running it**, predict: does the task fail as it did
+the first time?
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Adresse de db1] **********************************************************
+ok: [web2.lab] => {
+    "msg": "db1 répond sur 10.10.20.14"
+}
+```
+
+The task succeeds: db1's facts come from the cache, filled by the previous
+run. The same playbook would fail on another machine, or here in two hours. A
+playbook that reads `hostvars` must gather what it reads itself. Test it with
+`--flush-cache`.
+
+</details>
+
+## 📚 Exercise 5: limiting fact gathering with `gather_subset:`
+
+Create `labs/ecrire-code/facts-magic-vars/essai/subset.yml`:
 
 ```yaml
 ---
-- name: Demo gather_subset minimaliste
+- name: Limiter la collecte
   hosts: web1.lab
-  gather_facts: true
   gather_subset:
-    - "!all"        # Do not collect everything
-    - "!min"        # Not even the minimum
-    - network       # But collect network
+    - "!all"
+    - "!min"
+    - network
   tasks:
-    - name: Verifier ce qui est collecte
+    - name: Ce qui a été collecté
       ansible.builtin.debug:
-        msg: |
-          IP : {{ ansible_default_ipv4.address | default('non collecte') }}
-          OS : {{ ansible_distribution | default('non collecte') }}
-          memoire : {{ ansible_memtotal_mb | default('non collecte') }}
+        msg:
+          - "adresse : {{ ansible_facts['default_ipv4']['address'] | default('non collecté') }}"
+          - "systeme : {{ ansible_facts['distribution'] | default('non collecté') }}"
+          - "memoire : {{ ansible_facts['memtotal_mb'] | default('non collecté') }}"
 ```
 
-**Run it**:
+The `default('non collecté')` filter displays that text ("not gathered") when
+the value is missing, instead of failing the task. **Before running it**,
+predict which of the three lines will display « non collecté »:
 
 ```bash
-ansible-playbook labs/ecrire-code/facts-magic-vars/lab.yml
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/subset.yml --flush-cache
 ```
 
-🔍 **Observation**:
+<details><summary>Answer</summary>
 
-- `ansible_default_ipv4.address` is available (`network` subset collected).
-- `ansible_distribution` and `ansible_memtotal_mb` may be **absent** if not
-  included.
+```text
+TASK [Ce qui a été collecté] ***************************************************
+ok: [web1.lab] => {
+    "msg": [
+        "adresse : 10.10.20.12",
+        "systeme : AlmaLinux",
+        "memoire : non collecté"
+    ]
+}
+```
 
-**Available subsets**: `all`, `min`, `network`, `hardware`, `virtual`, `facter`,
-`ohai`. The `!` prefix excludes.
+Only the memory is missing: it belongs to the `hardware` subset. The address
+comes from `network`. The distribution is there too: gathering `network`
+brings a few identity facts with it, such as the distribution, the kernel and
+the machine name.
 
-## 📚 Exercise 6 — Disable `gather_facts` entirely
+</details>
 
-When you **need no fact at all** (just copying a file, for example),
-`gather_facts: false` saves 1-3s per host:
+Change the `gather_subset:` list so that the memory is gathered too, without
+going back to `all`, then run again with `--flush-cache`.
+
+<details><summary>Answer</summary>
+
+```yaml
+  gather_subset:
+    - "!all"
+    - "!min"
+    - network
+    - hardware
+```
+
+```text
+ok: [web1.lab] => {
+    "msg": [
+        "adresse : 10.10.20.12",
+        "systeme : AlmaLinux",
+        "memoire : 950"
+    ]
+}
+```
+
+</details>
+
+## 📚 Exercise 6: a play without fact gathering
+
+Create `labs/ecrire-code/facts-magic-vars/essai/sans-facts.yml`:
 
 ```yaml
 ---
-- name: Play sans facts
+- name: Play sans collecte
   hosts: web1.lab
   gather_facts: false
   tasks:
-    - name: Tester un fact (devrait planter)
+    - name: Un fact et une variable magique
       ansible.builtin.debug:
-        msg: "OS : {{ ansible_distribution | default('non collecte') }}"
-
-    - name: Mais inventory_hostname marche
-      ansible.builtin.debug:
-        msg: "host inventaire : {{ inventory_hostname }}"
+        msg:
+          - "systeme : {{ ansible_facts['distribution'] | default('non collecté') }}"
+          - "inventaire : {{ inventory_hostname }}"
 ```
 
-🔍 **Observation**:
+Run it twice, first without options, then with `--flush-cache`. **Before
+running it**, predict the two lines of each run.
 
-- `ansible_distribution` is `non collecte` (default filter).
-- `inventory_hostname` **always** works: it is an Ansible magic var, not a fact.
+```bash
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/sans-facts.yml
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/sans-facts.yml --flush-cache
+```
+
+<details><summary>Answer</summary>
+
+First run:
+
+```text
+ok: [web1.lab] => {
+    "msg": [
+        "systeme : AlmaLinux",
+        "inventaire : web1.lab"
+    ]
+}
+```
+
+Second run, cache emptied:
+
+```text
+ok: [web1.lab] => {
+    "msg": [
+        "systeme : non collecté",
+        "inventaire : web1.lab"
+    ]
+}
+```
+
+`gather_facts: false` prevents gathering, but not reading the cache: the first
+run finds the distribution gathered in exercise 5. Once the cache is emptied,
+the fact no longer exists. `inventory_hostname` answers in both cases: a magic
+var does not depend on fact gathering.
+
+</details>
+
+## 📚 Exercise 7: hosts of the batch and of the play
+
+Create `labs/ecrire-code/facts-magic-vars/essai/vagues.yml`. `serial: 2` runs
+the play in batches of two machines:
+
+```yaml
+---
+- name: Jouer par vagues de deux
+  hosts: webservers:dbservers
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: Hôtes de la vague et du play
+      ansible.builtin.debug:
+        msg: "vague : {{ ansible_play_batch }} / play : {{ ansible_play_hosts }}"
+```
+
+**Before running it**, predict what db1 displays, as it comes in the second
+batch.
+
+```bash
+ansible-playbook labs/ecrire-code/facts-magic-vars/essai/vagues.yml
+```
+
+<details><summary>Answer</summary>
+
+```text
+TASK [Hôtes de la vague et du play] ********************************************
+ok: [web1.lab] => {
+    "msg": "vague : ['web1.lab', 'web2.lab'] / play : ['web1.lab', 'web2.lab', 'db1.lab']"
+}
+ok: [web2.lab] => {
+    "msg": "vague : ['web1.lab', 'web2.lab'] / play : ['web1.lab', 'web2.lab', 'db1.lab']"
+}
+
+PLAY [Jouer par vagues de deux] ************************************************
+
+TASK [Hôtes de la vague et du play] ********************************************
+ok: [db1.lab] => {
+    "msg": "vague : ['db1.lab'] / play : ['web1.lab', 'web2.lab', 'db1.lab']"
+}
+```
+
+`ansible_play_batch` only holds the current batch. `ansible_play_hosts` holds
+every host of the play, in every batch. The old `play_hosts` variable matches
+`ansible_play_batch`, and it is deprecated.
+
+</details>
+
+## 🧹 Cleanup
+
+The exercises wrote nothing on the machines. Delete the course working
+directory:
+
+```bash
+rm -r labs/ecrire-code/facts-magic-vars/essai
+```
 
 ## 🔍 Observations to note
 
-- **Facts** = collected on the managed node (`gather_facts: true`).
-- **Magic vars** = provided by Ansible (`inventory_hostname`, `groups`, `hostvars`).
-- **`inventory_hostname`** ≠ **`ansible_hostname`** (inventory name vs real VM name).
-- **`hostvars`** only contains the hosts **already contacted** in this session.
-- **`gather_subset:`** + **`gather_facts: false`** = **performance** levers on large fleets.
-- **Pre-collect the facts** in a `hosts: all` play before a multi-host play.
+- A fact is read as `ansible_facts['name']`, without the `ansible_` prefix.
+  The old `ansible_name` syntax prints a deprecation warning.
+- `inventory_hostname` is the inventory name. `groups['group']` is a list,
+  which `length` counts.
+- `hostvars['host']['ansible_facts']` is only filled if that host was
+  gathered, in this run or in the cache.
+- The repository's fact cache lasts 2 hours. `--flush-cache` empties it.
+- `gather_subset:` reduces fact gathering. `network` brings the address and a
+  few identity facts, `hardware` the memory.
 
-## 🤔 Reflection questions
+## 🤔 Questions to think about
 
-1. You want to generate a complete `/etc/hosts` file on web1, containing the IPs
-   of **all** the managed nodes. Which pattern do you use (combination of `groups`,
-   `hostvars`, `loop:`)?
+1. A colleague tells you: "my playbook reads `hostvars['db1.lab']` and works
+   fine on my machine". In CI, it fails. What is the most likely cause, and how
+   can they reproduce it on their machine?
 
-2. `ansible_fqdn` returns `web1.lab` on web1, but `ansible_hostname` returns just
-   `web1`. What is the internal difference (what is queried on the managed
-   node)?
+   <details><summary>Answer</summary>
 
-3. On 200 hosts, `gather_facts: true` takes 1 minute. You only need the IPs
-   and the OS. What do you put in `gather_subset:` to save time?
+   Their playbook does not gather db1's facts, and it works on their machine
+   thanks to the fact cache. CI starts from an empty cache. They reproduce it
+   with `--flush-cache`, then fix it with a first play on db1.
+
+   </details>
+
+2. A play only uses the machines' IP address. Why give it `gather_subset:`
+   rather than `gather_facts: false`?
+
+   <details><summary>Answer</summary>
+
+   With `gather_facts: false`, the address would not exist, except in the
+   cache. `gather_subset:` with `network` gathers the address without the
+   memory, the disks or the mount points.
+
+   </details>
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **`fact_caching`**: configure `ansible.cfg` with `fact_caching = jsonfile` to
-  **persist the facts** across runs. Avoids re-collecting on unchanged hosts.
-- **`ansible_local`**: custom facts dropped into `/etc/ansible/facts.d/*.fact` on the
-  managed node side. Read automatically and exposed under `ansible_local.<filename>.<key>`.
-- **`set_fact:`** + **`cacheable: true`**: create a dynamic fact at runtime and
-  persist it in the cache. See lab 16.
-- **`inventory_hostname_short` pattern**: magic var that gives just `web1` instead
-  of `web1.lab`: useful when the inventory uses FQDNs but your templates
-  want the short name.
+- **Custom facts**: a machine can publish its own facts, dropped into
+  `/etc/ansible/facts.d/` and stored under `ansible_local`. That is the topic
+  of the `ecrire-code-custom-facts` lab.
 
 ## 🔍 Linting with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running `dsoxlab check`, run your solution through the linter:
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/ecrire-code/facts-magic-vars/lab.yml
-
-# Lint de votre solution challenge
 ansible-lint labs/ecrire-code/facts-magic-vars/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
-ansible-lint --profile production labs/ecrire-code/facts-magic-vars/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task, file modes as
-strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+The `.ansible-lint` file at the repository root enforces the `production`
+profile. The linter checks in particular full module names (FQCN), a `name:`
+on every task and file modes written as strings.
