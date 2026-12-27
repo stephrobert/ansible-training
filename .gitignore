@@ -408,3 +408,6 @@ labs/ecrire-code/module-template/essai/
 
 # Dossier d'essai du cours ecrire-code/handlers (playbooks d'exercice)
 labs/ecrire-code/handlers/essai/
+
+# Dossier d'essai du cours tests/testinfra (rôle et scénario d'exercice)
+labs/tests/testinfra/essai/

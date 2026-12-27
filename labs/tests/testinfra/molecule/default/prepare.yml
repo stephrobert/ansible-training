@@ -2,7 +2,7 @@
 # prepare.yml : joué une seule fois après « create », avant « converge ».
 #
 # Ce playbook est fourni avec le lab : c'est le banc de test, pas
-# l'exercice. Le lab 63 vous demandera d'en écrire un vous-même.
+# l'exercice. Le cours vous en fait écrire un dans essai/.
 #
 # Frontière à tenir : ce qui est du RESSORT DU RÔLE va dans le rôle, ce qui
 # relève de l'environnement de test va ici. Le rôle webserver ouvre son
@@ -18,9 +18,15 @@
   gather_facts: false
 
   tasks:
-    - name: Installer firewalld, prérequis du rôle absent de l'image
+    # iproute apporte la commande ss, que host.socket() de testinfra
+    # appelle DANS l'instance pour lister les ports en écoute. L'image n'a
+    # ni ss ni netstat : sans ce paquet, tout test de socket lève
+    # « could not use the Socket module ».
+    - name: Installer firewalld et iproute, absents de l'image
       ansible.builtin.dnf:
-        name: firewalld
+        name:
+          - firewalld
+          - iproute
         state: present
         update_cache: true
 

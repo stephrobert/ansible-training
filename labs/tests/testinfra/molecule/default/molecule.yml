@@ -1,5 +1,5 @@
 ---
-# Scénario identique au lab 62, à UNE ligne près : le verifier.
+# Même scénario que dans les labs molecule/, à UNE ligne près : le verifier.
 #
 # C'est tout l'intérêt de la manoeuvre : create, converge et le rôle ne
 # bougent pas, seul le juge change. Molecule ne connaît qu'un contrat,
@@ -13,7 +13,11 @@ driver:
 
 platforms:
   - name: instance
-    image: docker.io/rockylinux/rockylinux:9
+    # Rocky Linux 9 avec systemd : la variante ubi-init porte /sbin/init,
+    # que l'image rockylinux:9 de base n'a pas (le conteneur y meurt sur
+    # un exit 127). L'empreinte fige l'image testée : l'étiquette seule
+    # peut désigner demain une autre image.
+    image: docker.io/rockylinux/rockylinux:9-ubi-init@sha256:d706f937383b94727cfece22e2e29d67e26ed85c8156993e4718ca68c5e7dcd4
     pre_build_image: true
     privileged: true
     command: /sbin/init

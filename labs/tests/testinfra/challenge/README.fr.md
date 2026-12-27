@@ -52,25 +52,27 @@ dsoxlab hint tests-testinfra
 Les indices sont progressifs et **coûtent des points** : le premier oriente, le
 dernier débloque.
 
-### 📓 Journal de commandes
-
-Quand vos tests sont prêts, consignez dans `challenge/solution.sh` les
-commandes exécutées (`molecule verify`...). Ce journal doit exister pour
-que pytest s'exécute :
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+Jouez d'abord le cycle complet depuis le dossier du lab, et vérifiez que vos
+tests passent sur l'instance :
+
 ```bash
-pytest -v labs/tests/testinfra/challenge/tests/
+cd $ANSIBLE_TRAINING/labs/tests/testinfra
+molecule test
 ```
 
-Le test analyse votre fichier Python (AST : vraies fonctions de test
-utilisant `host`, vraies assertions) et vérifie que pytest sait le
-collecter.
+Puis lancez la validation :
+
+```bash
+dsoxlab check tests-testinfra
+```
+
+Elle lit votre `molecule.yml` et votre fichier de tests, sans créer
+d'instance. Elle vérifie que le verifier est `testinfra`, que vos fonctions
+`test_*` reçoivent `host` et contiennent de vrais `assert`, que les quatre
+preuves y figurent, et que pytest sait collecter le fichier. Seul
+`molecule test` prouve que les tests passent sur l'instance.
 
 ### 🧹 Reset
 
@@ -82,4 +84,4 @@ dsoxlab clean tests-testinfra
 
 - `host.file(...).content_string` : asserter sur le contenu d'un fichier.
 - Paramétrer un même test sur plusieurs paquets avec `@pytest.mark.parametrize`.
-- Comparer avec le verifier Ansible du lab 62 : quand préférer l'un ou l'autre ?
+- Comparer avec le verifier Ansible du lab molecule/introduction : quand préférer l'un ou l'autre ?

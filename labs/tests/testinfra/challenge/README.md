@@ -51,25 +51,27 @@ dsoxlab hint tests-testinfra
 Hints are progressive and **cost points**: the first one points you in the
 right direction, the last one unblocks you.
 
-### 📓 Command log
-
-When your tests are ready, record the commands you ran (`molecule verify`...)
-in `challenge/solution.sh`. This log must exist for
-pytest to run:
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+First play the full cycle from the lab folder, and check that your tests
+pass on the instance:
+
 ```bash
-pytest -v labs/tests/testinfra/challenge/tests/
+cd $ANSIBLE_TRAINING/labs/tests/testinfra
+molecule test
 ```
 
-The test analyzes your Python file (AST: real test functions
-using `host`, real assertions) and checks that pytest can
-collect it.
+Then run the validation:
+
+```bash
+dsoxlab check tests-testinfra
+```
+
+It reads your `molecule.yml` and your test file, without creating an
+instance. It checks that the verifier is `testinfra`, that your `test_*`
+functions take `host` and hold real `assert` statements, that the four
+proofs are there, and that pytest can collect the file. Only
+`molecule test` proves that the tests pass on the instance.
 
 ### 🧹 Reset
 
@@ -81,4 +83,4 @@ dsoxlab clean tests-testinfra
 
 - `host.file(...).content_string`: assert on a file's content.
 - Parametrize a single test over several packages with `@pytest.mark.parametrize`.
-- Compare with the Ansible verifier from lab 62: when to prefer one or the other?
+- Compare with the Ansible verifier from the molecule/introduction lab: when to prefer one or the other?
