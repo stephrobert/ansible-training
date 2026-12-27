@@ -1,77 +1,69 @@
 # Versionner et publier un rôle Ansible
 
-## Workflow Git semver
+## Préparer la release
 
 ```bash
-# 1. Tester le rôle (Molecule + ansible-lint)
+# 1. Tester le rôle
 molecule test
 ansible-lint --profile=production roles/webserver/
 
-# 2. Mettre à jour CHANGELOG.md
-# 3. Tagger en semver (vMAJOR.MINOR.PATCH)
+# 2. Ajouter la nouvelle version en tête de CHANGELOG.md
+
+# 3. Commiter, puis poser un tag annoté vMAJEUR.MINEUR.CORRECTIF
 git add CHANGELOG.md
 git commit -m "release: v1.2.0"
 git tag -a v1.2.0 -m "Release v1.2.0 - Multi-distro support"
 
-# 4. Pousser le tag
-git push origin main --tags
+# 4. Pousser le commit et le tag
+git push origin main
+git push origin v1.2.0
 ```
 
-## Publication sur Ansible Galaxy
-
-### Prérequis
-
-1. Compte sur https://galaxy.ansible.com lié à votre compte GitHub
-2. **Token API Galaxy** depuis votre profil
-3. `meta/main.yml` complet
-
-### Méthode 1 — Via GitHub Webhook (rôles)
-
-1. Sur Galaxy, **My Content → Add Content → Import Role from GitHub**
-2. Sélectionner le repo `stephrobert/ansible-role-webserver`
-3. Galaxy importe automatiquement à chaque nouveau tag Git semver
-
-### Méthode 2 — CLI (collections)
+Pour une collection, `version:` dans `galaxy.yml` doit être la version du
+tag, puis on construit l'archive :
 
 ```bash
-# Build la collection
-cd path/to/collection/
-ansible-galaxy collection build
-
-# Publier sur Galaxy
-ansible-galaxy collection publish \
-  stephrobert-networking-1.0.0.tar.gz \
-  --api-key=$GALAXY_TOKEN
+ansible-galaxy collection build chemin/vers/collection --output-path dist
 ```
 
-## Pinning dans les `requirements.yml` consommateurs
+## Publier sur Galaxy
+
+Il faut un compte sur https://galaxy.ansible.com et une clé d'API, à
+récupérer sur https://galaxy.ansible.com/ui/token. En CI, la clé vient d'un
+secret, jamais du dépôt.
+
+Une collection :
+
+```bash
+ansible-galaxy collection publish dist/acme-webstack-1.2.0.tar.gz --token "$GALAXY_TOKEN"
+```
+
+Un rôle, importé depuis son dépôt GitHub :
+
+```bash
+ansible-galaxy role import --token "$GALAXY_TOKEN" <compte_github> <depot>
+```
+
+## Épingler chez le consommateur
 
 ```yaml
 roles:
-  - src: stephrobert.webserver
-    version: 1.2.0           # ← exact match (production)
+  # Un rôle s'épingle par une référence exacte : tag, branche ou commit.
+  # Les plages ne sont pas acceptées pour les rôles.
+  - name: webserver
+    src: https://github.com/<compte>/ansible-role-webserver.git
+    version: v1.2.0
 
-  # Ou plage compatible
-  - src: stephrobert.webserver
+collections:
+  # Une collection installée depuis Galaxy accepte une plage.
+  - name: acme.webstack
     version: ">=1.2.0,<2.0.0"
 ```
 
-## Workflow CI/CD complet
+## Choisir le numéro
 
-Pour automatiser, voir `.github/workflows/release.yml` qui :
-
-1. Lance `molecule test` sur chaque PR
-2. Lance `ansible-lint --profile=production`
-3. Sur tag `v*.*.*` : publish automatique sur Galaxy via API
-
-## Convention de versionnement
-
-- **Major** (1.0.0 → 2.0.0) : breaking change (variable renommée, structure cassée)
-- **Minor** (1.0.0 → 1.1.0) : nouvelle feature rétrocompatible
-- **Patch** (1.0.0 → 1.0.1) : bugfix
-
-## Communication
-
-- **CHANGELOG.md** mis à jour à chaque release
-- **README.md** mis à jour si nouvelles variables
-- **Release notes** GitHub avec exemples de migration si breaking
+- **Majeur** (1.4.2 → 2.0.0) : l'utilisateur doit modifier son code
+  (variable renommée ou supprimée, plateforme retirée).
+- **Mineur** (1.4.2 → 1.5.0) : ajout compatible.
+- **Correctif** (1.4.2 → 1.4.3) : correction sans changement de ce que le
+  rôle accepte.

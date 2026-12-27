@@ -3,51 +3,41 @@
 ## The situation
 
 Your `webserver` role is used across the company. Last release you renamed an
-input variable, shipped it as a bugfix, and four projects broke on their next
+input variable and shipped it as a bugfix. Four projects broke on their next
 run. They had done nothing wrong: they pinned a patch range, because a patch is
-supposed to be safe. The break was real, but the lie was in the version number.
-Consumers cannot pin sanely if the publisher's numbering means nothing.
+supposed to be safe. The problem was in the version number.
 
-Your mission, from the project directory:
+This time, the release is prepared properly: a CHANGELOG that says what
+changes, an annotated tag on the right commit, and a collection whose archive
+carries the same version as the tag.
 
-1. Set the rule for **which digit moves** and when: what forces a major bump,
-   what earns a minor, what is genuinely a patch, and where a rename lands.
-2. Keep a **changelog** consumers can act on, sorted by version and by nature of
-   change, so a reader can tell in ten seconds whether an upgrade will hurt.
-3. Cut the release as an **annotated Git tag**, and document the procedure so it
-   is reproducible by someone who is not you.
-4. Automate the publish from CI on the tag, and document how the **consumer**
-   should pin the result.
-
-The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/versionner-publier/ (in French)
-
-## 🎯 Challenge: version and prepare a publication, for real
+## 🎯 Challenge: a release script that runs again
 
 ### ✅ Mission
 
-No more versioning on paper: you write a
-`challenge/solution.sh` script that **practices** the release workflow in
-`challenge/work/`, and pytest **runs your script** then checks the
-Git state and the produced artifacts. Everything is local, no Galaxy account required.
+Write a `challenge/solution.sh` script that performs the whole release in
+`challenge/work/`. Pytest deletes `challenge/work/`, runs your script from the
+lab root, then checks the result with Git and the built archive. Everything
+stays local: no Galaxy account is needed.
 
-Your script, launched from the lab root, must build:
-
-| Expected effect | Detail |
+| What the script produces | What is checked |
 | --- | --- |
-| `challenge/work/repo/` | an initialized Git repo containing the `webserver` role (copied from `roles/`) and a `CHANGELOG.md`, all committed |
-| `CHANGELOG.md` | Keep a Changelog format: at least 2 versions `[X.Y.Z]`, an `### Added` section, and `### Changed` or `### Fixed` |
-| Git tag | an **annotated** tag `vX.Y.Z` whose version matches the **last** entry of the CHANGELOG |
-| `challenge/work/dist/` | the archive of an `acme.webstack` collection built with `ansible-galaxy collection build`, whose `galaxy.yml` version is **the same** as the tag |
+| `challenge/work/repo/` | a Git repository with at least one commit, tracking `CHANGELOG.md` and the `webserver` role copied from `roles/` |
+| `CHANGELOG.md` | at least two `## [X.Y.Z]` versions, newest first, an `### Added` section and a `### Changed` or `### Fixed` section |
+| a `vX.Y.Z` tag | an **annotated** tag, whose version is the first CHANGELOG entry, set on a commit that contains this entry |
+| `challenge/work/dist/` | the `acme-webstack-X.Y.Z.tar.gz` archive of an `acme.webstack` collection, built by `ansible-galaxy collection build`, at the tag's version, and containing the `webserver` role in `roles/` |
 
 Constraints:
 
-- **Replayable** script: pytest deletes `challenge/work/` before
-  running it, your script recreates everything.
-- `set -euo pipefail` at the top.
-- The CHANGELOG content is yours: describe real changes of the
-  webserver role (pytest checks the format and the version consistency,
-  not the prose).
+- `set -euo pipefail` at the top of the script;
+- the script must be able to run again: it starts from an empty
+  `challenge/work/`;
+- the CHANGELOG content is yours: pytest checks the format and the versions,
+  not the text.
+
+If Git has no identity configured on your machine, the script can set it in
+the repository with `git -C challenge/work/repo config user.name …` and
+`user.email`.
 
 ### 🧩 Stuck?
 
@@ -55,18 +45,24 @@ Constraints:
 dsoxlab hint galaxy-versionner-publier
 ```
 
-Hints are progressive and **cost points**: the first one points you in the
-right direction, the last one unblocks you.
+Hints are progressive and **cost points**: the first one points you in a
+direction, the last one unblocks you.
 
 ### 🧪 Validation
 
+First run your script, then look at what it produced:
+
 ```bash
-chmod +x challenge/solution.sh
-pytest -v labs/galaxy/versionner-publier/challenge/tests/
+bash challenge/solution.sh
+git -C challenge/work/repo tag -l
+ls challenge/work/dist
 ```
 
-Pytest runs your script, actually queries Git (`git tag`,
-`git cat-file`, `git log`) and checks the built archive.
+Then validate:
+
+```bash
+dsoxlab check galaxy-versionner-publier
+```
 
 ### 🧹 Reset
 
@@ -76,7 +72,6 @@ dsoxlab clean galaxy-versionner-publier
 
 ### 💡 Going further
 
-- `PUBLISH.md` (at the lab root): the complete Galaxy publication
-  procedure, GitHub webhook included.
-- `towncrier`: generate the CHANGELOG from PR fragments.
-- GitHub workflow `on: push: tags: ['v*']` that publishes to Galaxy (lab 69).
+- `PUBLISH.md`, at the root of the lab, sums up publishing on Galaxy and
+  pinning on the consumer side.
+- The ci/gitlab lab shows a publishing job that only runs on a tag.

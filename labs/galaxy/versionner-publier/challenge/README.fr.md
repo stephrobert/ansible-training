@@ -3,53 +3,41 @@
 ## La situation
 
 Votre rôle `webserver` est utilisé dans toute l'entreprise. À la dernière
-release, vous avez renommé une variable d'entrée, livré ça en correctif, et quatre
-projets ont cassé au run suivant. Ils n'avaient rien fait de mal : ils épinglaient
-une plage de patch, parce qu'un patch est censé être sans risque. La casse était
-réelle, mais le mensonge était dans le numéro de version. Un consommateur ne peut
-pas épingler sainement si la numérotation du publieur ne veut rien dire.
+release, vous avez renommé une variable d'entrée et livré ça en correctif.
+Quatre projets ont cassé au run suivant. Ils n'avaient rien fait de mal : ils
+épinglaient une plage de correctifs, parce qu'un correctif est censé être sans
+risque. Le problème était dans le numéro de version.
 
-Votre mission, depuis le répertoire du projet :
+Cette fois, la release se prépare proprement : un CHANGELOG qui dit ce qui
+change, un tag annoté posé sur le bon commit, et une collection dont l'archive
+porte la même version que le tag.
 
-1. Poser la règle : **quel chiffre bouge** et quand. Ce qui impose une majeure, ce
-   qui mérite une mineure, ce qui est vraiment un correctif, et où tombe un
-   renommage.
-2. Tenir un **changelog** exploitable, classé par version et par nature de
-   changement, pour qu'un lecteur sache en dix secondes si la montée fait mal.
-3. Poser la release en **tag Git annoté**, et documenter la procédure pour
-   qu'elle soit reproductible par quelqu'un d'autre que vous.
-4. Automatiser la publication depuis la CI sur ce tag, et documenter comment le
-   **consommateur** doit épingler le résultat.
-
-La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/versionner-publier/
-
-## 🎯 Challenge : versionner et préparer une publication, pour de vrai
+## 🎯 Challenge : un script de release rejouable
 
 ### ✅ Mission
 
-Fini le versionnement sur papier : vous écrivez un script
-`challenge/solution.sh` qui **pratique** le workflow de release dans
-`challenge/work/`, et pytest **exécute votre script** puis vérifie l'état
-Git et les artefacts produits. Tout est local, aucun compte Galaxy requis.
+Écrivez un script `challenge/solution.sh` qui fait toute la release dans
+`challenge/work/`. Pytest supprime `challenge/work/`, lance votre script
+depuis la racine du lab, puis contrôle le résultat avec Git et l'archive
+construite. Tout reste local : aucun compte Galaxy n'est nécessaire.
 
-Votre script, lancé depuis la racine du lab, doit construire :
-
-| Effet attendu | Détail |
+| Ce que le script produit | Ce qui est contrôlé |
 | --- | --- |
-| `challenge/work/repo/` | un dépôt Git initialisé contenant le rôle `webserver` (copié depuis `roles/`) et un `CHANGELOG.md`, le tout commité |
-| `CHANGELOG.md` | format Keep a Changelog : au moins 2 versions `[X.Y.Z]`, section `### Added`, et `### Changed` ou `### Fixed` |
-| Tag Git | un tag **annoté** `vX.Y.Z` dont la version correspond à la **dernière** entrée du CHANGELOG |
-| `challenge/work/dist/` | l'archive d'une collection `acme.webstack` buildée avec `ansible-galaxy collection build`, dont la version de `galaxy.yml` est **la même** que le tag |
+| `challenge/work/repo/` | un dépôt Git avec au moins un commit, qui suit `CHANGELOG.md` et le rôle `webserver` copié depuis `roles/` |
+| `CHANGELOG.md` | au moins deux versions `## [X.Y.Z]`, la plus récente en premier, une section `### Added` et une section `### Changed` ou `### Fixed` |
+| un tag `vX.Y.Z` | un tag **annoté**, dont la version est celle de la première entrée du CHANGELOG, posé sur un commit qui contient cette entrée |
+| `challenge/work/dist/` | l'archive `acme-webstack-X.Y.Z.tar.gz` d'une collection `acme.webstack`, construite par `ansible-galaxy collection build`, à la version du tag, et qui contient le rôle `webserver` dans `roles/` |
 
 Contraintes :
 
-- Script **rejouable** : pytest supprime `challenge/work/` avant de
-  l'exécuter, votre script recrée tout.
-- `set -euo pipefail` en tête.
-- Le contenu du CHANGELOG est le vôtre : décrivez de vraies évolutions du
-  rôle webserver (pytest vérifie le format et la cohérence des versions,
-  pas la prose).
+- `set -euo pipefail` en tête du script ;
+- le script doit pouvoir se relancer : il repart d'un `challenge/work/` vide ;
+- le contenu du CHANGELOG est le vôtre : pytest contrôle le format et les
+  versions, pas le texte.
+
+Si Git n'a pas d'identité configurée sur votre poste, le script peut la
+poser dans le dépôt avec `git -C challenge/work/repo config user.name …` et
+`user.email`.
 
 ### 🧩 Bloqué ?
 
@@ -62,13 +50,19 @@ dernier débloque.
 
 ### 🧪 Validation
 
+Lancez d'abord votre script, puis regardez ce qu'il a produit :
+
 ```bash
-chmod +x challenge/solution.sh
-pytest -v labs/galaxy/versionner-publier/challenge/tests/
+bash challenge/solution.sh
+git -C challenge/work/repo tag -l
+ls challenge/work/dist
 ```
 
-Pytest exécute votre script, interroge réellement Git (`git tag`,
-`git cat-file`, `git log`) et contrôle l'archive buildée.
+Puis faites valider :
+
+```bash
+dsoxlab check galaxy-versionner-publier
+```
 
 ### 🧹 Reset
 
@@ -78,7 +72,6 @@ dsoxlab clean galaxy-versionner-publier
 
 ### 💡 Pour aller plus loin
 
-- `PUBLISH.md` (à la racine du lab) : la procédure de publication Galaxy
-  complète, webhook GitHub inclus.
-- `towncrier` : générer le CHANGELOG depuis des fragments de PR.
-- Workflow GitHub `on: push: tags: ['v*']` qui publie sur Galaxy (lab 69).
+- `PUBLISH.md`, à la racine du lab, reprend la procédure de publication sur
+  Galaxy et l'épinglage côté consommateur.
+- Le lab ci/gitlab montre un job de publication qui ne tourne que sur un tag.
