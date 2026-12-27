@@ -153,6 +153,9 @@ Les tests vérifient :
 - Votre playbook appelle un rôle `nginx-server` qui contient
   `tasks/main.yml`, `defaults/main.yml`, `handlers/main.yml` et
   `meta/main.yml`.
+- `nginx_state` décide vraiment de l'état du paquet : avec
+  `-e nginx_state=absent`, la tâche d'installation change.
+- Quand le paquet change, le handler `Restart nginx` part.
 - Un second passage de votre playbook ne change rien.
 
 ### 🚀 Pour aller plus loin

@@ -1,7 +1,7 @@
 ---
 id: roles-creer-premier-role
 title: "Create your first role with ansible-galaxy role init"
-description: "Scaffold a webserver role, fill in tasks, defaults, handlers and meta, then call it from a playbook with roles:."
+description: "Scaffold a role, fill in tasks, defaults, handlers and meta, then call it from a playbook with roles:."
 section: roles
 level: l1
 difficulty: beginner
