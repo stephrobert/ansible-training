@@ -1,179 +1,320 @@
-# Lab 64 — Molecule : cycle TDD complet
+# Molecule : écrire le test avant le rôle
 
-> 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Pré-requis : Molecule installé (cf. [lab 62](../introduction/)).
+> 💡 Pré-requis : Molecule et Podman installés, et le lab
+> [Molecule : premier scénario](../introduction/) fait.
 
 ## 🧠 Rappel
 
 🔗 [**Cycle TDD avec Molecule**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/molecule-tdd-cycle/)
 
-**TDD (Test-Driven Development)** appliqué à un rôle Ansible :
+Le TDD (Test-Driven Development) inverse l'ordre habituel. On écrit
+d'abord le test, on le voit échouer, puis on écrit le code minimum qui le
+fait passer. Avec Molecule, le test est `verify.yml` et le code est le rôle :
 
 ```text
-1. Écrire les assertions (verify.yml) — RED (les tests échouent)
-2. Écrire les tâches du rôle (tasks/main.yml) — minimum pour passer
-3. molecule test → GREEN (les assertions passent)
-4. Refactor (améliorer le code sans casser les tests)
+1. verify.yml           → molecule verify échoue        (rouge)
+2. tasks/main.yml       → molecule verify passe         (vert)
+3. on nettoie le rôle   → molecule test reste vert      (refactor)
 ```
 
-Ce lab démontre le cycle TDD sur un **nouveau rôle `users`** (créer des
-utilisateurs depuis une liste de dicts).
+Un test qu'on n'a jamais vu échouer ne prouve rien : il passe peut-être
+quoi que fasse le rôle.
 
 ## 🎯 Objectifs
 
-À la fin de ce lab, vous saurez :
+À la fin de ce cours, vous saurez :
 
-1. Démarrer un rôle par les **tests** (`verify.yml`).
-2. Écrire un `argument_specs.yml` qui **précède** le code.
-3. Itérer : écrire la tâche minimale → `molecule converge` → ajuster.
-4. Refactorer en gardant les tests verts.
+1. Écrire les assertions d'un rôle avant ses tâches, et les voir échouer.
+2. Déclarer dans `meta/argument_specs.yml` les variables que le rôle accepte,
+   et lire le refus d'un appel mal formé.
+3. Écrire le minimum de tâches qui fait passer les tests.
+4. Casser le rôle exprès pour vérifier qu'un test le détecte.
+5. Nettoyer le rôle en gardant `molecule test` vert, idempotence comprise.
 
 ## 🔧 Préparation
 
-Mêmes pré-requis que le lab 62 (Molecule + Podman).
-
-## ⚙️ Arborescence
-
-```text
-labs/molecule/tdd-cycle/
-├── README.md
-├── roles/
-│   └── users/                            ← NOUVEAU rôle (créé en TDD)
-│       ├── tasks/main.yml                ← itère sur users_to_create
-│       ├── defaults/main.yml             ← users_to_create par défaut
-│       └── meta/
-│           ├── main.yml
-│           └── argument_specs.yml        ← définit users_to_create (list of dicts)
-└── molecule/
-    └── default/
-        ├── molecule.yml
-        ├── converge.yml                  ← passe users_to_create custom (avec alice/zsh)
-        └── verify.yml                    ← ≥4 assertions (cycle TDD)
-```
-
-## 📚 Exercice 1 — `verify.yml` d'abord (étape RED)
-
-```yaml
----
-- name: Verify users role
-  hosts: all
-  become: true
-  tasks:
-    - name: Vérifier qu'alice existe
-      ansible.builtin.getent:
-        database: passwd
-        key: alice
-    - ansible.builtin.assert:
-        that:
-          - getent_passwd['alice'] is defined
-        fail_msg: "alice n'existe pas"
-
-    - name: Vérifier que le shell d'alice est /bin/zsh
-      ansible.builtin.assert:
-        that:
-          - getent_passwd['alice'][5] == '/bin/zsh'
-        fail_msg: "alice n'a pas /bin/zsh"
-
-    # ... 2 autres assertions au moins ...
-```
-
-🔍 **Observation** : on commence par **lister les comportements attendus**
-sous forme d'assertions. Sans le rôle, ces assertions échouent.
-
-## 📚 Exercice 2 — `argument_specs.yml`
-
-Avant de coder, on déclare le contrat d'entrée du rôle :
-
-```yaml
-argument_specs:
-  main:
-    options:
-      users_to_create:
-        type: list
-        elements: dict
-        required: true
-        description: Liste de dicts avec name + shell + (optionnel) groups
-        options:
-          name:
-            type: str
-            required: true
-          shell:
-            type: str
-            default: /bin/bash
-          groups:
-            type: list
-            elements: str
-            required: false
-```
-
-🔍 **Observation** : ce fichier sert de **documentation exécutable** et
-**garde-fou**. Le rôle refusera tout appel mal formé.
-
-## 📚 Exercice 3 — `tasks/main.yml` minimal (étape GREEN)
-
-Vos tests sont rouges ? Écrivez maintenant le MINIMUM qui les fait
-passer : une seule tâche `ansible.builtin.user` bouclant sur
-`users_to_create`.
-
-```yaml
----
-- name: Créer les utilisateurs
-  ansible.builtin.user:
-    name: "{{ item.name }}"
-    shell: ???        # fallback sur users_default_shell (defaults du rôle)
-    groups: ???       # groupes optionnels de l'item
-    append: ???       # ne pas écraser les groupes existants
-    state: present
-  loop: ???
-  loop_control:
-    label: "{{ item.name }}"
-```
-
-🔍 **Observation** : un `loop:` sur la liste, `default(...)` pour les
-champs optionnels, et le contrat (`argument_specs`, `defaults`) comme
-seule source de vérité.
-
-## 📚 Exercice 4 — Lancer le cycle complet
+Les exercices construisent un petit rôle `dossiers`, qui crée des
+répertoires avec un mode donné. Il est distinct du rôle `users` du
+challenge. Tout se passe dans un dossier `essai/`, depuis le dossier du lab :
 
 ```bash
 cd labs/molecule/tdd-cycle
+mkdir -p essai/roles/dossiers/tasks essai/roles/dossiers/defaults
+mkdir -p essai/roles/dossiers/meta essai/molecule/default
+cp molecule/default/molecule.yml essai/molecule/default/
+cp molecule/default/create.yml essai/molecule/default/
+cp molecule/default/destroy.yml essai/molecule/default/
+cp molecule/default/requirements.yml essai/molecule/default/
+cd essai
+```
+
+Le scénario copié monte une instance `instance-alma10`, un conteneur
+AlmaLinux 10 avec systemd.
+
+Créez `roles/dossiers/tasks/main.yml` vide, avec seulement :
+
+```yaml
+---
+[]
+```
+
+Créez `roles/dossiers/defaults/main.yml` :
+
+```yaml
+---
+dossiers_a_creer: []
+dossiers_mode_defaut: "0755"
+```
+
+Créez `molecule/default/converge.yml`. Ce sont les données d'entrée : deux
+répertoires, dont un sans mode.
+
+```yaml
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    dossiers_a_creer:
+      - path: /srv/depot
+        mode: "0750"
+      - path: /srv/journaux
+  roles:
+    - role: dossiers
+```
+
+## 📚 Exercice 1 : le test d'abord (rouge)
+
+On décrit ce que le rôle doit produire, avant d'écrire une seule tâche.
+Commencez `molecule/default/verify.yml` ainsi :
+
+```yaml
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Relever /srv/depot
+      ansible.builtin.stat:
+        path: /srv/depot
+      register: depot
+
+    - name: Assertion /srv/depot est un répertoire
+      ansible.builtin.assert:
+        that:
+          - depot.stat.isdir is defined and depot.stat.isdir
+        fail_msg: "/srv/depot n'est pas un répertoire"
+```
+
+**À vous :** ajoutez deux assertions.
+
+- `/srv/depot` a le mode `0750`. Le champ à comparer est `depot.stat.mode`,
+  une chaîne comme `'0750'`.
+- `/srv/journaux` existe et a le mode `0755`, le mode par défaut. Il faut
+  d'abord un second `stat`.
+
+Chaque assertion porte un `fail_msg` qui dit ce qui manque.
+
+Lancez le rôle, puis les tests :
+
+```bash
+molecule converge
+molecule verify
+```
+
+Le converge passe : le rôle n'a aucune tâche, il ne fait rien.
+
+```text
+instance-alma10            : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+Le verify échoue sur la première assertion, avec votre message :
+
+```text
+fatal: [instance-alma10]: FAILED! =>
+    assertion: depot.stat.isdir is defined and depot.stat.isdir
+    changed: false
+    evaluated_to: false
+    msg: /srv/depot n'est pas un répertoire
+```
+
+C'est le point de départ voulu. Le test décrit un résultat que le rôle ne
+produit pas encore.
+
+## 📚 Exercice 2 : déclarer les variables acceptées
+
+Le fichier `meta/argument_specs.yml` déclare les variables du rôle, leur
+type et celles qui sont obligatoires. Ansible les contrôle avant la
+première tâche du rôle. On l'écrit maintenant, parce qu'il fixe la forme
+des données que les tâches vont lire.
+
+Commencez `roles/dossiers/meta/argument_specs.yml` :
+
+```yaml
+---
+argument_specs:
+  main:
+    short_description: Créer des répertoires
+    options:
+      dossiers_a_creer:
+        type: list
+        elements: dict
+        default: []
+        description: Répertoires à créer
+```
+
+**À vous :**
+
+- sous `dossiers_a_creer`, ajoutez un bloc `options:` qui déclare deux
+  champs pour chaque élément : `path`, de type `path` et obligatoire
+  (`required: true`), et `mode`, de type `str` ;
+- déclarez aussi `dossiers_mode_defaut`, de type `str`, avec `"0755"` par
+  défaut.
+
+Vérifiez que le contrôle marche. Dans `converge.yml`, remplacez
+`path: /srv/journaux` par `chemin: /srv/journaux`, puis :
+
+```bash
+molecule converge
+```
+
+Le rôle s'arrête sur la tâche de validation, avant toute création :
+
+```text
+TASK [dossiers : Validating arguments against arg spec 'main' - Créer des répertoires] ***
+[ERROR]: Task failed: Action failed: Validation of arguments failed:
+missing required arguments: path found in dossiers_a_creer
+dossiers_a_creer.chemin. Supported parameters include: mode, path.
+```
+
+Le message nomme le champ manquant et le champ inconnu. Remettez
+`path: /srv/journaux` dans `converge.yml`.
+
+## 📚 Exercice 3 : le minimum qui fait passer (vert)
+
+**À vous :** écrivez dans `roles/dossiers/tasks/main.yml` une seule tâche :
+
+- le module `ansible.builtin.file` avec `state: directory` ;
+- une boucle `loop:` sur `dossiers_a_creer` ;
+- `path` pris dans `item.path` ;
+- `mode` pris dans `item.mode`, ou dans `dossiers_mode_defaut` quand
+  l'élément n'en donne pas. Le filtre `default()` fait ce choix.
+
+Pas de nom de répertoire écrit en dur : le rôle crée ce qu'on lui demande.
+
+```bash
+molecule converge
+molecule verify
+```
+
+La boucle traite les deux éléments :
+
+```text
+changed: [instance-alma10] => (item={'path': '/srv/depot', 'mode': '0750'})
+changed: [instance-alma10] => (item={'path': '/srv/journaux'})
+```
+
+Le verify passe, chaque assertion répond `All assertions passed`, et le
+récapitulatif finit en `failed=0`.
+
+## 📚 Exercice 4 : casser le rôle pour éprouver le test
+
+Un test vert ne dit pas encore qu'il sait voir une erreur. On casse le
+rôle exprès. Dans `tasks/main.yml`, remplacez la ligne du mode par :
+
+```yaml
+    mode: "{{ dossiers_mode_defaut }}"
+```
+
+Le rôle ignore maintenant le mode demandé.
+
+```bash
+molecule converge
+molecule verify
+```
+
+Le converge passe et modifie `/srv/depot` :
+
+```text
+changed: [instance-alma10] => (item={'path': '/srv/depot', 'mode': '0750'})
+ok: [instance-alma10] => (item={'path': '/srv/journaux'})
+```
+
+Le verify le détecte :
+
+```text
+fatal: [instance-alma10]: FAILED! =>
+    ...
+    msg: /srv/depot n'a pas le mode 0750
+```
+
+Si votre verify restait vert ici, il manquerait une assertion sur le mode.
+
+**À vous :** remettez la ligne de l'exercice 3, puis relancez
+`molecule converge` et `molecule verify` jusqu'au vert.
+
+## 📚 Exercice 5 : nettoyer en gardant le vert
+
+La sortie de la boucle affiche tout le dictionnaire de chaque élément.
+**À vous :** ajoutez à la tâche un `loop_control` avec
+`label: "{{ item.path }}"`, puis :
+
+```bash
+molecule converge
+```
+
+La sortie ne montre plus que le chemin. Rien ne change sur l'instance :
+
+```text
+ok: [instance-alma10] => (item=/srv/depot)
+ok: [instance-alma10] => (item=/srv/journaux)
+```
+
+Jouez maintenant le cycle complet, sur une instance neuve :
+
+```bash
 molecule test
 ```
 
-Étapes :
+Il détruit l'instance, la recrée, applique le rôle, le rejoue pour
+l'idempotence, puis lance verify. L'étape idempotence n'est pas facultative :
+un deuxième passage doit finir en `changed=0`, sinon `molecule test` échoue.
+Le cycle se termine ainsi :
 
-1. `create` : conteneur lancé.
-2. `converge` : rôle `users` appliqué — alice, bob créés.
-3. `idempotence` : 2ème run, `changed=0`.
-4. `verify` : assertions passent → ✅.
+```text
+INFO     [default > idempotence] Executed: Successful
+INFO     [default > verify] Executed: Successful
+INFO     [default > destroy] Executed: Successful
+```
 
-Si une assertion échoue, c'est que le rôle ne fait pas (encore) ce qui
-est demandé. **Cycle TDD** : on corrige le rôle, on relance.
+## 🧹 Nettoyage
+
+`molecule test` a déjà détruit l'instance. Si vous vous êtes arrêté avant,
+lancez `molecule destroy`. Puis retirez le dossier d'essai :
+
+```bash
+cd ..
+rm -r essai
+```
 
 ## 🔍 Observations à noter
 
-- **TDD = écrire les tests AVANT le code**. C'est contre-intuitif au
-  début mais rend le rôle **prouvablement correct**.
-- **`argument_specs.yml`** est aussi une forme de test (validation
-  d'entrée).
-- **Pattern `loop` + `default(omit)`** : standard pour des rôles qui
-  acceptent des listes de configs avec champs optionnels.
-- **Refactor sans peur** : tant que `molecule test` passe, vous pouvez
-  réécrire le rôle (renommer variables, factorer) en sécurité.
+- Le rouge de l'exercice 1 compte autant que le vert : il montre que le test
+  regarde vraiment l'instance.
+- `argument_specs.yml` refuse un appel mal formé avant la première tâche,
+  avec un message qui nomme le champ en cause.
+- `molecule converge` puis `molecule verify` gardent l'instance entre deux
+  essais. `molecule test` repart d'une instance neuve et ajoute
+  l'idempotence.
+- Casser le rôle exprès est le moyen de savoir si une assertion manque.
 
-## 🤔 Questions de réflexion
+## 🤔 Questions
 
-1. Comment adapter votre solution si la cible passait de **1 host** à un
-   parc de **50 serveurs** ? Quels paramètres (`forks`, `serial`, `strategy`)
-   faudrait-il ajuster pour conserver des temps d'exécution acceptables ?
-
-2. Quels modules Ansible alternatifs auriez-vous pu utiliser pour atteindre
-   le même résultat ? Quels sont leurs trade-offs (idempotence garantie,
-   performance, dépendances de collection externe) ?
-
-3. Si une étape du playbook échoue en cours d'exécution, quel est l'impact
-   sur les hôtes déjà traités ? Comment rendre le scénario reprenable
-   (`block/rescue/always`, `--start-at-task`, `serial`) ?
+1. À l'exercice 4, le converge a fini sans erreur. Qu'est-ce qui a permis de
+   voir que le rôle ne faisait plus ce qu'on attendait ?
+2. Vous ajoutez à `converge.yml` un troisième répertoire, `/srv/sauvegardes`
+   en mode `0700`. Que modifiez-vous en premier, et que doit afficher
+   `molecule verify` juste après ?
 
 ## 🚀 Challenge final
 
@@ -181,16 +322,7 @@ Voir [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Pour aller plus loin
 
-- **`molecule converge` + édition** : itérer rapidement sans recréer le
-  conteneur à chaque fois.
-- **`molecule verify` seul** : relance juste les assertions après une
-  modif de tâche.
-- **Mutation testing** : casser volontairement une tâche pour vérifier
-  que les tests détectent. Si un test ne casse pas, il manque une
-  assertion.
-
-## 🔍 Linter avec `ansible-lint`
-
-```bash
-ansible-lint labs/molecule/tdd-cycle/roles/users/
-```
+- `molecule test --destroy=never` garde l'instance à la fin du cycle, pour
+  l'inspecter avec `molecule login`.
+- `ansible-doc ansible.builtin.validate_argument_spec` décrit le module que
+  Ansible appelle pour contrôler `argument_specs.yml`.

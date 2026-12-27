@@ -26,29 +26,25 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-The `users` role is shipped with its **contract** (`meta/argument_specs.yml`,
-`defaults/main.yml`) and its **input data** (`converge.yml` creates
-alice with /bin/zsh and wheel, bob, carol). Two files are empty, and
-that is the whole point of the lab: you write them **in TDD order**.
+The `users` role ships with its contract (`meta/argument_specs.yml`,
+`defaults/main.yml`) and its input data: `converge.yml` creates alice with
+`/bin/zsh` and the `wheel` group, bob with `/bin/bash`, and carol with no
+shell given. Two files are empty, and you write them in this order:
 
-1. **RED**: write `molecule/default/verify.yml`, the tests first.
-   At least 4 `ansible.builtin.assert` assertions that specify the
-   expected behavior (see the skeleton comments). Run
-   `molecule converge && molecule verify`: verify must be **red**
-   (the role is empty, this is normal and it is the starting point).
-2. **GREEN**: write `roles/users/tasks/main.yml`, the minimum that makes
-   your tests pass: a loop over `users_to_create` with the
-   `ansible.builtin.user` module. Re-run `molecule verify`: **green**.
-3. **REFACTOR**: clean up (loop_control, labels...) while keeping the green.
+1. **Tests first**: `molecule/default/verify.yml`. At least four
+   `ansible.builtin.assert` tasks, each with `that:` and `fail_msg:`,
+   covering alice's shell and group, bob and carol. Run `molecule converge`
+   then `molecule verify`: verify must fail, since the role does nothing yet.
+2. **Then the role**: `roles/users/tasks/main.yml`. A loop over
+   `users_to_create` with `ansible.builtin.user`. The shell comes from the
+   element, otherwise from `users_default_shell`. Groups are added without
+   removing the ones the user already has (`append: true`). Run
+   `molecule converge` and `molecule verify` again until green.
+3. **Clean up**: a `loop_control` with a `label`, for example, while keeping
+   `molecule test` green, idempotence included.
 
-Expected state (this is what pytest checks):
-
-| Item | Expectation |
-| --- | --- |
-| `verify.yml` | at least 4 `ansible.builtin.assert` tasks with `that:` and `fail_msg:`, covering alice (shell + group), bob and carol |
-| `tasks/main.yml` | loop (`loop:`) over `users_to_create`, `ansible.builtin.user` module, `users_default_shell` fallback, `append: true` for the groups |
-| `converge.yml` | unchanged: it is the contract data |
-| Everything | `molecule syntax` passes (pytest actually runs it) |
+Do not change `converge.yml` or `meta/argument_specs.yml`: they are the data
+and the contract your tests describe.
 
 ### 🧩 Stuck?
 
@@ -59,30 +55,25 @@ dsoxlab hint molecule-tdd-cycle
 Hints are progressive and **cost points**: the first one points you in the
 right direction, the last one unblocks you.
 
-### 📓 Command log
-
-Record in `challenge/solution.sh` the sequence you actually ran
-(converge, verify red, implementation, verify green). This log must
-exist for pytest to run:
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
-```bash
-pytest -v labs/molecule/tdd-cycle/challenge/tests/
-```
-
-The full execution proof (`molecule test`, requires Podman) is marked `slow`
-and now runs **by default** with the command above (about 24 seconds, image
-cached). In a constrained environment (no Podman), deselect it with `-m 'not
-slow'`:
+From `labs/molecule/tdd-cycle/`, first run the full cycle:
 
 ```bash
-pytest -v -m 'not slow' labs/molecule/tdd-cycle/challenge/tests/
+molecule test
 ```
+
+Then have the lab checked:
+
+```bash
+dsoxlab check molecule-tdd-cycle
+```
+
+The check verifies that `verify.yml` has at least four assertions that name
+alice, bob, carol, `/bin/zsh` and `wheel`, that the role's task loops over
+`users_to_create` with the `users_default_shell` fallback and
+`append: true`, and that `converge.yml` has not been weakened. It then runs
+`molecule syntax`, then `molecule test` on a fresh instance.
 
 ### 🧹 Reset
 
@@ -92,7 +83,6 @@ dsoxlab clean molecule-tdd-cycle
 
 ### 💡 Going further
 
-- Add a `dave` user in converge.yml: which tests do you write
-  first?
-- `molecule idempotence`: the second run of the role must be changed=0.
-- Compare with the testinfra verifier from lab 66.
+- Add a `dave` user in `converge.yml`. Which test do you write first, and
+  what should `molecule verify` show before the role changes?
+- The tests/testinfra lab writes the same checks in Python with testinfra.

@@ -16,14 +16,15 @@ driver:
   options:
     managed: true
     # De quoi ouvrir un shell dans l'instance quand un test reste rouge :
-    #   molecule login -h instance
+    #   molecule login -h instance-alma10
     login_cmd_template: "podman exec -ti {instance} bash"
 
 platforms:
-  - name: instance
-    # Image « init » : elle embarque systemd en PID 1. AlmaLinux 9 est la
-    # distribution de la formation (cf. distros: alma9 dans lab.yaml).
-    image: docker.io/almalinux/10-init:latest
+  - name: instance-alma10
+    # Image « init » : elle embarque systemd en PID 1. AlmaLinux 10.2,
+    # fixée par son empreinte : l'étiquette seule peut désigner demain une
+    # autre image.
+    image: docker.io/almalinux/10-init:10.2@sha256:a91c1066a54e26947f0341590b95e5352902e862acc491058c4e2a1bf525fd73
     pre_build_image: true
     privileged: true
     command: /sbin/init

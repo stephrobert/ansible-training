@@ -417,3 +417,6 @@ labs/molecule/introduction/essai/
 
 # Dossier d'essai du cours molecule/installation-config (rôle et scénario d'exercice)
 labs/molecule/installation-config/essai/
+
+# Dossier d'essai du cours molecule/tdd-cycle (rôle et scénario d'exercice)
+labs/molecule/tdd-cycle/essai/
