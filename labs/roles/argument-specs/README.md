@@ -1,4 +1,4 @@
-# Lab 61 — Roles: `argument_specs` (automatic validation)
+# Lab 61: roles, `argument_specs` (input validation)
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
 > Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
@@ -16,270 +16,288 @@
 
 🔗 [**Ansible argument specs: validate a role's inputs**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/argument-specs/) (in French)
 
-Without `argument_specs`, **Ansible does not validate** a role's input
-variables. If the user passes `webserver_listen_port: "abcd"` (string instead
-of int) or `webserver_state: enabled` (instead of `present`), Ansible
-runs the role and **fails late** in an obscure task.
+The lesson introduces `meta/argument_specs.yml`: it describes a role's input
+variables (type, allowed values, whether they are required), and Ansible
+checks them before the first task. This course has you observe it on a real
+role, then shows four limits you need to know:
 
-**`argument_specs`** (since Ansible 2.11) **validates the inputs before
-execution**: type, allowed choices, required values. The error is
-**clear and early**.
+- the validation is stricter than the modules;
+- it checks a type, it does not convert the value;
+- `required: true` accepts an empty string;
+- the file's `default:` documents, it sets no value.
 
-| Without argument_specs | With argument_specs |
-| --- | --- |
-| Late error in an obscure task | Error **before** the 1st task |
-| Internal Ansible stack trace | Clear message: *"must be one of: present, absent"* |
-| Type silently converted (int → str) | Failure if the type is incorrect |
-| Missing variable = silent empty value | Explicit failure if `required: true` |
+The lab ships a complete role, `roles/webserver`, and a `playbook.yml` that
+applies it to **web1.lab** on port 8081. The course works on web1. The
+challenge is about **db1.lab**: leave it alone during the course.
 
-It is the **quality standard** of a modern Galaxy role. `ansible-lint
---profile production` requires `meta/argument_specs.yml` for published roles.
+## 🔧 Setup
 
-## 🎯 Objectives
-
-By the end of this lab, you will know how to:
-
-1. Write a `meta/argument_specs.yml` file that documents all a role's
-   variables.
-2. Define the **type** of a variable (`str`, `int`, `bool`, `list`, `dict`).
-3. Restrict the values with **`choices:`** (enumeration).
-4. Mark a variable **`required: true`**.
-5. Provide a documented **`default` value**.
-6. See the automatic **error message** Ansible displays on invalid input.
-
-## 🔧 Preparation
+Start the lab. The session opens on your workstation, at the root of the
+repository:
 
 ```bash
-cd $ANSIBLE_TRAINING
-ansible db1.lab -m ansible.builtin.ping
+dsoxlab run roles-argument-specs
 ```
 
-## ⚙️ Lab tree
+Check that web1 answers:
+
+```bash
+ansible web1.lab -m ansible.builtin.ping
+```
+
+## 📚 Exercise 1: the role's documentation
+
+Open `labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml`. Each
+option carries a `type:`, often a `default:` and a `description:`, sometimes a
+`choices:` list.
+
+The same file is the role's documentation. Display it:
+
+```bash
+ansible-doc -t role -r labs/roles/argument-specs/roles webserver
+```
 
 ```text
-labs/roles/argument-specs/
-├── README.md                                ← this file
-├── roles/
-│   └── webserver/
-│       ├── tasks/main.yml
-│       ├── handlers/main.yml
-│       ├── defaults/main.yml
-│       ├── meta/
-│       │   ├── main.yml                     ← galaxy_info (lab 60)
-│       │   └── argument_specs.yml           ← TO STUDY (auto validation)
-│       ├── vars/main.yml
-│       └── templates/nginx.conf.j2
-└── challenge/
-    ├── README.md                            ← challenge instructions
-    └── tests/
-        └── test_argument_specs.py
+ENTRY POINT: *main* - Installer et configurer nginx avec validation
+...
+Options (= indicates it is required):
+...
+- webserver_service_state  État souhaité du service
+          choices: [started, stopped, restarted, reloaded]
+          default: started
+          type: str
+
+- webserver_state  État du paquet
+          choices: [present, absent, latest]
+          default: present
+          type: str
 ```
 
-## 📚 Exercise 1 — Read `meta/argument_specs.yml`
+`main` is the entry point: it validates `tasks/main.yml`.
 
-Open `roles/webserver/meta/argument_specs.yml`:
+**Your turn**: in this output, find the options that have a `choices:` list,
+the type of `webserver_listen_port`, and the required options. Hint for the
+last question: the legend says a required option carries a `=`.
+
+## 📚 Exercise 2: a valid run
+
+Run the lab's playbook:
+
+```bash
+ansible-playbook labs/roles/argument-specs/playbook.yml
+```
+
+```text
+TASK [webserver : Validating arguments against arg spec 'main' - Installer et configurer nginx avec validation] ***
+ok: [web1.lab]
+
+TASK [webserver : Installer le paquet nginx] ***********************************
+changed: [web1.lab]
+...
+PLAY RECAP *********************************************************************
+web1.lab                   : ok=9    changed=7    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+You wrote no validation task: Ansible adds the first task itself, as soon as
+the role has a `meta/argument_specs.yml`.
+
+Check that the page is served:
+
+```bash
+curl http://web1.lab:8081/
+```
+
+```text
+<h1>Hello from web1.lab</h1>
+```
+
+## 📚 Exercise 3: stricter than the module
+
+The `ansible.builtin.dnf` module accepts `state: installed`, a synonym of
+`present`. **Your turn**: the role passes this value as is to the module.
+Predict whether the play accepts it, then run:
+
+```bash
+ansible-playbook labs/roles/argument-specs/playbook.yml -e webserver_state=installed
+```
+
+```text
+TASK [webserver : Validating arguments against arg spec 'main' - Installer et configurer nginx avec validation] ***
+[ERROR]: Task failed: Action failed: Validation of arguments failed:
+value of webserver_state must be one of: present, absent, latest, got: installed
+...
+web1.lab                   : ok=0    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+```
+
+The rejection names the variable, the value received and the allowed values.
+It comes from the role's `choices:` list, not from the module. The role sets
+its own contract: a value the module would have accepted can be refused there.
+
+## 📚 Exercise 4: early or late
+
+Pass a wrong value to `webserver_service_state`, which only the role's last
+task uses:
+
+```bash
+ansible-playbook labs/roles/argument-specs/playbook.yml -e webserver_service_state=enabled
+```
+
+The play stops at the validation task, with `ok=0`.
+
+Now move the spec file away, for one try:
+
+```bash
+mv labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml.off
+```
+
+**Your turn**: predict at which task the play fails this time, then run the
+same command again.
+
+```text
+TASK [webserver : Démarrer et activer nginx] ***********************************
+fatal: [web1.lab]: FAILED! => {"changed": false, "msg": "value of state must be one of: reloaded, restarted, started, stopped, got: enabled"}
+
+PLAY RECAP *********************************************************************
+web1.lab                   : ok=6    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+```
+
+Six tasks ran before the error. Here they changed nothing, because nginx was
+already in place. On a fresh machine, the package, the configuration and the
+firewall would have been modified before the failure. The error comes from
+the `systemd_service` module and no longer mentions `webserver_service_state`.
+
+Run `ansible-lint` on the role without its spec:
+
+```bash
+ansible-lint labs/roles/argument-specs/roles/webserver
+```
+
+```text
+Passed: 0 failure(s), 0 warning(s) in 7 files processed of 8 encountered. Profile 'production' was required, and it passed.
+```
+
+The `production` profile passes: it does not require a
+`meta/argument_specs.yml`. Writing one is up to you.
+
+Put the file back before going on:
+
+```bash
+mv labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml.off labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml
+```
+
+## 📚 Exercise 5: a type checked, not converted
+
+`webserver_listen_port` is declared `type: int`. Try a value that is not a
+number:
+
+```bash
+ansible-playbook labs/roles/argument-specs/playbook.yml -e webserver_listen_port=abcd
+```
+
+```text
+argument 'webserver_listen_port' is of type str and we were unable to convert to int: "'abcd'" cannot be converted to an int
+```
+
+A value passed with `-e` is always a string. **Your turn**: predict whether
+`-e webserver_listen_port=8008` passes the validation, then check in check
+mode, without changing anything on web1:
+
+```bash
+ansible-playbook labs/roles/argument-specs/playbook.yml --check -e webserver_listen_port=8008
+```
+
+The validation passes: the string `"8008"` can become an integer. But it is
+not converted. Inside the role, the variable stays the string `"8008"`. For a
+template, that changes nothing. For a calculation or a numeric comparison in a
+task, add the `| int` filter.
+
+## 📚 Exercise 6: `required: true`
+
+Add a required option at the end of
+`labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml`, aligned
+with the other options:
 
 ```yaml
-argument_specs:
-  main:
-    short_description: "Installer et configurer nginx avec validation"
-    description:
-      - "Ce rôle installe nginx, le configure via un template, ..."
-    author:
-      - Stéphane Robert
-
-    options:
-      webserver_state:
+      webserver_admin_email:
         type: str
-        default: present
-        description: État du paquet
-        choices:
-          - present
-          - absent
-          - latest
-
-      webserver_listen_port:
-        type: int
-        default: 80
-        description: Port d'écoute HTTP (1-65535)
-
-      webserver_service_enabled:
-        type: bool
-        default: true
-        description: Démarrage automatique du service au boot
+        required: true
+        description: Adresse de l'administrateur
 ```
 
-🔍 **Observation**: each option has at least:
-
-| Field | Role |
-| --- | --- |
-| `type:` | Expected Python type (`str`, `int`, `bool`, `list`, `dict`, `path`, `raw`) |
-| `default:` | Value if not provided. **Must be consistent with `defaults/main.yml`**. |
-| `description:` | Documentation for `ansible-doc -t role` |
-| `choices:` (optional) | List of allowed values. Refuses any other. |
-| `required:` (optional) | If `true`, the absence of the variable fails the play |
-
-**`main:`** is the name of the role's **entry point** (`tasks/main.yml`). If
-your role has several entry points (see `import_role/include_role` with
-`tasks_from:`), you document each one in parallel in `argument_specs:`.
-
-## 📚 Exercise 2 — Test with a valid value
-
-Create a `playbook.yml` at the root of the lab that uses the role with
-**valid values**:
-
-```yaml
----
-- name: Test argument_specs avec valeurs valides
-  hosts: db1.lab
-  become: true
-  roles:
-    - role: webserver
-      vars:
-        webserver_listen_port: 8090
-        webserver_state: present
-        webserver_service_state: started
-        webserver_index_content: "Argument specs validés !"
-```
-
-Run:
+Run the playbook in check mode, without defining the variable:
 
 ```bash
-ansible-playbook labs/roles/argument-specs/playbook.yml
+ansible-playbook labs/roles/argument-specs/playbook.yml --check
 ```
 
-🔍 **Observation**: the play runs **without a warning** on the variables.
-`argument_specs` validated silently.
-
-## 📚 Exercise 3 — Test with an INVALID value
-
-Change `webserver_state` to `enabled` (which is **not** in `choices`):
-
-```yaml
-vars:
-  webserver_state: enabled    # ← INVALID
+```text
+missing required arguments: webserver_admin_email
 ```
 
-Re-run:
+**Your turn**: predict the answer with an empty value, then run:
 
 ```bash
-ansible-playbook labs/roles/argument-specs/playbook.yml
+ansible-playbook labs/roles/argument-specs/playbook.yml --check -e webserver_admin_email=""
 ```
 
-🔍 **Observation**: expected output (excerpt):
+The play passes, with `failed=0`. `required: true` checks that the variable
+exists, not that it holds something. To refuse an empty string, you need an
+`ansible.builtin.assert` task at the start of the role.
 
-```text
-TASK [webserver : Validating arguments against arg spec 'main'] ***
-fatal: [db1.lab]: FAILED! => {
-  "argument_errors": [
-    "value of webserver_state must be one of: present, absent, latest, got: enabled"
-  ],
-  "msg": "Validation of arguments failed: ..."
-}
+The challenge uses this same role. Put the file back as it was:
+
+```bash
+git restore labs/roles/argument-specs/roles/webserver/meta/argument_specs.yml
 ```
 
-The error is:
+## 🔍 `default:` sets no value
 
-- **Early**: before the role's 1st task.
-- **Clear**: you know exactly which variable and which values are allowed.
-- **Blocking**: the role does not run at all.
+`webserver_listen_port` has `default: 80` in `argument_specs.yml` **and** in
+`defaults/main.yml`. Only the latter gives the value. If you change the
+`default:` in `argument_specs.yml`, the role still uses the one from
+`defaults/main.yml`. If you remove the variable from `defaults/main.yml`, it no
+longer exists, and the first task that reads it fails with
+`'webserver_listen_port' is undefined`. So keep both values identical: one
+documents, the other acts.
 
-## 📚 Exercise 4 — Test an incorrect type
+## 🧹 Clean up
 
-Change `webserver_listen_port` to `"abcd"` (string instead of int):
+Remove what the course put on web1:
 
-```yaml
-vars:
-  webserver_listen_port: "abcd"   # ← INVALID (not an int)
+```bash
+ansible web1.lab -b -m ansible.builtin.dnf -a "name=nginx,nginx-core,nginx-filesystem state=absent"
+ansible web1.lab -b -m ansible.builtin.file -a "path=/etc/nginx state=absent"
+ansible web1.lab -b -m community.general.seport -a "ports=8081 proto=tcp setype=http_port_t state=absent"
+ansible web1.lab -b -m ansible.posix.firewalld -a "port=8081/tcp permanent=true immediate=true state=disabled"
 ```
 
-🔍 **Observation**:
+The role had allowed port 8081 in SELinux: the third command removes that
+permission.
 
-```text
-"argument_errors": [
-  "argument 'webserver_listen_port' is of type str and we were unable to convert to int"
-]
+Check that the role is back to its original state. The command must print
+nothing:
+
+```bash
+git status --short labs/roles/argument-specs
 ```
 
-`argument_specs` also validates **type conversions**. A numeric string
-(`"8080"`) is converted to int automatically, but a non-numeric
-string causes a failure.
+The course did not touch db1. The challenge is therefore intact:
 
-## 📚 Exercise 5 — Mark a variable `required: true`
-
-Add a **mandatory** option in `argument_specs.yml`:
-
-```yaml
-options:
-  webserver_admin_email:
-    type: str
-    required: true
-    description: Email de l'administrateur (obligatoire)
+```bash
+dsoxlab check roles-argument-specs
 ```
 
-Re-run **without defining** `webserver_admin_email`. Output:
-
-```text
-"argument_errors": [
-  "missing required arguments: webserver_admin_email"
-]
-```
-
-> 💡 **Best practice**: limit `required: true` to what truly
-> has no sensible default. Prefer a `default:` that works in the majority
-> of cases.
-
-## 🔍 Observations to note
-
-- **`argument_specs` validates BEFORE execution**: an early and clear error.
-- **No argument_specs = late validation** in an obscure task.
-- **`type:`** forces a check (and automatic conversion if
-  possible). Prefer `int`, `bool`, `list`, `dict` over `str` when relevant.
-- **`choices:`** is the weapon against typos (`enabled` vs
-  `present`).
-- **One file per entry point**: `argument_specs.yml` can document
-  several sections (`main:`, `install:`, `configure:` …).
-- **`ansible-doc -t role <path>`** displays the doc generated from
-  `argument_specs.yml`. It is free as soon as you have filled in this file.
-- **`ansible-lint`'s production profile** requires `meta/argument_specs.yml`:
-  a role without it is rejected.
-
-## 🤔 Reflection questions
-
-1. You have `defaults/main.yml: webserver_listen_port: 80` but
-   `argument_specs.yml: webserver_listen_port: { type: int, default: 8080 }`.
-   Which value will be used by default? Why is it a pitfall?
-
-2. You want to accept **any string** for `webserver_index_content`
-   but **refuse** empty strings. How do you express it in
-   `argument_specs.yml`? (Hint: `required: true`).
-
-3. `argument_specs` does not validate **numeric ranges** (e.g. port between
-   1 and 65535). How do you add this validation? (Hint: combine with
-   an `assert:` at the start of `tasks/main.yml`.)
+The score is 0: this is the expected result.
 
 ## 🚀 Final challenge
 
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
+See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **`argument_specs` for `tasks_from:`**: if your role has an alternative
-  entry point (`tasks/install.yml`, `tasks/configure.yml`), document them
-  in `argument_specs.yml: install:`, `argument_specs.yml: configure:`.
-- **Ranges with `assert:`**: at the role's 1st task, add an
-  `assert: that: [webserver_listen_port > 0, webserver_listen_port <= 65535]`.
-- **`mutually_exclusive`** in a higher version of Ansible: lets
-  you declare that 2 options cannot be used together.
-- **Automatic doc generation**: `ansible-doc -t role webserver` reads
-  `argument_specs.yml` and formats the doc in the CLI.
-
-## 🔍 Linting with `ansible-lint`
-
-```bash
-ansible-lint labs/roles/argument-specs/roles/webserver/
-ansible-lint --profile production labs/roles/argument-specs/
-```
-
-The `production` profile validates in particular the **presence** and the **consistency**
-of `argument_specs.yml` with `defaults/main.yml`.
+- **Several entry points**: a role with `tasks/install.yml` documents that
+  entry point under an `install:` key, next to `main:`.
+- **`type: dict` with `options:`**: validates the inner structure of a
+  dictionary.
+- **Value ranges**: `argument_specs` cannot say "between 1 and 65535". An
+  `ansible.builtin.assert` task at the top of `tasks/main.yml` does it.
