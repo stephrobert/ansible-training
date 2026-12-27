@@ -8,11 +8,12 @@ trace tells them what was deployed, where, and on which port. Both symptoms have
 one root cause: the role does its reacting inside `tasks:` and documents nothing
 about itself. Reactions belong in handlers, identity belongs in `meta/`.
 
-Your mission, from **control-node.lab**:
+Your mission, from your workstation:
 
 1. Deploy the `webserver` role on **db1.lab** with a custom listening port of
-   **8080**, and a custom index page carrying the target's hostname.
-2. Make the change trigger the role's handlers: a service restart, a service
+   **8080**, and a custom index page: a message of your choice, different from
+   the role's default page, that carries the target's hostname.
+2. Make this deployment trigger the role's handlers: a service restart, a service
    reload, and a **non-service** handler that writes a deployment trace.
 3. The deployment trace must record the host **and** the effective port, so the
    handler proves it read the overridden value and not the shipped default.
@@ -30,8 +31,8 @@ role with a **custom port** to demonstrate that:
 
 1. The **3 handlers** (`Restart nginx`, `Reload nginx`, `Notify deployment`)
    are indeed triggered at deployment.
-2. The role's `meta/main.yml` is read correctly (verifiable via
-   `ansible-galaxy role list`).
+2. The role's `meta/main.yml` is complete (verifiable with `ansible-lint`, see
+   below).
 
 ### 🧩 Stuck?
 
@@ -54,7 +55,7 @@ right direction, the last one unblocks you.
     - role: webserver
       vars:
         webserver_listen_port: ???           # 8080
-        webserver_index_content: "{{ ??? }}"  # custom message with inventory_hostname
+        webserver_index_content: "??? {{ ??? }}"  # your message, with inventory_hostname
 ```
 
 > 💡 **Pitfalls**:
@@ -83,19 +84,22 @@ right direction, the last one unblocks you.
 ansible-playbook labs/roles/handlers-meta/challenge/solution.yml
 ```
 
+Run it from the root of the repository.
+
 🔍 **Expected output**: 3 `RUNNING HANDLER` banners (for Restart, Reload,
 Notify deployment) on the 1st run.
 
+Check the served page and the handler's trace:
+
 ```bash
-# Checks
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo ss -tlnp | grep 8080'
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /var/log/deploy-notification.log'
+curl http://db1.lab:8080/
+ansible db1.lab -b -m ansible.builtin.command -a "cat /var/log/deploy-notification.log"
 ```
 
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/roles/handlers-meta/challenge/tests/
+dsoxlab check roles-handlers-meta
 ```
 
 The test checks on db1:
@@ -104,6 +108,8 @@ The test checks on db1:
 - `/var/log/webserver-deploy.log` contains `db1.lab`.
 - `/var/log/deploy-notification.log` contains `Deployment completed` + `db1.lab` + `8080`.
 - `nginx` listens on `:8080`.
+- the served page is no longer the default one and carries `db1.lab`.
+- a second run of your playbook changes nothing.
 
 ### 🧹 Reset
 
@@ -113,20 +119,11 @@ dsoxlab clean roles-handlers-meta
 
 ### 💡 Going further
 
-- **`ansible-galaxy role list`**: validates that the `meta/main.yml` is readable.
-  If you get a parsing error, it is a YAML problem.
-- **Role inspection**:
-
-  ```bash
-  ansible-doc -t role labs/roles/handlers-meta/roles/webserver
-  # Displays the documented variables + supported platforms
-  ```
-
 - **Lint**:
 
   ```bash
-  ansible-lint --profile production labs/roles/handlers-meta/
+  ansible-lint labs/roles/handlers-meta/roles/webserver
   ```
 
-  The `production` profile checks in particular that `meta/main.yml` indeed
-  contains `galaxy_info`, `platforms`, and `min_ansible_version`.
+  The repository requires the `production` profile. A `meta/main.yml` without
+  `min_ansible_version` fails there on the `schema[meta]` rule.
