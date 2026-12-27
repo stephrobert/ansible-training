@@ -108,9 +108,10 @@ yaml_safe={hello: world}
 **Pièges** :
 
 > - **`combine`** est récursif (deep merge) seulement avec
->   `recursive=true`. Sinon il fait un merge plat (le dict de droite
->   écrase complètement le dict de gauche).
-> - **`map('attribute=...')`** vs **`map('extract', dict)`** : le premier
+>   `recursive=true`. Sinon la fusion s'arrête au premier niveau : la
+>   valeur de droite gagne clé par clé, et un sous-dict de droite remplace
+>   en entier celui de gauche.
+> - **`map(attribute='...')`** vs **`map('extract', dict)`** : le premier
 >   extrait un attribut de chaque élément, le second extrait par clé.
 >   Confusion classique.
 > - **`| default([])`** sur une liste : indispensable avant `length` ou

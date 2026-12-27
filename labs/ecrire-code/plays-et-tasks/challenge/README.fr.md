@@ -43,8 +43,8 @@ Vous avez écrit un play complet avec `pre_tasks` / `tasks` / `post_tasks` / `ha
 5. Ouvre le service `http` dans **firewalld** (zone publique, `permanent: true` + `immediate: true`) pour rendre la page joignable
 6. Pose une page d'accueil qui renvoie `Challenge OK from db1.lab` (plutôt que la page par défaut)
 7. **Notifie** le handler `Restart nginx` quand la page est modifiée
-8. Le handler redémarre nginx via `ansible.builtin.systemd state: restarted`
-8. Pose un fichier marqueur `/tmp/challenge-postdeploy-db1.txt` dans `post_tasks`
+8. Le handler redémarre nginx via `ansible.builtin.systemd_service` et `state: restarted`
+9. Pose un fichier marqueur `/tmp/challenge-postdeploy-db1.txt` dans `post_tasks`
 
 ### 🧩 Consignes
 
@@ -58,7 +58,7 @@ Squelette à compléter :
   pre_tasks:
     - name: Marqueur predeploy
       ansible.builtin.copy:
-        dest: ???                          # /tmp/challenge-predeploy-db1.txt
+        dest: ???
         content: "predeploy {{ inventory_hostname }}\n"   # contenu STABLE
         mode: "0644"
 
@@ -76,14 +76,14 @@ Squelette à compléter :
 
     - name: Ouvrir le service http dans firewalld
       ansible.posix.firewalld:
-        service: ???                       # http
+        service: ???
         permanent: ???
         immediate: ???
         state: enabled
 
     - name: Poser la page d'accueil custom
       ansible.builtin.copy:
-        dest: ???                          # /usr/share/nginx/html/index.html
+        dest: ???
         content: "Challenge OK from {{ ??? }}\n"
         mode: "0644"
       notify: Restart nginx
@@ -91,7 +91,7 @@ Squelette à compléter :
   post_tasks:
     - name: Marqueur postdeploy (son mtime prouvera l'ordre)
       ansible.builtin.copy:
-        dest: ???                          # /tmp/challenge-postdeploy-db1.txt
+        dest: ???
         content: "postdeploy {{ inventory_hostname }}\n"  # contenu STABLE
         mode: "0644"
 
@@ -99,7 +99,7 @@ Squelette à compléter :
     - name: Restart nginx
       ansible.builtin.systemd_service:
         name: nginx
-        state: ???                         # restarted
+        state: ???
 ```
 
 > 💡 **Pièges** :

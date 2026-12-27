@@ -92,14 +92,14 @@ sha256=c3ab8ff13720e8ad9047dd39466b3c8974e592c2fa383d4a3960714caef0c4f2
 
 **Pitfalls**:
 
-> - **`regex_search` returns `None`** if there is no match; use `default(...)`
->   for a fallback. `regex_findall` returns a list (empty if no
+> - **`regex_search` returns `None`** if there is no match. `default(...)`
+>   alone does not replace it: write `default('value', true)`. `regex_findall` returns a list (empty if no
 >   match).
 > - **`b64encode`**: the output stays a **string** (not bytes). To decode,
 >   `b64decode`. Important: this is **not encryption** (just
 >   encoding).
-> - **`flatten`**: flattens a list of lists. Default depth level
->   = 1. To flatten completely, `flatten(levels=99)`.
+> - **`flatten`**: without an argument, flattens **every** level.
+>   `flatten(levels=1)` only removes one.
 > - **`hash`** filter: SHA1 by default. For SHA256:
 >   `to_hash | hash('sha256')`. For MD5: `'md5'`. **Never**
 >   use `hash` on a secret: it is a hash, not an auth.

@@ -1,4 +1,4 @@
-# Lab 27 — Filtres Jinja2 avancés (`regex`, `b64`, `password_hash`, `json_query`)
+# Lab 27 — Filtres Jinja2 avancés (`regex`, `b64`, `flatten`, `hash`, `password_hash`, `json_query`)
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
@@ -16,29 +16,32 @@
 
 🔗 [**Filtres Jinja2 avancés Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/templates-jinja2/filtres-jinja/)
 
-Au-delà des **filtres essentiels** vus au lab 19 (`default`, `combine`, `selectattr`,
-`map`), Ansible expose des **filtres avancés** pour des cas spécialisés :
+Au-delà des **filtres essentiels** (`default`, `combine`, `selectattr`, `map`),
+Ansible fournit des filtres pour des cas plus précis :
 
-- **`regex_search` / `regex_findall` / `regex_replace`** : extraction et
-  substitution par regex.
-- **`b64encode` / `b64decode`** : encodage base64 (pour headers HTTP, secrets
-  Kubernetes).
-- **`hash` / `password_hash`** : hachage (SHA, MD5, bcrypt).
-- **`json_query`** : extractions complexes type `jq`.
-- **`ipaddr`** (collection ansible.utils) : manipulation d'IPs et CIDR.
+- **`regex_search` / `regex_findall` / `regex_replace`** : extraire ou remplacer
+  du texte avec une expression régulière.
+- **`b64encode` / `b64decode`** : encodage Base64, pour un en-tête HTTP ou un
+  Secret Kubernetes.
+- **`flatten`** : aplatir une liste de listes.
+- **`hash`** : empreinte d'un texte (SHA1, SHA256…).
+- **`password_hash`** : mot de passe haché au format de `/etc/shadow`.
+- **`json_query`** (collection `community.general`) : extraire des données d'un
+  JSON avec la syntaxe JMESPath.
+- **`ipaddr`** (collection `ansible.utils`) : manipuler des adresses IP et des
+  réseaux.
 
-Ces filtres sont les outils qui permettent de **se passer de scripts Python externes**
-dans des cas non triviaux.
+Tous ces filtres s'exécutent sur le **nœud de contrôle**, jamais sur les cibles.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Extraire** une partie d'une string avec `regex_search`.
-2. **Encoder** un secret en base64 pour un manifest Kubernetes ou un header.
-3. **Hacher** un mot de passe utilisateur (`password_hash('sha512')`).
-4. **Filtrer** un JSON complexe avec `json_query` (syntaxe JMESPath).
-5. **Manipuler** des IPs et CIDR avec `ipaddr`.
+1. **Extraire** une partie d'un texte avec `regex_search` et `regex_findall`.
+2. **Encoder** un secret en Base64 pour un manifest Kubernetes ou un en-tête.
+3. **Aplatir** une liste imbriquée avec `flatten` et calculer une empreinte avec `hash`.
+4. **Hacher** un mot de passe utilisateur avec `password_hash('sha512')`.
+5. **Filtrer** un JSON avec `json_query` et manipuler des réseaux avec `ipaddr`.
 
 ## 🔧 Préparation
 
@@ -48,18 +51,21 @@ ansible db1.lab -m ping
 ansible-galaxy collection install -r requirements.yml
 ```
 
-## 📚 Exercice 1 — `regex_search` : extraire une partie d'une string
+## 📚 Exercice 1 — `regex_search` : extraire une partie d'un texte
+
+Créez `labs/ecrire-code/filtres-jinja-avances/lab.yml` :
 
 ```yaml
 ---
-- name: Demo regex_search
+- name: Demo filtres avances
   hosts: db1.lab
+  gather_facts: true
   tasks:
-    - name: Extraire la version major depuis ansible_distribution_version
+    - name: Extraire la version majeure
       ansible.builtin.debug:
-        msg: "Major : {{ ansible_distribution_version | regex_search('^(\\d+)\\.', '\\1') | first }}"
+        msg: "Major : {{ ansible_facts['distribution_version'] | regex_search('^(\\d+)\\.', '\\1') | first }}"
 
-    - name: Extraire l IP depuis une string libre
+    - name: Extraire l IP depuis un texte libre
       vars:
         log_line: "Connection from 192.168.1.42 on port 22"
       ansible.builtin.debug:
@@ -72,259 +78,321 @@ ansible-galaxy collection install -r requirements.yml
         msg: "IPs : {{ log_text | regex_findall('\\d+\\.\\d+\\.\\d+\\.\\d+') }}"
 ```
 
-🔍 **Observation** :
+**Lancez** :
 
-- `regex_search('pattern')` → retourne la **première** occurrence ou `None`.
-- `regex_search('(group)', '\\1')` → retourne le **groupe capturé**.
-- `regex_findall('pattern')` → retourne **toutes les occurrences** en liste.
-
-**Échappement** : dans YAML, `\\d` (double backslash) car YAML mange un `\`. En
-Python pur ce serait `\d`.
-
-## 📚 Exercice 2 — `regex_replace` : substitution
-
-```yaml
-- name: Demo regex_replace
-  vars:
-    fqdn: "web1.lab.example.com"
-  block:
-    - name: Extraire le hostname court
-      ansible.builtin.debug:
-        msg: "{{ fqdn | regex_replace('\\..*$', '') }}"
-        # → web1
-
-    - name: Remplacer le domaine
-      ansible.builtin.debug:
-        msg: "{{ fqdn | regex_replace('\\.[^.]+\\.[^.]+$', '.prod.example.com') }}"
-        # → web1.lab.prod.example.com → en fait → web1.prod.example.com
+```bash
+ansible-playbook labs/ecrire-code/filtres-jinja-avances/lab.yml
 ```
 
-🔍 **Observation** : `regex_replace('pattern', 'remplacement')` substitue **toutes**
-les occurrences (équivalent `re.sub` Python). Pour ne remplacer que la première,
-utiliser un pattern plus précis.
+🔍 **Observation** : `Major : 9`, `IP detectee : 192.168.1.42`, puis la liste
+des trois adresses.
+
+- `regex_search('motif')` rend la **première** correspondance, ou `None` s'il
+  n'y en a aucune.
+- Avec un groupe et `'\\1'`, il rend une **liste** des groupes capturés : d'où
+  le `| first`.
+- `regex_findall('motif')` rend **toutes** les correspondances, en liste.
+
+**Échappement** : entre guillemets doubles, YAML transforme `\\` en `\`. On
+écrit donc `\\d` pour que l'expression régulière reçoive `\d`.
+
+## 📚 Exercice 2 — `regex_replace` : remplacer
+
+Ajoutez ce bloc à la fin de `tasks:` :
+
+```yaml
+    - name: Demo regex_replace
+      vars:
+        fqdn: "web1.lab.example.com"
+      block:
+        - name: Extraire le nom court
+          ansible.builtin.debug:
+            msg: "{{ fqdn | regex_replace('\\..*$', '') }}"
+
+        - name: Remplacer les deux derniers elements du domaine
+          ansible.builtin.debug:
+            msg: "{{ fqdn | regex_replace('\\.[^.]+\\.[^.]+$', '.prod.example.com') }}"
+```
+
+Relancez le playbook.
+
+🔍 **Observation** : la première tâche affiche `web1`, la seconde
+`web1.lab.prod.example.com` : le motif ne visait que `.example.com`, les deux
+derniers éléments. `regex_replace('motif', 'remplacement')` remplace **toutes**
+les correspondances, comme `re.sub` en Python.
+
+**À vous** : ajoutez une tâche qui transforme `fqdn` en `web1.prod.example.com`
+en remplaçant tout ce qui suit le premier point.
 
 ## 📚 Exercice 3 — `b64encode` / `b64decode`
 
-```yaml
-- name: Demo base64
-  vars:
-    secret: "p@ssw0rd-very-secret-2026"
-  block:
-    - name: Encoder
-      ansible.builtin.debug:
-        msg: "{{ secret | b64encode }}"
-        # → cEBzc3cwcmQtdmVyeS1zZWNyZXQtMjAyNg==
+Ajoutez ce bloc à la fin de `tasks:` :
 
-    - name: Decoder
-      ansible.builtin.debug:
-        msg: "{{ 'cEBzc3cwcmQtdmVyeS1zZWNyZXQtMjAyNg==' | b64decode }}"
-        # → p@ssw0rd-very-secret-2026
+```yaml
+    - name: Demo base64
+      vars:
+        secret: "p@ssw0rd-very-secret-2026"
+      block:
+        - name: Encoder
+          ansible.builtin.debug:
+            msg: "{{ secret | b64encode }}"
+
+        - name: Decoder
+          ansible.builtin.debug:
+            msg: "{{ 'cEBzc3cwcmQtdmVyeS1zZWNyZXQtMjAyNg==' | b64decode }}"
+
+        - name: Generer un manifest Kubernetes Secret
+          ansible.builtin.copy:
+            content: |
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: db-credentials
+              type: Opaque
+              data:
+                password: {{ secret | b64encode }}
+            dest: /tmp/secret.yml
+            mode: "0600"
 ```
 
-**Cas d'usage** :
+Relancez le playbook, puis lisez le manifest :
 
-```yaml
-- name: Generer un manifest Kubernetes Secret
-  ansible.builtin.copy:
-    content: |
-      apiVersion: v1
-      kind: Secret
-      metadata:
-        name: db-credentials
-      type: Opaque
-      data:
-        password: {{ secret | b64encode }}
-    dest: /tmp/secret.yml
+```bash
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/secret.yml"
 ```
 
-🔍 **Observation** : Kubernetes attend les valeurs de `data:` en **base64**. Sans
-`b64encode`, vous mettez le password en clair (déclaré "encodé" mais en fait pas).
+🔍 **Observation** : l'encodage donne `cEBzc3cwcmQtdmVyeS1zZWNyZXQtMjAyNg==`, et
+le décodage rend le texte d'origine. Kubernetes attend les valeurs de `data:`
+en Base64. Base64 n'est **pas** un chiffrement : n'importe qui le décode. Le
+fichier reste donc en `0600`.
 
-## 📚 Exercice 4 — `password_hash` (hachage password)
+## 📚 Exercice 4 — `flatten` : aplatir une liste de listes
+
+Ajoutez ce bloc à la fin de `tasks:` :
 
 ```yaml
-- name: Demo password_hash
-  vars:
-    plain_password: "MotDePasseUtilisateur"
-  block:
-    - name: Hash SHA-512 (compatible /etc/shadow)
-      ansible.builtin.debug:
-        msg: "{{ plain_password | password_hash('sha512') }}"
-        # → $6$randomsalt$hashvalue...
+    - name: Demo flatten
+      vars:
+        nested: [[80, 443], [8080, [9090, 9100]]]
+      block:
+        - name: Aplatir tous les niveaux
+          ansible.builtin.debug:
+            msg: "{{ nested | flatten }}"
 
-    - name: Hash bcrypt (pour des apps modernes)
-      ansible.builtin.debug:
-        msg: "{{ plain_password | password_hash('bcrypt') }}"
-
-    - name: Hash deterministique (avec salt fixe — pour idempotence)
-      ansible.builtin.debug:
-        msg: "{{ plain_password | password_hash('sha512', 'mysalt') }}"
+        - name: Aplatir un seul niveau
+          ansible.builtin.debug:
+            msg: "{{ nested | flatten(levels=1) }}"
 ```
 
-🔍 **Observation** :
+Relancez le playbook.
 
-- **`password_hash('sha512')`** est compatible avec `/etc/shadow` — utilisé par
-  `ansible.builtin.user: password:`.
-- **Sans salt**, chaque appel génère un hash différent (sécurité). Mais perte
-  d'**idempotence** : la tâche `user:` rapporte `changed` à chaque run.
-- **Avec salt fixe**, hash déterministe → idempotence garantie. **Mais** salt fixe
-  est un anti-pattern sécurité — préférer **stocker le hash** dans `host_vars/`
-  (avec Vault) plutôt que regénérer à chaque run.
+🔍 **Observation** : sans argument, `flatten` descend **tous** les niveaux et
+rend `[80, 443, 8080, 9090, 9100]`. Avec `levels=1`, il n'en défait qu'un et
+rend `[80, 443, 8080, [9090, 9100]]`.
+
+**À vous** : avec trois listes de services `[nginx, redis]`, `[postgresql]` et
+`[redis, haproxy]`, écrivez une tâche qui affiche une seule liste **sans
+doublon**. Enchaînez `flatten` et `unique`.
+
+## 📚 Exercice 5 — `hash` : calculer une empreinte
+
+Ajoutez cette tâche à la fin de `tasks:` :
 
 ```yaml
-# Pattern propre : hash genere une fois, stocke dans host_vars (vault)
-- ansible.builtin.user:
+    - name: Demo hash
+      ansible.builtin.debug:
+        msg:
+          - "sans argument : {{ 'release-2.4.1' | hash }}"
+          - "sha1 : {{ 'release-2.4.1' | hash('sha1') }}"
+          - "sha256 : {{ 'release-2.4.1' | hash('sha256') }}"
+```
+
+Relancez le playbook deux fois.
+
+🔍 **Observation** : les deux premières lignes sont identiques : sans argument,
+`hash` utilise `sha1`. La ligne `sha256` vaut
+`e80a0bba7226b3800071093bb3bd8490f38aff7907cb1a4717172708bac0f505`, et ne
+change pas d'une exécution à l'autre : le même texte donne toujours la même
+empreinte. C'est utile pour fabriquer un identifiant stable, pas pour un mot
+de passe.
+
+## 📚 Exercice 6 — `password_hash` : hacher un mot de passe
+
+Ajoutez ce bloc à la fin de `tasks:` :
+
+```yaml
+    - name: Demo password_hash
+      vars:
+        plain_password: "MotDePasseUtilisateur"
+      block:
+        - name: Hash SHA-512 sans salt
+          ansible.builtin.debug:
+            msg: "{{ plain_password | password_hash('sha512') }}"
+
+        - name: Hash SHA-512 avec un salt fixe
+          ansible.builtin.debug:
+            msg: "{{ plain_password | password_hash('sha512', 'saltalice2024') }}"
+```
+
+Relancez le playbook deux fois et comparez les hashs.
+
+🔍 **Observation** : les deux hashs commencent par `$6$`, le format SHA-512 de
+`/etc/shadow` que le module `ansible.builtin.user` attend dans `password:`.
+
+- **Sans salt**, Ansible en tire un au hasard à chaque appel : le premier hash
+  change à chaque exécution, et le module `user` signale `changed` à chaque fois.
+- **Avec un salt fixe**, le second hash est identique d'une exécution à l'autre.
+
+Le salt n'accepte que des lettres, des chiffres, `.` et `/`. Choisissez-en un
+**par compte** : un salt commun donne le même hash à deux comptes qui ont le
+même mot de passe. Le mot de passe lui-même vient d'une variable chiffrée avec
+Ansible Vault, et la tâche porte `no_log: true` :
+
+```yaml
+- name: Definir le mot de passe d alice
+  become: true
+  ansible.builtin.user:
     name: alice
-    password: "{{ alice_password_hash }}"  # hash deja stocke
+    password: "{{ alice_password | password_hash('sha512', 'saltalice2024') }}"
+  no_log: true
 ```
 
-## 📚 Exercice 5 — `json_query` (équivalent `jq`)
+L'autre solution est `update_password: on_create` : le mot de passe n'est posé
+qu'à la création du compte.
 
-`json_query` permet de naviguer dans des structures JSON complexes avec la syntaxe
-**JMESPath**.
+## 📚 Exercice 7 — `json_query` (équivalent de `jq`)
+
+`json_query` navigue dans un JSON avec la syntaxe **JMESPath**. Ajoutez ce bloc
+à la fin de `tasks:` :
 
 ```yaml
-- name: Demo json_query
-  vars:
-    response:
-      items:
-        - { id: 1, name: alice, roles: [admin, dev] }
-        - { id: 2, name: bob, roles: [dev] }
-        - { id: 3, name: charlie, roles: [admin] }
-        - { id: 4, name: dave, roles: [readonly] }
-  block:
-    - name: Extraire les noms des admins
-      ansible.builtin.debug:
-        msg: "{{ response | community.general.json_query(\"items[?contains(roles, 'admin')].name\") }}"
-        # → [alice, charlie]
+    - name: Demo json_query
+      vars:
+        response:
+          items:
+            - { id: 1, name: alice, roles: [admin, dev] }
+            - { id: 2, name: bob, roles: [dev] }
+            - { id: 3, name: charlie, roles: [admin] }
+            - { id: 4, name: dave, roles: [readonly] }
+      block:
+        - name: Extraire les noms des admins
+          ansible.builtin.debug:
+            msg: "{{ response | community.general.json_query(\"items[?contains(roles, 'admin')].name\") }}"
 
-    - name: Extraire les ids et noms (projection)
-      ansible.builtin.debug:
-        msg: "{{ response | community.general.json_query('items[*].{id: id, name: name}') }}"
+        - name: Extraire les ids et noms
+          ansible.builtin.debug:
+            msg: "{{ response | community.general.json_query('items[*].{id: id, name: name}') }}"
 ```
 
-🔍 **Observation** : JMESPath est puissant mais **syntaxe spécifique**.
-`items[?contains(roles, 'admin')].name` = "depuis items, garde ceux où roles contient
-admin, projette sur name". Cas d'usage : **parser la sortie d'une API** (`uri:`)
-qui retourne du JSON nested.
+Relancez le playbook.
 
-**Alternative pure-Jinja** : `selectattr('roles', 'contains', 'admin') |
-map(attribute='name')` — souvent plus lisible que JMESPath sur les cas simples.
+🔍 **Observation** : la première tâche affiche `['alice', 'charlie']`.
+`items[?contains(roles, 'admin')].name` se lit : dans `items`, garder les
+éléments dont `roles` contient `admin`, puis prendre `name`. On s'en sert pour
+lire la réponse JSON d'une API appelée avec `uri:`.
 
-## 📚 Exercice 6 — `ipaddr` (manipulation d'IPs et CIDR)
+**Le même résultat en Jinja2** : `response['items'] | selectattr('roles',
+'contains', 'admin') | map(attribute='name') | list`, souvent plus lisible sur
+les cas simples.
+
+## 📚 Exercice 8 — `ipaddr` (adresses IP et réseaux)
+
+Ajoutez ce bloc à la fin de `tasks:` :
 
 ```yaml
-- name: Demo ipaddr (collection ansible.utils)
-  vars:
-    network: "192.168.1.0/24"
-  block:
-    - name: Premiere IP utilisable
-      ansible.builtin.debug:
-        msg: "{{ network | ansible.utils.ipaddr('first_usable') }}"
-        # → 192.168.1.1
+    - name: Demo ipaddr (collection ansible.utils)
+      vars:
+        network: "192.168.1.0/24"
+      block:
+        - name: Premiere IP utilisable
+          ansible.builtin.debug:
+            msg: "{{ network | ansible.utils.ipaddr('first_usable') }}"
 
-    - name: Derniere IP utilisable
-      ansible.builtin.debug:
-        msg: "{{ network | ansible.utils.ipaddr('last_usable') }}"
-        # → 192.168.1.254
+        - name: Derniere IP utilisable
+          ansible.builtin.debug:
+            msg: "{{ network | ansible.utils.ipaddr('last_usable') }}"
 
-    - name: Nombre d adresses
-      ansible.builtin.debug:
-        msg: "{{ network | ansible.utils.ipaddr('size') }}"
-        # → 256
+        - name: Nombre d adresses
+          ansible.builtin.debug:
+            msg: "{{ network | ansible.utils.ipaddr('size') }}"
 
-    - name: Verifier si une IP est dans le subnet
-      ansible.builtin.debug:
-        msg: "192.168.1.42 dans {{ network }} : {{ '192.168.1.42' | ansible.utils.ipaddr(network) }}"
-        # → 192.168.1.42 dans 192.168.1.0/24 : 192.168.1.42
+        - name: Verifier si une IP est dans le reseau
+          ansible.builtin.debug:
+            msg: "192.168.1.42 dans {{ network }} : {{ '192.168.1.42' | ansible.utils.ipaddr(network) }}"
 
-    - name: Reseau /16 qui contient ce /24
-      ansible.builtin.debug:
-        msg: "{{ (network | split('/'))[0] | ansible.utils.ipsubnet(16) }}"
-        # → 192.168.0.0/16
+        - name: Reseau /16 qui contient ce /24
+          ansible.builtin.debug:
+            msg: "{{ (network | split('/'))[0] | ansible.utils.ipsubnet(16) }}"
 ```
 
-🔍 **Observation** : `ipaddr` couvre 90% des manipulations IP : extraire le réseau
-parent, compter les hôtes, valider qu'une IP est dans un range. Très utile pour
-des configs réseau dynamiques.
+Relancez le playbook.
+
+🔍 **Observation** : `192.168.1.1`, `192.168.1.254`, `256`, puis
+`192.168.1.42 dans 192.168.1.0/24 : 192.168.1.42` et `192.168.0.0/16`. Une
+adresse hors du réseau testé rend une chaîne vide avec `ipaddr(network)`.
 
 **Le réseau parent ne se demande pas à `ipaddr`.** `ipaddr('network/16')`
 n'existe pas : le filtre échoue sur `unsupported operand type(s) for +:
 'NoneType' and 'str'`. `ipsubnet(16)` appliqué au CIDR échoue aussi
 (`Requested subnet size of 16 is invalid`), parce qu'il cherche un /16
-**dans** le /24. On lui donne donc l'adresse seule, sans son préfixe :
-`ipsubnet(16)` rend alors le /16 qui la contient. Une adresse hors du réseau
-testé rend une chaîne vide avec `ipaddr(network)`.
+**dans** le /24. On lui donne donc l'adresse seule, sans son préfixe.
 
-## 📚 Exercice 7 — Le piège : filtres qui ne sont **pas dans builtin**
+## 📚 Exercice 9 — Le piège : les filtres hors de `ansible-core`
 
-`json_query` est dans **`community.general`**, pas dans `ansible.builtin`. Sans
-la collection installée, vous obtenez une erreur cryptique.
+`json_query` vient de **`community.general`** et `ipaddr` de
+**`ansible.utils`** : `ansible-core` seul n'inclut ni l'une ni l'autre. Le
+`requirements.yml` du dépôt les déclare, d'où la commande de la préparation :
 
 ```bash
-ansible-galaxy collection install community.general ansible.utils
+ansible-galaxy collection install -r requirements.yml
 ```
 
-🔍 **Observation** : `ansible-core` seul n'inclut ni `community.general` ni
-`ansible.utils`. Il faut les installer via `ansible-galaxy` (le
-`requirements.yml` du dépôt les déclare).
+**La collection ne suffit pas.** Ces filtres importent une bibliothèque
+Python : `jmespath` pour `json_query`, `netaddr` pour `ipaddr` et `ipsubnet`.
+Elle doit être installée dans **le Python d'ansible-core**, pas dans celui du
+système. Sans elle, le filtre échoue sur `You need to install "jmespath" prior
+to running json_query filter` ou sur `Failed to import the required Python
+library (netaddr)`. Le `mise.toml` du dépôt les installe avec ansible-core
+(`mise install`). Si vous avez installé ansible-core autrement, ajoutez-les au
+même environnement, par exemple `pipx inject ansible-core jmespath netaddr`.
 
-**La collection ne suffit pas.** Ces filtres s'exécutent sur le contrôleur et
-importent une bibliothèque Python : `jmespath` pour `json_query`, `netaddr`
-pour `ipaddr` et `ipsubnet`. Elle doit être installée dans **le Python
-d'ansible-core**, pas dans celui du système. Sans elle, le filtre échoue sur
-`You need to install "jmespath" prior to running json_query filter` ou sur
-`Failed to import the required Python library (netaddr)`. Le `mise.toml` du
-dépôt les installe avec ansible-core (`mise install`). Si vous avez installé
-ansible-core autrement, ajoutez-les au même environnement, par exemple
-`pipx inject ansible-core jmespath netaddr`.
-
-**Convention** : préfixer **toujours** le nom du filtre avec le namespace si la
-collection n'est pas builtin :
-
-```yaml
-{{ var | community.general.json_query('items[*].id') }}
-{{ network | ansible.utils.ipaddr('network/prefix') }}
-```
+**Convention** : écrivez **toujours** le nom complet d'un filtre qui ne vient
+pas d'`ansible-core` : `community.general.json_query`, `ansible.utils.ipaddr`.
 
 ## 🔍 Observations à noter
 
-- **`regex_search('pattern', '\\1')`** = extraction par regex avec capture de groupe.
-- **`b64encode`** / **`b64decode`** = pour secrets Kubernetes, headers HTTP.
-- **`password_hash('sha512')`** = hash compatible `/etc/shadow` — penser au **salt fixe** pour idempotence.
-- **`json_query`** (community.general) = JMESPath pour navigation JSON complexe.
-- **`ipaddr`** (ansible.utils) = manipulation IPs / CIDR.
-- **Filtres hors builtin** nécessitent `ansible-galaxy collection install`.
-- **`json_query`** et **`ipaddr`** exigent aussi `jmespath` et `netaddr` dans le Python d'ansible-core.
+- **`regex_search('motif', '\\1')`** = extraction d'un groupe capturé, rendu en liste.
+- **`b64encode`** / **`b64decode`** = Base64, un encodage et non un chiffrement.
+- **`flatten`** aplatit tous les niveaux ; **`flatten(levels=1)`** un seul.
+- **`hash`** = empreinte stable, `sha1` par défaut.
+- **`password_hash('sha512', salt)`** = hash compatible `/etc/shadow`,
+  reproductible avec un salt fixe par compte.
+- **`json_query`** (community.general) et **`ipaddr`** (ansible.utils) exigent
+  leur collection et une bibliothèque Python (`jmespath`, `netaddr`).
 
 ## 🤔 Questions de réflexion
 
 1. Vous voulez générer un manifest Kubernetes `Secret` à partir de variables
    `username` et `password`. Quel pipeline de filtres ?
 
-2. `password_hash('sha512')` génère un hash différent à chaque run sans salt fixe.
-   Pourquoi est-ce un problème **idempotence** sur le module `user:` ? Quelle
-   est la solution propre ?
+2. `password_hash('sha512')` génère un hash différent à chaque exécution sans
+   salt fixe. Pourquoi est-ce un problème d'**idempotence** pour le module
+   `user:` ? Quelles sont les deux solutions ?
 
-3. Vous parsez un JSON volumineux (sortie d'une API REST). Quand préférer
-   `json_query` (JMESPath) vs `selectattr + map` (pure Jinja2) ?
+3. Vous lisez un JSON volumineux (sortie d'une API REST). Quand préférer
+   `json_query` (JMESPath) à `selectattr` + `map` (Jinja2) ?
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) pour la validation pytest+testinfra.
 
 ## 💡 Pour aller plus loin
 
-- **`hash('sha256')`** : simple hash (pas adapté aux passwords — utiliser
-  `password_hash` qui ajoute le salt automatiquement).
-- **`urlencode`** / **`urldecode`** : encodage URL pour des params HTTP.
-- **`from_yaml` / `to_yaml`** : conversion entre string YAML et structure native —
-  utile pour parser une config retournée par un `command:`.
-- **`win_url_encode`** (Windows-specific, dans community.windows) — pour les
-  scenarios Windows / IIS.
-- **Plugin filter custom** : on peut écrire son propre filtre Python dans
-  `plugins/filter/mes_filtres.py` au niveau du repo. À utiliser avec parcimonie —
-  préférer les filtres officiels.
+- **`urlencode`** : encoder un texte pour le placer dans une URL.
+- **`from_yaml` / `to_yaml`** : passer d'un texte YAML à une structure, et
+  inversement ; utile pour lire la sortie d'un `command:`.
+- **Filtre personnalisé** : on peut écrire son propre filtre Python dans
+  `filter_plugins/`. À réserver aux cas que les filtres officiels ne couvrent pas.
 
 ## 🔍 Linter avec `ansible-lint`
 
@@ -348,3 +416,9 @@ modes de fichier en chaîne, idempotence respectée, modules dépréciés évit�
 
 > 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
 > pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+
+## 🧹 Nettoyage
+
+```bash
+ansible db1.lab -m ansible.builtin.file -a "path=/tmp/secret.yml state=absent"
+```

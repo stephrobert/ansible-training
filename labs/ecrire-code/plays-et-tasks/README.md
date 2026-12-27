@@ -16,10 +16,12 @@
 
 🔗 [**Ansible plays and tasks: complete anatomy, execution order, keywords**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/playbooks/plays-et-tasks/) (in French)
 
-In lab 04, you wrote a simple play with just `tasks:`. But a real production play has **4 task sections** that execute in a precise order:
+In lab 04, you wrote a simple play with just `tasks:`. A play can have
+**4 task sections**, which Ansible always runs in the same order, wherever they
+sit in the file. Notified handlers run at **three points** of that order:
 
 ```text
-gather_facts → pre_tasks → roles → tasks → post_tasks → handlers
+gather_facts → pre_tasks → handlers → roles → tasks → handlers → post_tasks → handlers
 ```
 
 Each section has its role:
@@ -63,152 +65,185 @@ labs/ecrire-code/plays-et-tasks/
         └── test_*.py   ← (already present, pytest+testinfra)
 ```
 
-## 📚 Exercise 1 — Skeleton of the play
+## 📚 Exercise 1 — `pre_tasks` ("predeploy" marker)
 
-Create `labs/ecrire-code/plays-et-tasks/playbook.yml`:
+Create `labs/ecrire-code/plays-et-tasks/playbook.yml` with a single section
+to start with:
 
 ```yaml
 ---
-- name: Déployer nginx avec play complet (pre/tasks/post/handlers)
+- name: Deployer nginx avec un play complet
   hosts: webservers
   become: true
 
   pre_tasks:
-    # You will write here: lay down a "predeploy" marker file
-
-  tasks:
-    # You will write here: install + start + configure nginx
-
-  post_tasks:
-    # You will write here: lay down a "postdeploy" marker file
-
-  handlers:
-    # You will write here: reload nginx
+    - name: Marqueur predeploy
+      ansible.builtin.copy:
+        dest: "/tmp/predeploy-{{ inventory_hostname }}.txt"
+        content: "predeploy {{ inventory_hostname }}\n"
+        mode: "0644"
 ```
 
-🔍 **Observation**: this play presents the **complete structure** of a professional deployment: preparations (`pre_tasks`), main action (`tasks`), validation (`post_tasks`), reactions to a change (`handlers`). The execution order is **guaranteed** by Ansible.
+**Run** it from the root of the repository:
 
-## 📚 Exercise 2 — `pre_tasks` ("predeploy" marker)
+```bash
+ansible-playbook labs/ecrire-code/plays-et-tasks/playbook.yml
+```
 
-In `pre_tasks:`, create a marker file `/tmp/predeploy-{{ inventory_hostname }}.txt` via `ansible.builtin.copy` + `content:`. Hints:
+🔍 **Observation**: the task returns `changed` on web1 and web2. The content of
+the marker is **stable**: what dates it is its modification time (`mtime`),
+set by the system when the file is written.
 
-- Module: `ansible.builtin.copy`
-- `dest: "/tmp/predeploy-{{ inventory_hostname }}.txt"`
-- `content: "predeploy {{ inventory_hostname }}\n"`
-- `mode: "0644"`
+> ⚠️ **The reflex to avoid**: writing
+> `content: "predeploy at {{ ansible_date_time.iso8601 }}"`. `ansible_date_time`
+> is a fact: it gives the time of **fact gathering**, not the time of the task,
+> and `ansible.cfg` caches facts for 2 hours. On top of that, content that
+> changes on every run makes `copy:` return `changed` every time.
 
-🔍 **Observation to anticipate**: the content is **stable**, and that is the point. What will date this marker is its `mtime`, which the kernel lays down at the moment of the write. You will compare it to the one of the `postdeploy` marker in exercise 5.
+## 📚 Exercise 2 — `tasks` (install and start nginx)
 
-> ⚠️ **The reflex not to acquire**: writing `content: "predeploy at {{ ansible_date_time.iso8601 }}"`. It is tempting, and it is wrong twice.
->
-> - **It does not date the write.** `ansible_date_time` is a fact: it carries the time of the **fact collection**, not that of the task. And `ansible.cfg` caches the facts for 2 hours (`fact_caching_timeout`): from one run to another, and between `pre_tasks` and `post_tasks`, this fact is **frozen**. Your two markers would carry the same time.
-> - **It breaks idempotence.** A content that changes on every run makes `copy:` render `changed` on every run. The role may well be "correct", but it lies about what it did.
->
-> A timestamp in a `content:` is almost always the sign that you were looking for an `mtime`.
-
-## 📚 Exercise 3 — `tasks` (nginx + firewalld opening)
-
-In `tasks:`, chain 4 tasks:
-
-1. **Install nginx**: `ansible.builtin.dnf` with `name: nginx`, `state: present`.
-2. **Configure the welcome page**: `ansible.builtin.copy` that lays down `/etc/nginx/conf.d/site.conf` with a minimal `server` that serves `Hello world from {{ inventory_hostname }}`. This task **must notify** the handler, add `notify: Recharger nginx` at the end.
-3. **Start + enable nginx**: `ansible.builtin.systemd` with `name: nginx`, `state: started`, `enabled: true`.
-4. **Open HTTP in firewalld**: `ansible.posix.firewalld` with `service: http`, `permanent: true`, `immediate: true`, `state: enabled`.
-
-🔍 **Observation to anticipate**: only task **(2)** notifies the handler, because it is the one that modifies the nginx config. The other 3 do not trigger a reload.
-
-## 📚 Exercise 4 — `post_tasks` (smoke test + marker)
-
-In `post_tasks:`, chain 2 tasks:
-
-1. **Test** `http://localhost` with `ansible.builtin.uri`: `url: http://localhost`, `status_code: 200`.
-2. **Lay down a marker** `/tmp/postdeploy-{{ inventory_hostname }}.txt` (same structure as the `predeploy` from exercise 2).
-
-🔍 **Observation to anticipate**: `post_tasks` executes **after** the handlers from `tasks:` have run. This is exactly what we want for a smoke test: we test after the reload, not before.
-
-## 📚 Exercise 5 — `handlers` (reload nginx)
-
-In `handlers:`, add a single handler:
+Add a `tasks:` section under `pre_tasks:`, with this first task:
 
 ```yaml
-- name: Recharger nginx
-  ansible.builtin.systemd:
-    name: nginx
-    state: reloaded
+  tasks:
+    - name: Installer nginx
+      ansible.builtin.dnf:
+        name: nginx
+        state: present
 ```
 
-🔍 **Observation to anticipate**: a handler looks like a normal task, but **only executes if a task does `notify:` it**. If the notifying task is `ok` (idempotent, nothing changed), the handler **does not run**. This is exactly the "restart-on-config-change" behavior, see lab 06 to go further.
+**Your turn**: add two tasks after it.
 
-## 📚 Exercise 6 — Run the playbook
+1. **Start and enable nginx** with `ansible.builtin.systemd_service`:
+   `name: nginx`, `state: started`, `enabled: true`.
+2. **Open http in firewalld** with `ansible.posix.firewalld`:
+   `service: http`, `permanent: true`, `immediate: true`, `state: enabled`.
 
-From the repo root:
+Run the playbook again, then query nginx on each server:
 
 ```bash
-ansible-playbook labs/ecrire-code/plays-et-tasks/playbook.yml
+ansible webservers -m ansible.builtin.uri -a "url=http://localhost"
 ```
 
-🔍 **Observation**: Ansible plays **all the tasks** on **all the hosts** in the order `gather_facts → pre_tasks → tasks → handlers → post_tasks`. Without `serial:`, the hosts progress **in parallel** (by batch). The console output shows:
+🔍 **Observation**: the `predeploy` marker returns `ok` this time, because its
+content did not change. The nginx response contains `"server": "nginx/1.20.1"`:
+nginx announces its version to every visitor.
 
-```text
-PLAY [Déployer nginx ...] *********************************
-TASK [Gathering Facts] ************************************
-ok: [web1.lab]
-ok: [web2.lab]
-TASK [pre_tasks: predeploy] *******************************
-changed: [web1.lab]
-changed: [web2.lab]
-... (all the tasks on all the hosts) ...
-RUNNING HANDLER [Recharger nginx] *************************
-changed: [web1.lab]
-changed: [web2.lab]
-TASK [post_tasks: smoke test] *****************************
-ok: [web1.lab]
-ok: [web2.lab]
+## 📚 Exercise 3 — A handler to reload nginx
+
+Hiding that version takes one configuration line, then a reload of nginx. The
+reload must happen **only if the file changes**. That is the job of a handler.
+
+Add this task at the end of `tasks:`:
+
+```yaml
+    - name: Masquer la version de nginx
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/securite.conf
+        content: "server_tokens off;\n"
+        mode: "0644"
+      notify: Recharger nginx
 ```
 
-> To process **one host at a time** (rolling update), there is the `serial:` keyword, it is the subject of [lab 09](../parallelisme-strategies/).
+Then add the `handlers:` section at the end of the play:
 
-## 📚 Exercise 7 — Check the execution order
+```yaml
+  handlers:
+    - name: Recharger nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+```
 
-The marker files prove the order `pre_tasks` → `tasks` → `handlers` → `post_tasks`:
+Run the playbook again, then query nginx once more:
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab 'sudo ls -la /tmp/predeploy-web1.lab.txt /tmp/postdeploy-web1.lab.txt'
+ansible webservers -m ansible.builtin.uri -a "url=http://localhost"
 ```
 
-🔍 **Observation**: the `mtime` of the `predeploy` file must be **strictly earlier** than the `mtime` of the `postdeploy` file. This is the proof that `pre_tasks` does execute before `post_tasks`, and notice where it comes from: from `ls -la`, not from the content of the files. Both markers carry an identical text on every run; it is their modification dates that testify. This is exactly what the challenge test compares.
+🔍 **Observation**:
 
-## 📚 Exercise 8 — Check idempotence
+- The output shows `RUNNING HANDLER [Recharger nginx]` after the last task of
+  `tasks:`. The task changed the file, so the handler runs.
+- The response now contains `"server": "nginx"`, without a version number.
+- `notify:` carries the **name** of the handler: both texts must be identical.
 
-Rerun:
+## 📚 Exercise 4 — `post_tasks` (smoke test and marker)
+
+Add a `post_tasks:` section between `tasks:` and `handlers:`, with this test:
+
+```yaml
+  post_tasks:
+    - name: Smoke test
+      ansible.builtin.uri:
+        url: http://localhost
+        status_code: 200
+```
+
+**Your turn**: add after it a task that lays down
+`/tmp/postdeploy-{{ inventory_hostname }}.txt`, modelled on the `predeploy`
+marker of exercise 1.
+
+Run the playbook again.
+
+🔍 **Observation**: the handler does not run, because `securite.conf` did not
+change. The two `post_tasks:` tasks come last. A smoke test (a quick check
+that the service answers) belongs here: it runs after the handlers notified by
+`tasks:`, so against an nginx that has already been reloaded.
+
+## 📚 Exercise 5 — Check the execution order
+
+Compare the modification time of the two markers on web1:
 
 ```bash
-ansible-playbook labs/ecrire-code/plays-et-tasks/playbook.yml
+ansible web1.lab -m ansible.builtin.command -a "stat -c '%y %n' /tmp/predeploy-web1.lab.txt /tmp/postdeploy-web1.lab.txt"
 ```
 
-🔍 **Observation**: `PLAY RECAP` must display `changed=0` everywhere. And **important**: the handler `Recharger nginx` does not run (the `(2)` task is `ok`, no notification).
+🔍 **Observation**: the `predeploy` marker is older than the `postdeploy`
+marker. The proof comes from the modification time, not from the content of
+the files, which never changes. That is what the challenge test compares.
+
+**Your turn**: delete both markers on web1 with the `ansible.builtin.file`
+module (`state=absent`, with `-b`), run the playbook again and redo the
+comparison. The order holds within a single run: `predeploy` stays older.
+
+## 📚 Exercise 6 — Idempotence, and the handler between two sections
+
+Run the playbook again without changing anything.
+
+🔍 **Observation**: `PLAY RECAP` shows `changed=0` on both servers, and no
+`RUNNING HANDLER` line appears.
+
+**Your turn**: change `off` to `on` in the `content:` of the
+`Masquer la version de nginx` task, run it again, and spot where
+`RUNNING HANDLER [Recharger nginx]` appears in the output. Check the nginx
+response with the command from exercise 3, then put `off` back and run again.
+
+🔍 **Observation**: the handler runs **after the last task of `tasks:` and
+before the smoke test** of `post_tasks:`. With `on`, the version is back in
+the response (`nginx/1.20.1`).
 
 ## 🔍 Observations to note
 
-- Execution order **guaranteed**: `gather_facts` → `pre_tasks` (+ their handlers) → `roles` → `tasks` (+ their handlers) → `post_tasks` (+ their handlers).
-- The **handlers** execute **at the end of their section** by default. To force them earlier: `meta: flush_handlers` (lab 06).
-- A task is **`changed`** if it modified the state. A handler only triggers **on `changed`** (never on `ok`).
-- The `notify:` on task `(2)` only triggers the handler **if the `site.conf` file really changed**. This is what makes the "restart-on-config-change" pattern idempotent.
+- Execution order **guaranteed**: `gather_facts` → `pre_tasks` → handlers → `roles` and `tasks` → handlers → `post_tasks` → handlers.
+- Notified **handlers** run at those three points. To run them earlier: `meta: flush_handlers` (lab 06).
+- A handler runs **only if the task that notifies it returns `changed`**, never on `ok`.
+- The `notify:` of `Masquer la version de nginx` reloads nginx **only if `securite.conf` changes**. Running the playbook again reloads nothing.
 
 ## 🤔 Reflection questions
 
-1. What happens if task **(2)** fails (invalid nginx config)? Is the handler triggered? Do the `post_tasks` run?
+1. What happens if the `Masquer la version de nginx` task fails? Is the handler triggered? Do the `post_tasks` run?
 
-2. You want to **force** the nginx reload **before** the smoke test (without waiting for the end of `tasks:`). Which Ansible mechanism do you use? (Hint: `meta: flush_handlers`, lab 06.)
+2. You want to reload nginx **in the middle of `tasks:`**, before a task that needs the new configuration. Which Ansible mechanism do you use? (Hint: `meta: flush_handlers`, lab 06.)
 
 3. Why would the smoke test (`uri:` in `post_tasks`) run **before** the handler's reload if you had put it in `tasks:` instead of `post_tasks:`?
 
 ## 🚀 Final challenge
 
-The challenge ([`challenge/README.md`](challenge/README.md)) reproduces the `pre_tasks` / `tasks` / `post_tasks` / `handlers` pattern on `db1.lab`, with nginx as in the tutorial: what changes is the host, not the software. Automated tests via `pytest+testinfra`:
+The challenge ([`challenge/README.md`](challenge/README.md)) reproduces the `pre_tasks` / `tasks` / `post_tasks` / `handlers` pattern on `db1.lab`, with nginx as in this course: what changes is the host, not the software. Validate it with:
 
 ```bash
-pytest -v labs/ecrire-code/plays-et-tasks/challenge/tests/
+dsoxlab check ecrire-code-plays-et-tasks
 ```
 
 ## 💡 Going further
@@ -219,12 +254,12 @@ pytest -v labs/ecrire-code/plays-et-tasks/challenge/tests/
 
 ## 🔍 Linting with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
+Before running the validation, check the quality of your `playbook.yml` and your
 `challenge/solution.yml` with **`ansible-lint`**:
 
 ```bash
 # Lint your lab file (guided tutorial)
-ansible-lint labs/ecrire-code/plays-et-tasks/lab.yml
+ansible-lint labs/ecrire-code/plays-et-tasks/playbook.yml
 
 # Lint your challenge solution
 ansible-lint labs/ecrire-code/plays-et-tasks/challenge/solution.yml
@@ -239,3 +274,13 @@ strings, idempotence respected, deprecated modules avoided.
 
 > 💡 **CI tip**: integrate `ansible-lint --profile production` into a
 > pre-commit hook to block any commit that would introduce anti-patterns.
+
+## 🧹 Cleanup
+
+Remove what the course laid down on web1 and web2:
+
+```bash
+ansible webservers -b -m ansible.builtin.shell -a "rm -f /tmp/predeploy-* /tmp/postdeploy-* /etc/nginx/conf.d/securite.conf"
+ansible webservers -b -m ansible.posix.firewalld -a "service=http permanent=true immediate=true state=disabled"
+ansible webservers -b -m ansible.builtin.dnf -a "name=nginx state=absent"
+```

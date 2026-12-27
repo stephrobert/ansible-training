@@ -17,8 +17,8 @@
 🔗 [**Essential Jinja2 filters in Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/filtres-jinja-essentiels/) (in French)
 
 Jinja2 filters transform a value via the **`{{ value | filter }}`** syntax.
-Ansible exposes the standard Jinja2 filters + its own custom filters. The
-**10 must-know** RHCE filters make up 80% of daily use:
+Ansible provides the standard Jinja2 filters and adds its own. The ones in the
+table cover most daily use:
 
 | Category | Filters |
 |---|---|
@@ -46,247 +46,285 @@ cd $ANSIBLE_TRAINING
 ansible db1.lab -m ping
 ```
 
-## 📚 Exercise 1 — `default()` (handle absence)
+## 📚 Exercise 1 — `default()` (handling absence)
+
+Create `labs/ecrire-code/filtres-jinja-essentiels/lab.yml`:
 
 ```yaml
 ---
 - name: Demo filtres essentiels
   hosts: db1.lab
+  gather_facts: false
   vars:
     explicit_value: "defini"
     empty_value: ""
-    # undefined_value is NOT defined
+    # undefined_value n'est volontairement pas definie
   tasks:
-    - name: default — variable absente
+    - name: default sur une variable absente
       ansible.builtin.debug:
         msg: "{{ undefined_value | default('absent') }}"
 
-    - name: default — variable vide (sans le 2eme arg)
+    - name: default sur une variable vide
       ansible.builtin.debug:
         msg: "{{ empty_value | default('absent') }}"
 
-    - name: default — variable vide AVEC le 2eme arg true (force "vide" = absent)
+    - name: default sur une variable vide, avec true
       ansible.builtin.debug:
         msg: "{{ empty_value | default('absent', true) }}"
 
-    - name: mandatory — echec controlé si absente
+    - name: mandatory sur une variable absente
       ansible.builtin.debug:
         msg: "{{ undefined_value | mandatory }}"
       ignore_errors: true
 ```
 
+**Run**:
+
+```bash
+ansible-playbook labs/ecrire-code/filtres-jinja-essentiels/lab.yml
+```
+
 🔍 **Observation**:
 
-- `default('absent')` on a **missing** variable → `absent`.
-- `default('absent')` on an **empty** variable (`""`) → `""` (empty stays empty!).
-- `default('absent', true)` (with `true` as the 2nd arg) → `absent` even on an empty string.
-- `mandatory` raises an error if the variable is missing, useful at the start of a
-  play to validate prerequisites.
+- `default('absent')` on a **missing** variable prints `absent`.
+- `default('absent')` on an **empty** variable (`""`) prints an empty string:
+  the variable exists, `default` does not replace it.
+- `default('absent', true)` prints `absent`: with `true`, an empty value counts
+  as missing.
+- `mandatory` makes the task fail on `Mandatory variable 'undefined_value'
+  not defined`. You use it at the start of a play to require a variable.
+  `ignore_errors: true` lets the play go on for the rest of the lab.
 
 ## 📚 Exercise 2 — Filters on lists
 
+Add this block at the end of `tasks:`:
+
 ```yaml
-- name: Demo listes
-  vars:
-    fruits: [pomme, banane, cerise, banane, fraise]
-    legumes: [carotte, salade, banane]
-  block:
-    - name: unique
-      ansible.builtin.debug:
-        msg: "{{ fruits | unique }}"
-        # → [pomme, banane, cerise, fraise]
+    - name: Demo listes
+      vars:
+        fruits: [pomme, banane, cerise, banane, fraise]
+        legumes: [carotte, salade, banane]
+      block:
+        - name: unique
+          ansible.builtin.debug:
+            msg: "{{ fruits | unique }}"
 
-    - name: union
-      ansible.builtin.debug:
-        msg: "{{ fruits | union(legumes) }}"
-        # → [pomme, banane, cerise, fraise, carotte, salade]
+        - name: union
+          ansible.builtin.debug:
+            msg: "{{ fruits | union(legumes) }}"
 
-    - name: difference (fruits qui ne sont pas legumes)
-      ansible.builtin.debug:
-        msg: "{{ fruits | difference(legumes) }}"
-        # → [pomme, cerise, fraise]
+        - name: difference (fruits qui ne sont pas des legumes)
+          ansible.builtin.debug:
+            msg: "{{ fruits | difference(legumes) }}"
 
-    - name: intersect (commun)
-      ansible.builtin.debug:
-        msg: "{{ fruits | intersect(legumes) }}"
-        # → [banane]
+        - name: intersect (commun aux deux)
+          ansible.builtin.debug:
+            msg: "{{ fruits | intersect(legumes) }}"
 
-    - name: sort
-      ansible.builtin.debug:
-        msg: "{{ fruits | sort }}"
-
-    - name: length
-      ansible.builtin.debug:
-        msg: "Nombre : {{ fruits | length }}"
+        - name: length
+          ansible.builtin.debug:
+            msg: "Nombre : {{ fruits | length }}"
 ```
 
-🔍 **Observation**: these filters are the **equivalent of set operations**
-in mathematics. They are worth knowing to manipulate **user lists**,
-**package lists**, **tag lists**.
+Run the playbook again.
+
+🔍 **Observation**:
+
+- `unique` returns `[pomme, banane, cerise, fraise]`: the second `banane` is gone.
+- `union` returns the six items of both lists, without duplicates, but **in an
+  order that may change from one run to the next**. Run it again to see it.
+- `difference` returns `[pomme, cerise, fraise]`, `intersect` returns `[banane]`.
+- `length` counts the items, duplicates included: `5`.
+
+**Your turn**: change the `union` task so that it always returns the same
+list, sorted alphabetically. Add the filter that sorts.
 
 ## 📚 Exercise 3 — Filters on lists of dicts (`selectattr` + `map`)
 
+Add this block at the end of `tasks:`:
+
 ```yaml
-- name: Demo filtres listes de dicts
-  vars:
-    users:
-      - { name: alice, role: admin, enabled: true }
-      - { name: bob, role: user, enabled: true }
-      - { name: charlie, role: admin, enabled: false }
-      - { name: dave, role: user, enabled: true }
-  block:
-    - name: selectattr — admins seulement
-      ansible.builtin.debug:
-        msg: "{{ users | selectattr('role', 'equalto', 'admin') | list }}"
+    - name: Demo filtres listes de dicts
+      vars:
+        users:
+          - { name: alice, role: admin, enabled: true }
+          - { name: bob, role: user, enabled: true }
+          - { name: charlie, role: admin, enabled: false }
+          - { name: dave, role: user, enabled: true }
+      block:
+        - name: selectattr, admins seulement
+          ansible.builtin.debug:
+            msg: "{{ users | selectattr('role', 'equalto', 'admin') | list }}"
 
-    - name: rejectattr — non-admins
-      ansible.builtin.debug:
-        msg: "{{ users | rejectattr('role', 'equalto', 'admin') | list }}"
-
-    - name: selectattr + map — noms des admins
-      ansible.builtin.debug:
-        msg: "{{ users | selectattr('role', 'equalto', 'admin') | map(attribute='name') | list }}"
-        # → [alice, charlie]
-
-    - name: selectattr enabled — chainage de filtres
-      ansible.builtin.debug:
-        msg: "{{ users | selectattr('enabled') | selectattr('role', 'equalto', 'admin') | map(attribute='name') | list }}"
-        # → [alice]  (admins AND enabled)
+        - name: selectattr et map, noms des admins
+          ansible.builtin.debug:
+            msg: "{{ users | selectattr('role', 'equalto', 'admin') | map(attribute='name') | list }}"
 ```
 
-🔍 **Observation**: `selectattr` + `map(attribute=...)` is **the most used
-combination** on lists of dicts. **Chaining** lets you apply several successive
-filters (SQL equivalent `WHERE x AND y`).
+Run the playbook again.
 
-**Variants**: `selectattr('field')` (without a 2nd arg) keeps the elements where
-the field is **truthy** (equivalent to `WHERE field IS TRUE`).
+🔍 **Observation**: the first task returns the two dictionaries of alice and
+charlie, the second only their names, `[alice, charlie]`. `selectattr` keeps
+the items whose field passes the test, `map(attribute='name')` takes one field
+from each. `rejectattr` does the opposite of `selectattr`.
+`selectattr('enabled')`, without a second argument, keeps the items whose field
+is true.
+
+**Your turn**: add a task that prints the names of the **enabled** admins only.
+Chain two `selectattr` before `map`. The expected result is `[alice]`.
 
 ## 📚 Exercise 4 — Filters on dicts (`combine`, `dict2items`)
 
-```yaml
-- name: Demo filtres dicts
-  vars:
-    base_config:
-      host: db1.lab
-      port: 5432
-      pool_size: 10
-    overrides:
-      port: 6432
-      timeout: 30
-  block:
-    - name: combine — fusion simple (overrides gagne)
-      ansible.builtin.debug:
-        var: base_config | combine(overrides)
-        # → {host: db1.lab, port: 6432, pool_size: 10, timeout: 30}
-
-    - name: dict2items — convertir en liste pour boucler
-      ansible.builtin.debug:
-        msg: "{{ base_config | dict2items }}"
-        # → [{key: host, value: db1.lab}, {key: port, value: 5432}, ...]
-
-    - name: items2dict — l inverse (apres filtrage)
-      ansible.builtin.debug:
-        msg: "{{ base_config | dict2items | rejectattr('key', 'equalto', 'pool_size') | items2dict }}"
-        # → {host: db1.lab, port: 5432}
-```
-
-**`combine` with nested dicts** (`recursive=True`):
+Add this block at the end of `tasks:`:
 
 ```yaml
-- name: combine recursive
-  vars:
-    base:
-      app:
-        name: myapp
-        config:
-          host: localhost
-          port: 80
-    override:
-      app:
-        config:
-          port: 8080  # We want to override ONLY the port, keep host
-  block:
-    - name: Sans recursive (ecrase tout app.config)
-      ansible.builtin.debug:
-        var: base | combine(override)
-
-    - name: Avec recursive (merge intelligent)
-      ansible.builtin.debug:
-        var: base | combine(override, recursive=True)
-```
-
-🔍 **Observation**:
-
-- Without `recursive=True`, `app.config` is **replaced entirely** → we lose `host: localhost`.
-- With `recursive=True`, the merge descends into the sub-dicts → we keep `host:
-  localhost` and add/overwrite `port: 8080`.
-
-## 📚 Exercise 5 — Serialization (`to_json`, `to_nice_yaml`)
-
-```yaml
-- name: Demo serialisation
-  vars:
-    config:
-      app: myapp
-      ports: [80, 443]
-      env: prod
-  tasks:
-    - name: to_json (compact)
-      ansible.builtin.debug:
-        msg: "{{ config | to_json }}"
-
-    - name: to_nice_json (indented)
-      ansible.builtin.debug:
-        msg: "{{ config | to_nice_json(indent=2) }}"
-
-    - name: to_yaml (pour debug)
-      ansible.builtin.debug:
-        msg: "{{ config | to_nice_yaml }}"
-
-    - name: from_json — parser un JSON depuis un command:
+    - name: Demo filtres dicts
       vars:
-        json_string: '{"version": "1.0", "tags": ["v1", "stable"]}'
-      ansible.builtin.debug:
-        var: json_string | from_json
+        base_config:
+          host: db1.lab
+          port: 5432
+          pool_size: 10
+        overrides:
+          port: 6432
+          timeout: 30
+      block:
+        - name: combine, overrides gagne
+          ansible.builtin.debug:
+            msg: "{{ base_config | combine(overrides) }}"
+
+        - name: dict2items, convertir en liste pour boucler
+          ansible.builtin.debug:
+            msg: "{{ base_config | dict2items }}"
+
+        - name: items2dict, l inverse apres filtrage
+          ansible.builtin.debug:
+            msg: "{{ base_config | dict2items | rejectattr('key', 'equalto', 'pool_size') | items2dict }}"
 ```
 
-🔍 **Observation**: `to_*` and `from_*` are essential for:
+Run the playbook again.
 
-- **Debug**: display an Ansible variable as readable YAML.
-- **Export**: generate a JSON file deployed on the managed node.
-- **Import**: parse the output of a `command:` that returns JSON.
+🔍 **Observation**: `combine` returns `{host: db1.lab, port: 6432, pool_size: 10,
+timeout: 30}`: the value on the right wins for `port`, the other keys are
+added. `dict2items` returns a list of `{key: ..., value: ...}`, and
+`items2dict` rebuilds the dictionary, here without `pool_size`.
 
-## 📚 Exercise 6 — The pitfall: `default` vs `default(omit)`
-
-On modules with optional arguments, `default(omit)` is the correct pattern
-to **not pass the argument** when the variable is missing.
+Now add this block, with nested dictionaries:
 
 ```yaml
-- name: Pattern correct avec default(omit)
-  ansible.builtin.copy:
-    src: files/config.txt
-    dest: /tmp/lookup-default.txt
-    owner: "{{ file_owner | default(omit) }}"
-    group: "{{ file_group | default(omit) }}"
-    mode: "{{ file_mode | default('0644') }}"
+    - name: combine sur des dicts imbriques
+      vars:
+        base:
+          app:
+            name: myapp
+            config:
+              host: localhost
+              port: 80
+        override:
+          app:
+            config:
+              port: 8080
+      block:
+        - name: Sans recursive
+          ansible.builtin.debug:
+            msg: "{{ base | combine(override) }}"
+
+        - name: Avec recursive
+          ansible.builtin.debug:
+            msg: "{{ base | combine(override, recursive=true) }}"
 ```
+
+Run the playbook again.
 
 🔍 **Observation**:
 
-- `mode: "{{ file_mode | default('0644') }}"` → if `file_mode` is missing, mode = `0644`.
-- `owner: "{{ file_owner | default(omit) }}"` → if `file_owner` is missing, **the argument
-  `owner:` is not passed at all** to the module.
+- Without `recursive`, the merge stops at the first level: the `app` key on the
+  right **replaces** the one on the left **entirely**. The result is
+  `{app: {config: {port: 8080}}}`: `app.name` and `app.config.host` are lost.
+- With `recursive=true`, the merge goes down into the sub-dictionaries: you
+  keep `name: myapp` and `host: localhost`, and only `port` becomes `8080`.
 
-**Without `omit`**, `default('')` would pass `owner: ""` to the module → error "owner can't be empty".
+## 📚 Exercise 5 — Serialization (`to_json`, `to_nice_yaml`, `from_json`)
+
+Add this block at the end of `tasks:`:
+
+```yaml
+    - name: Demo serialisation
+      vars:
+        config:
+          app: myapp
+          ports: [80, 443]
+          env: prod
+        json_string: '{"version": "1.0", "tags": ["v1", "stable"]}'
+      block:
+        - name: to_json (compact)
+          ansible.builtin.debug:
+            msg: "{{ config | to_json }}"
+
+        - name: to_nice_yaml (lisible)
+          ansible.builtin.debug:
+            msg: "{{ config | to_nice_yaml }}"
+
+        - name: from_json, lire un JSON
+          ansible.builtin.debug:
+            msg: "Version : {{ (json_string | from_json).version }}"
+```
+
+Run the playbook again.
+
+🔍 **Observation**: `to_json` returns the dictionary on a single line,
+`to_nice_yaml` returns it as indented YAML, as text. `from_json` does the
+opposite: it turns JSON text into a structure, whose key you then read
+(`Version : 1.0`). You use it to read the output of a `command:` that prints
+JSON, or to write a configuration file.
+
+## 📚 Exercise 6 — The trap: `default('')` instead of `default(omit)`
+
+Add these two tasks at the end of `tasks:`:
+
+```yaml
+    - name: Owner vide
+      become: true
+      ansible.builtin.copy:
+        content: "test\n"
+        dest: /tmp/filtres-owner.txt
+        owner: "{{ file_owner | default('') }}"
+        mode: "0644"
+      ignore_errors: true
+
+    - name: Owner omis
+      become: true
+      ansible.builtin.copy:
+        content: "test\n"
+        dest: /tmp/filtres-omit.txt
+        owner: "{{ file_owner | default(omit) }}"
+        mode: "{{ file_mode | default('0644') }}"
+```
+
+Run the playbook again.
+
+🔍 **Observation**:
+
+- The first task fails on `chown failed: failed to look up user`: with
+  `default('')`, the module receives `owner: ""` and looks for a user without a
+  name.
+- The second one succeeds. With `default(omit)`, Ansible acts as if the
+  `owner:` parameter were **not written**: the module keeps its usual behaviour.
+- `mode: "{{ file_mode | default('0644') }}"` gives `0644` when `file_mode` is
+  missing.
+
+**Your turn**: run it again with `-e file_owner=nobody`. The second task then
+gives the file to `nobody`: check it with
+`ansible db1.lab -m ansible.builtin.command -a "ls -l /tmp/filtres-omit.txt"`.
 
 ## 🔍 Observations to note
 
-- **`default(value, true)`**: the 2nd arg `true` treats the empty string as missing.
-- **`mandatory`**: controlled failure if the variable is missing, to validate prerequisites.
-- **`selectattr` + `map(attribute=...)`** = the most used combination on lists of dicts.
-- **`combine(recursive=True)`** = deep merge of nested dicts.
-- **`default(omit)`** = not passing the argument rather than passing an empty string.
-- **`to_nice_yaml`** = the number one debug tool to display a variable readably.
+- **`default(value, true)`**: with `true`, an empty value counts as missing.
+- **`mandatory`**: makes the task fail if the variable is missing.
+- **`union`** does not keep the order: add `sort` for a stable result.
+- **`selectattr` + `map(attribute=...)`** = the usual combination on a list of dicts.
+- **`combine`** merges at the first level; **`recursive=true`** goes into the sub-dicts.
+- **`default(omit)`** = do not pass the parameter, rather than passing it an empty string.
+- **`to_nice_yaml`** = display a variable in a readable form.
 
 ## 🤔 Reflection questions
 
@@ -311,8 +349,8 @@ See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra valida
 - **`regex_replace`**: substitution by regex, `{{ 'web1.lab' | regex_replace('\\..*$', '') }}` → `web1`.
 - **`b64encode` / `b64decode`**: to prepare a secret to pass in an HTTP header
   or store in a Kubernetes manifest.
-- **`ipaddr`**: a set of filters to manipulate IP/CIDR, `{{ '192.168.1.0/24'
-  | ipaddr('first_usable') }}` → `192.168.1.1`. Requires `ansible.utils`.
+- **`ansible.utils.ipaddr`**: work with IP addresses and networks,
+  `{{ '192.168.1.0/24' | ansible.utils.ipaddr('first_usable') }}` → `192.168.1.1`.
 - **`var | trim` pattern**: eliminate accidental spaces / `\n`. EVERY capture
   of `register: r.stdout` should go through `| trim`.
 
@@ -338,3 +376,10 @@ strings, idempotence respected, deprecated modules avoided.
 
 > 💡 **CI tip**: integrate `ansible-lint --profile production` into a
 > pre-commit hook to block any commit that would introduce anti-patterns.
+
+## 🧹 Cleanup
+
+```bash
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/filtres-owner.txt state=absent"
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/filtres-omit.txt state=absent"
+```

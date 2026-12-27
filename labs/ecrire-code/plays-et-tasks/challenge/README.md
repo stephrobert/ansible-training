@@ -43,7 +43,7 @@ Write `solution.yml` at the root of **this directory**
 5. Opens the `http` service in **firewalld** (public zone, `permanent: true` + `immediate: true`) so the page is reachable
 6. Lays down a welcome page that returns `Challenge OK from db1.lab` (rather than the default page)
 7. **Notifies** the handler `Restart nginx` when the page is modified
-8. The handler restarts nginx via `ansible.builtin.systemd state: restarted`
+8. The handler restarts nginx via `ansible.builtin.systemd_service` and `state: restarted`
 9. Lays down a marker file `/tmp/challenge-postdeploy-db1.txt` in `post_tasks`
 
 ### 🧩 Instructions
@@ -58,7 +58,7 @@ Skeleton to complete:
   pre_tasks:
     - name: Marqueur predeploy
       ansible.builtin.copy:
-        dest: ???                          # /tmp/challenge-predeploy-db1.txt
+        dest: ???
         content: "predeploy {{ inventory_hostname }}\n"   # STABLE content
         mode: "0644"
 
@@ -76,14 +76,14 @@ Skeleton to complete:
 
     - name: Ouvrir le service http dans firewalld
       ansible.posix.firewalld:
-        service: ???                       # http
+        service: ???
         permanent: ???
         immediate: ???
         state: enabled
 
     - name: Poser la page d'accueil custom
       ansible.builtin.copy:
-        dest: ???                          # /usr/share/nginx/html/index.html
+        dest: ???
         content: "Challenge OK from {{ ??? }}\n"
         mode: "0644"
       notify: Restart nginx
@@ -91,7 +91,7 @@ Skeleton to complete:
   post_tasks:
     - name: Marqueur postdeploy (son mtime prouvera l'ordre)
       ansible.builtin.copy:
-        dest: ???                          # /tmp/challenge-postdeploy-db1.txt
+        dest: ???
         content: "postdeploy {{ inventory_hostname }}\n"  # STABLE content
         mode: "0644"
 
@@ -99,7 +99,7 @@ Skeleton to complete:
     - name: Restart nginx
       ansible.builtin.systemd_service:
         name: nginx
-        state: ???                         # restarted
+        state: ???
 ```
 
 > 💡 **Traps**:
