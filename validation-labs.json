@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 16:21:42",
+  "genere_le": "2026-12-27 16:48:15",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1359,10 +1359,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 23.0,
+      "duree_s": 15.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "molecule-scenarios-multi-distro": {
       "id": "molecule-scenarios-multi-distro",
