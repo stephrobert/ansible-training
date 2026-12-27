@@ -9,7 +9,7 @@ anything reusable now ships as a **role**. A `webserver` role (nginx) already
 exists as a model and was handed to you ready-made, and a new internal app
 needs a web server on **db1.lab**. This time you write the role yourself.
 
-Your mission, from **control-node.lab**:
+Your mission, from your workstation:
 
 1. Scaffold an **`nginx-server` role** with the standard layout: `tasks/`,
    `defaults/`, `handlers/`, `meta/` and a `README.md`.
@@ -44,11 +44,15 @@ Write `solution.yml` that:
 
 #### 1. Create the role structure
 
+From the root of the repository:
+
 ```bash
-cd labs/roles/creer-premier-role/
-ansible-galaxy role init challenge/roles/nginx-server
-ls challenge/roles/nginx-server/      # 9 sub-directories generated (tasks, defaults, handlers, meta…)
+ansible-galaxy role init --init-path labs/roles/creer-premier-role/challenge/roles nginx-server
+ls labs/roles/creer-premier-role/challenge/roles/nginx-server
 ```
+
+`init` creates eight folders (`defaults`, `files`, `handlers`, `meta`, `tasks`,
+`templates`, `tests`, `vars`) and a `README.md`.
 
 #### 2. Complete `tasks/main.yml`
 
@@ -58,6 +62,7 @@ ls challenge/roles/nginx-server/      # 9 sub-directories generated (tasks, defa
   ansible.builtin.dnf:
     name: ???
     state: ???
+  notify: ???                     # the handler to trigger
 
 - name: Démarrer + activer nginx
   ansible.builtin.systemd_service:
@@ -104,25 +109,22 @@ nginx_state: ???                   # package 'present' by default
 #### 6. Run from the repo root
 
 ```bash
-ANSIBLE_ROLES_PATH=labs/roles/creer-premier-role/challenge/roles \
-ansible-playbook \
-    -i labs/roles/creer-premier-role/inventory/hosts.yml \
-    labs/roles/creer-premier-role/challenge/solution.yml
+ansible-playbook labs/roles/creer-premier-role/challenge/solution.yml
 ```
+
+Ansible finds the role in `challenge/roles/`, the `roles/` folder next to
+`solution.yml`.
 
 > 💡 **Pitfalls**:
 >
-> - **`ANSIBLE_ROLES_PATH`** is an Ansible **environment variable**,
->   not an Ansible `-e` (which sets play extra-vars, not configs).
->   Do not confuse them.
 > - **Idempotence** of the role: `state: started` (and not `restarted`) in
 >   `tasks/`. The `restarted` only goes in `handlers/` (triggered
 >   conditionally by a `notify`).
 > - **`firewalld`**: `service: http` rather than `port: 80/tcp`. It is
 >   more readable and more portable (the service is defined in
 >   `/usr/lib/firewalld/services/`).
-> - **`ansible-galaxy role init`** creates 9 sub-directories, you do not
->   need to fill all of them. `defaults/`, `tasks/`, `handlers/`, `meta/`
+> - **`ansible-galaxy role init`** creates 8 folders: you do not need to
+>   fill all of them. `defaults/`, `tasks/`, `handlers/`, `meta/`
 >   are enough here.
 
 #### 7. Test
@@ -131,26 +133,31 @@ ansible-playbook \
    curl http://db1.lab/
    ```
 
-   Expected output: nginx's default welcome page.
+   Expected output: the test page AlmaLinux ships with nginx, titled
+   `Test Page for the HTTP Server on AlmaLinux`.
 
 ### 🧪 Validation
 
-The pytest test automatically checks:
+```bash
+dsoxlab check roles-creer-premier-role
+```
+
+The tests check:
 
 - The `nginx` package is installed on `db1.lab`.
 - The `nginx` service is `running` and `enabled`.
-- Port 80 is open in firewalld.
-- An HTTP request `http://db1.lab/` returns **200**.
-
-```bash
-pytest -v challenge/tests/
-```
+- nginx listens on port 80.
+- The `http` service is open in firewalld.
+- A local HTTP request on db1.lab returns **200**.
+- Your playbook calls an `nginx-server` role that holds `tasks/main.yml`,
+  `defaults/main.yml`, `handlers/main.yml` and `meta/main.yml`.
+- A second run of your playbook changes nothing.
 
 ### 🚀 Going further
 
-- Refactor the role so that it accepts an `nginx_listen_port` parameter and templates `nginx.conf` accordingly. Caution: a non-standard port requires an SELinux label. This is the subject of **lab 59** (variables).
+- Refactor the role so that it accepts an `nginx_listen_port` parameter and templates `nginx.conf` accordingly. Caution: a non-standard port requires an SELinux label. This is the subject of the `roles/variables-defaults-vars` lab.
 - Compare the `ansible-playbook` outputs with `--check --diff` before the real run.
-- Extend the role to also install `php-fpm` as a dependency, the subject of **lab 71** (dependencies).
+- Extend the role to also install `php-fpm` as a dependency: that is the subject of the `roles/dependencies` lab.
 
 ---
 

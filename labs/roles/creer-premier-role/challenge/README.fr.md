@@ -10,7 +10,7 @@ devient un **rôle**. Un rôle `webserver` existe déjà comme modèle, on vous 
 donné tout fait, et une nouvelle application interne réclame un serveur web sur
 **db1.lab**. Cette fois, le rôle, c'est vous qui l'écrivez.
 
-Votre mission, depuis **control-node.lab** :
+Votre mission, depuis votre poste :
 
 1. Générer un rôle **`nginx-server`** avec la structure standard : `tasks/`,
    `defaults/`, `handlers/`, `meta/` et un `README.md`.
@@ -45,11 +45,15 @@ L'objectif : pratiquer la **création d'un rôle from scratch**, du `ansible-gal
 
 #### 1. Créer la structure du rôle
 
+Depuis la racine du dépôt :
+
 ```bash
-cd labs/roles/creer-premier-role/
-ansible-galaxy role init challenge/roles/nginx-server
-ls challenge/roles/nginx-server/      # 9 sous-dossiers générés (tasks, defaults, handlers, meta…)
+ansible-galaxy role init --init-path labs/roles/creer-premier-role/challenge/roles nginx-server
+ls labs/roles/creer-premier-role/challenge/roles/nginx-server
 ```
+
+`init` crée huit dossiers (`defaults`, `files`, `handlers`, `meta`, `tasks`,
+`templates`, `tests`, `vars`) et un `README.md`.
 
 #### 2. Compléter `tasks/main.yml`
 
@@ -59,6 +63,7 @@ ls challenge/roles/nginx-server/      # 9 sous-dossiers générés (tasks, defau
   ansible.builtin.dnf:
     name: ???
     state: ???
+  notify: ???                     # le handler à déclencher
 
 - name: Démarrer + activer nginx
   ansible.builtin.systemd_service:
@@ -105,25 +110,22 @@ nginx_state: ???                   # paquet 'present' par défaut
 #### 6. Lancer depuis la racine du repo
 
 ```bash
-ANSIBLE_ROLES_PATH=labs/roles/creer-premier-role/challenge/roles \
-ansible-playbook \
-    -i labs/roles/creer-premier-role/inventory/hosts.yml \
-    labs/roles/creer-premier-role/challenge/solution.yml
+ansible-playbook labs/roles/creer-premier-role/challenge/solution.yml
 ```
+
+Ansible trouve le rôle dans `challenge/roles/`, le dossier `roles/` voisin de
+`solution.yml`.
 
 > 💡 **Pièges** :
 >
-> - **`ANSIBLE_ROLES_PATH`** est une **variable d'environnement** Ansible,
->   pas un `-e` Ansible (qui set des extra-vars de play, pas des configs).
->   Ne pas confondre.
 > - **Idempotence** du rôle : `state: started` (et non `restarted`) dans
 >   `tasks/`. Le `restarted` ne va que dans le `handlers/` (déclenché
 >   conditionnellement par un `notify`).
 > - **`firewalld`** : `service: http` plutôt que `port: 80/tcp`. C'est
 >   plus lisible et plus portable (le service est défini dans
 >   `/usr/lib/firewalld/services/`).
-> - **`ansible-galaxy role init`** crée 9 sous-dossiers — vous n'avez pas
->   besoin de tous les remplir. `defaults/`, `tasks/`, `handlers/`, `meta/`
+> - **`ansible-galaxy role init`** crée 8 dossiers : vous n'avez pas besoin
+>   de tous les remplir. `defaults/`, `tasks/`, `handlers/`, `meta/`
 >   suffisent ici.
 
 #### 7. Tester
@@ -132,26 +134,32 @@ ansible-playbook \
    curl http://db1.lab/
    ```
 
-   Sortie attendue : la page d'accueil par défaut de nginx.
+   Sortie attendue : la page de test qu'AlmaLinux livre avec nginx, dont le
+   titre est `Test Page for the HTTP Server on AlmaLinux`.
 
 ### 🧪 Validation
 
-Le test pytest vérifie automatiquement :
+```bash
+dsoxlab check roles-creer-premier-role
+```
+
+Les tests vérifient :
 
 - Le paquet `nginx` est installé sur `db1.lab`.
 - Le service `nginx` est `running` et `enabled`.
-- Le port 80 est ouvert dans firewalld.
-- Une requête HTTP `http://db1.lab/` retourne **200**.
-
-```bash
-pytest -v challenge/tests/
-```
+- nginx écoute sur le port 80.
+- Le service `http` est ouvert dans firewalld.
+- Une requête HTTP locale sur db1.lab retourne **200**.
+- Votre playbook appelle un rôle `nginx-server` qui contient
+  `tasks/main.yml`, `defaults/main.yml`, `handlers/main.yml` et
+  `meta/main.yml`.
+- Un second passage de votre playbook ne change rien.
 
 ### 🚀 Pour aller plus loin
 
-- Refactorer le rôle pour qu'il accepte un paramètre `nginx_listen_port` et template `nginx.conf` en conséquence. Attention : un port non standard demande une étiquette SELinux. C'est le sujet du **lab 59** (variables).
+- Refactorer le rôle pour qu'il accepte un paramètre `nginx_listen_port` et template `nginx.conf` en conséquence. Attention : un port non standard demande une étiquette SELinux. C'est le sujet du lab `roles/variables-defaults-vars`.
 - Comparer les sorties `ansible-playbook` avec `--check --diff` avant le run réel.
-- Étendre le rôle pour installer aussi `php-fpm` en dépendance — sujet du **lab 71** (dependencies).
+- Étendre le rôle pour installer aussi `php-fpm` en dépendance : c'est le sujet du lab `roles/dependencies`.
 
 ---
 
