@@ -1,7 +1,7 @@
 ---
 id: ecrire-code-handlers
-title: "handlers: the restart-on-config-change pattern"
-description: "Notify several handlers, decouple them with listen, force meta: flush_handlers and pair validate so an invalid config is never applied."
+title: "Handlers: reload a service only when its config changes"
+description: "Notify several handlers, decouple them with listen, run them early with meta: flush_handlers, recover a lost notification and refuse a wrong syntax with validate."
 section: ecrire-code
 level: l2
 difficulty: intermediate
@@ -25,7 +25,10 @@ runtime:
       label_fr: "Control node AlmaLinux 9"
       roles:
         db1: db1.lab
+        web1: web1.lab
+        web2: web2.lab
   default: rhce
+  session: local
 validation:
   functional: true
   security: false

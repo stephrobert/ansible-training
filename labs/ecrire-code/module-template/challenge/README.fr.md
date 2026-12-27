@@ -8,7 +8,7 @@ remplacée par une version cassée, et personne n'a pu produire la précédente.
 Elle existait à exactement un endroit : le fichier qui venait d'être écrasé.
 Sur une bannière, ça coûte des excuses. Sur la configuration d'un service qui
 refuse de redémarrer, un vendredi à 18 heures, ça coûte la soirée. Vous
-sécurisez la génération depuis **control-node.lab**.
+sécurisez la génération depuis la racine du dépôt, sur votre poste.
 
 Votre mission :
 
@@ -17,11 +17,11 @@ Votre mission :
 2. Construire le bloc de métadonnées en **itérant sur un dict**, pour
    qu'ajouter un champ plus tard revienne à modifier la donnée, pas le
    template.
-3. Conserver la version précédente : chaque écrasement doit laisser derrière
-   lui une **sauvegarde horodatée**.
-4. Poser les permissions explicitement et **quoter le mode** : un octal non
-   quoté n'est pas le mode que vous croyez. Puis découvrir ce que `validate:`
-   vous apporterait sur une vraie config.
+3. Poser les permissions explicitement, avec le mode **entre guillemets**.
+
+Conseil : ajoutez `backup: true`, pour qu'un prochain écrasement laisse une
+copie datée de l'ancien fichier. Les tests ne le vérifient pas, puisqu'au
+premier passage il n'y a rien à sauvegarder.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/templates-jinja2/module-template/
@@ -31,8 +31,7 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 ### ✅ Objectif
 
 Générer **`/etc/banner.txt`** sur **db1.lab** depuis un template, avec
-**mode 0644**. Ajouter `backup: true` est une **bonne pratique de
-production**, recommandée mais **non vérifiée par les tests**.
+**mode 0644**.
 
 ### 🧩 Fichiers à créer
 
@@ -48,12 +47,9 @@ Generated: 2026-04-25
 Owner: ops-team
 ```
 
-Indices Jinja2 :
-
-- `{{ motd_text }}` interpole une variable.
-- `{% for k, v in metadata.items() %}` itère sur un dict (couples clé-valeur).
-- `{{ k | capitalize }}` met la première lettre en majuscule (`generated` →
-  `Generated`).
+Le cours a pratiqué les mêmes gestes sur un autre dictionnaire (exercice 4) :
+`.items()` donne chaque couple clé et valeur, `capitalize` met la première
+lettre en majuscule (`generated` devient `Generated`).
 
 Squelette :
 
@@ -106,17 +102,16 @@ Squelette :
 > 💡 **Pièges** :
 >
 > - **`backup: true`** crée un backup `<dest>.<timestamp>~` avant
->   écraser. Bonne pratique de production pour les configs critiques, **non
->   vérifiée par les tests** (au 1er run, rien à sauvegarder).
+>   écraser. Conseillé pour les configs critiques, **non vérifié par les
+>   tests** (au premier passage, rien à sauvegarder).
 > - **`validate:`** : commande pour valider le fichier **avant** de
 >   l'écrire. Si elle échoue, le fichier d'origine reste intact. Format :
 >   `validate: 'sshd -t -f %s'` (le `%s` est remplacé par un fichier
 >   temporaire).
-> - **`trim_blocks` + `lstrip_blocks`** : indispensables pour des
->   templates lisibles. Sans, vos `{% if %}` laissent des lignes vides
->   et des espaces parasites.
-> - **`mode:` toujours quoté** : `mode: "0644"` (pas `mode: 0644` qui est
->   octal puis décimal = mode 420).
+> - **`lstrip_blocks`** : retire les espaces placés devant une balise
+>   `{% %}`. `trim_blocks` est déjà actif par défaut dans Ansible.
+> - **`mode:` entre guillemets** : `mode: "0644"`. Sans zéro devant, `644`
+>   est lu comme un nombre décimal et les droits posés sont faux.
 
 ### 🚀 Lancement
 
@@ -132,7 +127,7 @@ apparaître (preuve de `backup: true`).
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/ecrire-code/module-template/challenge/tests/
+dsoxlab check ecrire-code-module-template
 ```
 
 ### 🧹 Reset
@@ -149,8 +144,3 @@ dsoxlab clean ecrire-code-module-template
   intact.
 - **`force: false`** : empêche l'écrasement si le fichier existe déjà
   (l'opposé du défaut).
-- **Lint** :
-
-   ```bash
-   ansible-lint labs/ecrire-code/module-template/challenge/solution.yml
-   ```

@@ -1,4 +1,4 @@
 ---
 id: ecrire-code-handlers
-title: "Handlers : le pattern restart-on-config-change"
-description: "Notifier plusieurs handlers, les découpler avec listen, forcer meta: flush_handlers et combiner validate pour ne jamais appliquer une config invalide."
+title: "Handlers : relire un service seulement quand sa configuration change"
+description: "Notifier plusieurs handlers, les découpler avec listen, les faire partir tôt avec meta: flush_handlers, rattraper une notification perdue et refuser une syntaxe fausse avec validate."

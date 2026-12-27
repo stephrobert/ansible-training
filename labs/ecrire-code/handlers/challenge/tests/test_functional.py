@@ -18,9 +18,9 @@ def host():
 
 def test_nginx_running(host):
     assert host.package("nginx").is_installed, message(
-        en="nginx is not installed: the role's install task did not run, so "
-           "no handler could fire either.",
-        fr="nginx n'est pas installé : la tâche d'installation du rôle n'a "
+        en="nginx is not installed: the playbook's install task did not run, "
+           "so no handler could fire either.",
+        fr="nginx n'est pas installé : la tâche d'installation du playbook n'a "
            "pas tourné, donc aucun handler n'a pu se déclencher non plus.",
     )
     svc = host.service("nginx")
@@ -86,7 +86,7 @@ def test_server_header_is_nginx_only(host):
 
     C'est la preuve par l'extérieur : la directive peut être dans le fichier
     sans être appliquée si le handler « Reload nginx » n'a pas tourné. Sans
-    `server_tokens off;`, nginx répond « nginx/1.26.3 ».
+    `server_tokens off;`, nginx ajoute son numéro de version.
     """
     cmd = host.run("curl -sI http://localhost")
     assert cmd.rc == 0, message(

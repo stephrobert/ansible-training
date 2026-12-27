@@ -10,8 +10,8 @@ plage. Second point du rapport : les réponses ne portent aucun en-tête
 `X-Content-Type-Options`, et laissent donc les navigateurs deviner eux-mêmes le
 type des contenus servis. Changer la configuration, c'est deux lignes. La faire
 prendre effet **sans redémarrer nginx à chaque passage du playbook**, et
-laisser une trace pour l'audit, voilà le vrai travail. Vous opérez depuis
-**control-node.lab**.
+laisser une trace pour l'audit, voilà le vrai travail. Vous travaillez depuis
+la racine du dépôt, sur votre poste.
 
 Votre mission :
 
@@ -46,23 +46,19 @@ le même play.
    **`add_header X-Content-Type-Options "nosniff";`** dans le bloc `http`, via
    **deux tâches `lineinfile`**
 
-   > **Note pédagogique** : `server_tokens off;` fait à lui seul ce qu'Apache
-   > demandait en deux directives (`ServerTokens Prod` + `ServerSignature
-   > Off`) : il retire la version de l'en-tête `Server` **et** de la signature
-   > des pages d'erreur. Le second durcissement est donc un autre point du
-   > rapport de pentest, l'en-tête `nosniff`.
+   > `server_tokens off;` retire la version de l'en-tête `Server` **et** de
+   > la signature des pages d'erreur.
    >
-   > Ici, contrairement à `httpd.conf`, la directive `validate: nginx -t -c %s`
-   > **fonctionne** : `nginx.conf` est autonome (ses `include` sont en chemins
-   > absolus), donc nginx sait valider le fichier temporaire que lui passe
-   > `%s`. Utilisez-la sur les deux tâches.
+   > Ajoutez `validate: /usr/sbin/nginx -t -c %s` aux deux tâches. Les
+   > `include` de `nginx.conf` sont en chemins absolus, donc nginx sait
+   > contrôler le fichier temporaire que lui passe `%s`.
 4. La **première tâche** (`server_tokens`) notifie **deux handlers** :
    `Reload nginx` ET `Notifier journal local` (un fichier journal)
 5. La **deuxième tâche** (`add_header`) notifie uniquement `Reload nginx`
 6. Après les deux modifications, force le déclenchement des handlers via
    **`meta: flush_handlers`**
-7. **Teste** l'effet via `uri:` qui appelle `http://localhost` et capture
-   le header `Server`
+7. **Teste** l'effet via `uri:` qui appelle `http://localhost` et garde
+   l'en-tête `Server` dans une variable, comme l'exercice 7 du cours
 
 Squelette des handlers :
 
@@ -76,7 +72,7 @@ handlers:
   - name: Notifier journal local
     ansible.builtin.lineinfile:
       path: /var/log/ansible-handlers.log
-      line: "Config nginx modifiée le {{ ??? }}"   # fact magique : timestamp ISO 8601
+      line: "Config nginx modifiée le {{ ??? }}"   # l'heure du passage
       create: ???
       mode: "0644"
 ```
@@ -87,8 +83,9 @@ handlers:
 >   (préférable à `restarted` pour nginx).
 > - Les deux directives vont dans le bloc `http { ... }` : pensez à
 >   `insertafter:` pour ne pas les écrire en dehors, où nginx les refuserait.
-> - Le fact magique du timestamp est dans `ansible_date_time`, chercher la
->   sous-clé qui donne le format ISO 8601.
+> - Pour l'heure du passage, reprenez la fonction de l'exercice 4 du cours.
+>   `ansible_date_time` vient du cache des facts et peut dater d'un ancien
+>   passage.
 > - `create: true` est nécessaire pour le **premier** run (le fichier journal
 >   n'existe pas encore).
 
@@ -107,7 +104,7 @@ handlers:
 
 ### 🧪 Validation
 
-Le script `tests/test_functional.py` vérifie automatiquement sur **db1.lab** :
+`dsoxlab check ecrire-code-handlers` vérifie sur **db1.lab** :
 
 - `nginx` est installé, running, enabled
 - `/etc/nginx/nginx.conf` contient `server_tokens off;`
@@ -123,7 +120,7 @@ Le script `tests/test_functional.py` vérifie automatiquement sur **db1.lab** :
   reload ait eu lieu
 
 ```bash
-pytest -v labs/ecrire-code/handlers/challenge/tests/
+dsoxlab check ecrire-code-handlers
 ```
 
 ### 🚀 Pour aller plus loin
@@ -133,8 +130,7 @@ pytest -v labs/ecrire-code/handlers/challenge/tests/
   handlers l'écoutent. Sortie identique, code plus découplé.
 - Provoquez volontairement une **erreur de syntaxe** dans `nginx.conf`
   (par exemple `server_tokens Garbage;`). Le `validate:` doit empêcher
-  l'écriture du fichier ET le handler ne doit **pas** être notifié. Sur nginx
-  cet exercice marche vraiment, alors qu'il était impossible sur `httpd.conf`.
+  l'écriture du fichier ET le handler ne doit **pas** être notifié.
 
 ---
 
@@ -148,6 +144,6 @@ Pour rejouer le challenge dans un état neutre :
 dsoxlab clean ecrire-code-handlers
 ```
 
-Cette cible désinstalle/supprime ce que la solution a posé sur les managed
-nodes (paquets, fichiers, services, règles firewall) afin que vous puissiez
-relancer la solution from scratch.
+Cette commande retire de `nginx.conf` les deux directives posées par la
+solution, supprime le journal, puis fait relire sa configuration à nginx.
+nginx reste installé.

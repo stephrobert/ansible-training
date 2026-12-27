@@ -11,3 +11,18 @@
         rm -f /etc/banner.txt /etc/banner.txt.*
       changed_when: false
       failed_when: false
+
+# Le cours travaille sur web1 : il y laisse une règle sudo et un dossier si
+# l'apprenant saute la section Nettoyage.
+- name: Cleanup module-template course (lab_web1)
+  hosts: lab_web1
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer ce que le cours a posé sur web1
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/sudoers.d/cinema
+        - /tmp/cours-template
