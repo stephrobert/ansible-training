@@ -19,7 +19,7 @@
 La leçon pose la règle : la configuration change, `reloaded` ; le binaire
 change, `restarted`. Elle montre aussi qu'un handler ne part que si une tâche
 qui le nomme rend `changed`. Ce cours vous fait observer ces règles sur un vrai
-rôle, puis regarder deux cas que la leçon ne montre pas :
+rôle, puis reproduire deux cas que la leçon décrit :
 
 - un handler qui réussit alors que le service n'a pas pris la nouvelle
   configuration ;
@@ -164,10 +164,11 @@ La trace annonce 8081, mais nginx écoute toujours sur 80. Un `reloaded` envoie
 un signal à nginx et rend la main. nginx lit alors la nouvelle configuration,
 n'arrive pas à ouvrir le port 8081, et garde l'ancienne. Le refus vient de
 SELinux : sur AlmaLinux, un serveur web n'a le droit d'écouter que sur certains
-ports. Vous pouvez les lister :
+ports. Listez-les, puis cherchez dans la sortie les lignes `http_port_t` et
+`http_cache_port_t` :
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.shell -a "semanage port -l | grep -E '^http_port_t|^http_cache_port_t'"
+ansible web1.lab -b -m ansible.builtin.command -a "semanage port -l"
 ```
 
 ```text

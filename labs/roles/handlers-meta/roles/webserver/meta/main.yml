@@ -32,6 +32,7 @@ galaxy_info:
 # Dépendances : aucune pour l'instant. Le lab 72 ajoutera des dépendances.
 dependencies: []
 
-# Mode allow_duplicates : autoriser l'inclusion multiple du rôle dans un play
-# (avec params différents) sans warning.
+# allow_duplicates: false (le défaut) : listé deux fois dans un même play avec
+# les mêmes paramètres, le rôle ne tourne qu'une fois. true le ferait tourner
+# à chaque fois.
 allow_duplicates: false

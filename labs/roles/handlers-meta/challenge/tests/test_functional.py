@@ -133,13 +133,16 @@ def test_nginx_listening_8080(host):
     """nginx écoute sur 8080 (port custom du challenge)."""
     cmd = host.run("ss -tlnp | grep ':8080'")
     assert cmd.rc == 0, message(
-        en="Nothing is listening on port 8080. The override reached neither "
-           "the template nor the service: a change in the configuration must "
-           "notify the restart handler for the new port to take effect.",
-        fr="Rien n'écoute sur le port 8080. La surcharge n'a atteint ni le "
-           "template ni le service : un changement de configuration doit "
-           "notifier le handler de redémarrage pour que le nouveau port "
-           "prenne effet.",
+        en="Nothing is listening on port 8080. Check three things: "
+           "webserver_listen_port: 8080 in solution.yml, a configuration task "
+           "that notifies a handler (reload or restart), and "
+           "/var/log/nginx/error.log on db1, where nginx says why it kept "
+           "the old port.",
+        fr="Rien n'écoute sur le port 8080. Vérifiez trois choses : "
+           "webserver_listen_port: 8080 dans solution.yml, une tâche de "
+           "configuration qui notifie un handler (reload ou restart), et "
+           "/var/log/nginx/error.log sur db1, où nginx dit pourquoi il a "
+           "gardé l'ancien port.",
     )
     assert "nginx" in cmd.stdout, message(
         en=f"Port 8080 is taken by something other than nginx: "

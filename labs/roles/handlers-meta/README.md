@@ -19,7 +19,7 @@
 The lesson sets the rule: the configuration changes, `reloaded`; the binary
 changes, `restarted`. It also shows that a handler only runs when a task that
 names it reports `changed`. This course has you observe these rules on a real
-role, then look at two cases the lesson does not show:
+role, then reproduce two cases the lesson describes:
 
 - a handler that succeeds while the service did not take the new
   configuration;
@@ -161,10 +161,11 @@ LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",...
 The trace says 8081, but nginx still listens on 80. A `reloaded` sends nginx a
 signal and returns. nginx then reads the new configuration, cannot open port
 8081, and keeps the old one. The refusal comes from SELinux: on AlmaLinux, a
-web server may only listen on some ports. You can list them:
+web server may only listen on some ports. List them, then look in the output
+for the `http_port_t` and `http_cache_port_t` lines:
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.shell -a "semanage port -l | grep -E '^http_port_t|^http_cache_port_t'"
+ansible web1.lab -b -m ansible.builtin.command -a "semanage port -l"
 ```
 
 ```text
