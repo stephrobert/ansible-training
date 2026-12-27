@@ -231,10 +231,13 @@ git restore labs/roles/handlers-meta/roles/webserver/meta/main.yml
 
 ## 🧹 Clean up
 
-Remove what the course put on web1:
+Remove what the course put on web1. The `nginx` package pulls in two others,
+`nginx-core`, which carries the service, and `nginx-filesystem`: remove all
+three.
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.dnf -a "name=nginx state=absent"
+ansible web1.lab -b -m ansible.builtin.dnf -a "name=nginx,nginx-core,nginx-filesystem state=absent"
+ansible web1.lab -b -m ansible.builtin.file -a "path=/etc/nginx state=absent"
 ansible web1.lab -b -m ansible.builtin.shell -a "rm -f /var/log/webserver-deploy.log /var/log/deploy-notification.log /tmp/trace-horodatee.txt"
 ansible web1.lab -b -m ansible.posix.firewalld -a "port=80/tcp permanent=true immediate=true state=disabled"
 ansible web1.lab -b -m ansible.posix.firewalld -a "port=8081/tcp permanent=true immediate=true state=disabled"
