@@ -420,3 +420,6 @@ labs/molecule/installation-config/essai/
 
 # Dossier d'essai du cours molecule/tdd-cycle (rôle et scénario d'exercice)
 labs/molecule/tdd-cycle/essai/
+
+# Dossier d'essai du cours tests/tox-multiversion (playbook et tox.ini d'exercice)
+labs/tests/tox-multiversion/essai/

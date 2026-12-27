@@ -4,7 +4,7 @@
 
 An issue lands on your published role: it fails on `ansible-core` 2.19. You
 cannot reproduce it, because your machine runs 2.21 and always has. Your users
-do not. Some are pinned to the LTS by their platform team, others are already on
+do not. Some are pinned to an older version by their platform team, others are already on
 the newest release, and your single-version test suite has been blind to all of
 them. Reproducing this by hand means rebuilding a virtualenv per version, and
 nobody on the team will do that twice.
@@ -28,17 +28,22 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-The `tox.ini` file is delivered as a **skeleton**. Write the configuration
-that tests the `webserver` role on several ansible-core versions.
+The `tox.ini` file at the root of the lab ships as a skeleton. Write the
+configuration that tests the `webserver` role against three ansible-core
+versions:
 
-Expected state (this is what pytest checks):
+1. `envlist` with the `ansible2.{...}` syntax, at least three versions.
+2. `[testenv]` runs `molecule test`.
+3. One `[testenv:ansible2.X]` section per version, with no dash in the name.
+   Each pins its exact ansible-core version (for example
+   `ansible-core==2.21.7`) and installs what the scenario uses: `molecule`,
+   and `pytest-testinfra` for the testinfra verifier. Pin those two packages
+   as well.
+4. A `[testenv:lint]` section that runs `yamllint roles/` then
+   `ansible-lint roles/`, without starting an instance.
 
-| Item | Expectation |
-| --- | --- |
-| `[tox] envlist` | range syntax `ansible2.{...}` covering at least 3 recent ansible-core versions |
-| `[testenv]` | `commands` runs `molecule test` |
-| `[testenv:ansible-X]` | at least 3 sections, each pinning `ansible-core` in its `deps` |
-| `[testenv:lint]` | a separate environment for yamllint + ansible-lint (fail-fast, without spinning up an instance) |
+Run `tox` for the whole matrix, and `tox -e lint` for lint. No `-p`: the
+environments share the same Molecule instance.
 
 ### 🧩 Stuck?
 
@@ -49,25 +54,26 @@ dsoxlab hint tests-tox-multiversion
 Hints are progressive and **cost points**: the first one points you in the
 right direction, the last one unblocks you.
 
-### 📓 Command log
-
-When your configuration is ready, record the tox commands you ran in
-`challenge/solution.sh`. This log must exist for pytest to
-run:
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+From `labs/tests/tox-multiversion/`, first run the matrix and lint:
+
 ```bash
-pytest -v labs/tests/tox-multiversion/challenge/tests/
+tox
+tox -e lint
 ```
 
-The test parses your tox.ini (section semantics) and, if tox is
-installed on the machine, runs `tox --listenvs` to prove the
-configuration is accepted by the tool.
+Allow about one minute per version. Then have the lab checked:
+
+```bash
+dsoxlab check tests-tox-multiversion
+```
+
+The check reads your `tox.ini`: the environment list, the command, one
+distinct exact version per environment, `molecule` in each, and the `lint`
+environment. It runs `tox --listenvs`, then `tox -e` on the most recent
+version, and requires Molecule to run create, converge, idempotence and
+verify there.
 
 ### 🧹 Reset
 
@@ -77,6 +83,8 @@ dsoxlab clean tests-tox-multiversion
 
 ### 💡 Going further
 
-- `tox -p auto`: run the environments in parallel.
-- `tox-uv`: much faster dependency resolution.
-- Cross it with the CI matrix from lab 69: local tox, remote GitHub matrix.
+- Add `{posargs}` to the command (`molecule test {posargs}`), then run
+  `tox -e ansible2.21 -- --destroy=never` to keep the instance and inspect it
+  with `molecule login`.
+- The ci/github-actions and ci/gitlab labs run a version matrix
+  in CI.

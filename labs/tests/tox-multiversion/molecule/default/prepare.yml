@@ -2,7 +2,7 @@
 # prepare.yml : joué une seule fois après « create », avant « converge ».
 #
 # Ce playbook est fourni avec le lab : c'est le banc de test, pas
-# l'exercice. Le lab 63 vous demandera d'en écrire un vous-même.
+# l'exercice. Le lab molecule/installation-config apprend à l'écrire.
 #
 # Frontière à tenir : ce qui est du RESSORT DU RÔLE va dans le rôle, ce qui
 # relève de l'environnement de test va ici. Le rôle webserver ouvre son

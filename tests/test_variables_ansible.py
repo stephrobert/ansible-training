@@ -38,7 +38,16 @@ LABS = REPO_ROOT / "labs"
 VARIABLE = re.compile(r"\bANSIBLE_[A-Z0-9_]+")
 
 # Fichiers à ne pas auditer : ce ne sont pas nos énoncés.
-EXCLUS = ("/challenge/deps/", "/local_collections/", "/ansible_collections/", "/__pycache__/")
+# /.tox/ : environnements que tox crée dans un lab (tests/tox-multiversion),
+# ignorés par Git. Ils contiennent ansible-core lui-même et ses variables
+# internes de test : rien que le lab cite.
+EXCLUS = (
+    "/challenge/deps/",
+    "/local_collections/",
+    "/ansible_collections/",
+    "/__pycache__/",
+    "/.tox/",
+)
 
 SUFFIXES = {".md", ".yml", ".yaml", ".sh", ".cfg"}
 
