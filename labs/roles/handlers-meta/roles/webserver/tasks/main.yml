@@ -4,12 +4,13 @@
   ansible.builtin.dnf:
     name: "{{ webserver_package }}"
     state: "{{ webserver_state }}"
+  notify: Restart nginx              # ← le binaire change : redémarrage complet
 
 - name: Supprimer la conf par défaut conflictuelle
   ansible.builtin.file:
     path: /etc/nginx/conf.d/default.conf
     state: absent
-  notify: Restart nginx
+  notify: Reload nginx               # ← la configuration change : rechargement
 
 - name: Déployer nginx.conf depuis le template
   ansible.builtin.template:

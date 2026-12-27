@@ -9,13 +9,14 @@ fausse dès la première seconde, mais le rôle n'avait aucun moyen de le signal
 Un rôle qui fait confiance à ses entrées fait payer son silence à ses
 utilisateurs.
 
-Votre mission, depuis **control-node.lab** :
+Votre mission, depuis votre poste :
 
 1. Déployer le rôle `webserver` sur **db1.lab** avec des entrées **valides** :
    port d'écoute **8090**, un état de paquet et un état de service pris parmi les
    valeurs autorisées, et une page d'accueil personnalisée.
-2. Faire en sorte que le rôle **type, contraigne et documente** ses variables
-   d'entrée, pour qu'une valeur fausse soit rejetée **avant la première tâche**.
+2. Vous appuyer sur le `meta/argument_specs.yml` du rôle, qui **type,
+   contraint et documente** ses variables d'entrée, pour qu'une valeur fausse
+   soit rejetée **avant la première tâche**.
 3. Lui passer volontairement une valeur invalide et lire le message de rejet :
    il doit nommer la variable et énumérer ce qui était permis.
 4. Vérifier qu'un run aux valeurs valides franchit la validation sans accroc.
@@ -67,16 +68,11 @@ dernier débloque.
 >   automatique `Validating arguments against arg spec 'main'` au tout
 >   début du rôle. Si une valeur est invalide, le play **plante avant
 >   d'exécuter la moindre tâche**.
-> - **`type: int` strict** : si vous passez `webserver_listen_port: "8090"`
->   (string entre guillemets), Ansible 2.18+ peut accepter et caster, mais
->   **certaines configurations strictes** rejettent. Préférez sans
->   guillemets pour les nombres.
+> - **`type: int`** : `webserver_listen_port: "8090"` entre guillemets passe la
+>   validation, mais la variable reste une chaîne dans le rôle. Écrivez les
+>   nombres sans guillemets.
 > - **`choices:` insensible à la casse** : non, c'est sensible. `Started`
 >   ≠ `started` — respect strict de la valeur déclarée dans `choices:`.
-> - **Test avec `--extra-vars`** : le conftest n'a pas d'entrée
->   `_EXTRA_ARGS` pour ce lab — les `--extra-vars` du test pour
->   `valeur_invalide` sont passés via le test pytest lui-même
->   (subprocess).
 
 ### 🚀 Lancement
 
@@ -85,6 +81,8 @@ dernier débloque.
 ```bash
 ansible-playbook labs/roles/argument-specs/challenge/solution.yml
 ```
+
+Lancez-le depuis la racine du dépôt.
 
 🔍 Le rôle tourne normalement, vous voyez la tâche
 `Validating arguments against arg spec 'main'` qui passe `ok`.
@@ -111,19 +109,19 @@ est bien actif.
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/roles/argument-specs/challenge/tests/
+dsoxlab check roles-argument-specs
 ```
 
 Le test vérifie :
 
 - `nginx` installé sur db1.
-- `nginx.conf` contient `listen 8090` (preuve override de
-  `webserver_listen_port`).
+- `nginx` tourne et écoute réellement sur le port 8090.
 - Page d'accueil contient `argument_specs validés`.
 - `meta/argument_specs.yml` existe et contient `argument_specs:` + `main:`.
 - **Le test relance le playbook avec `webserver_state=valeur_invalide`** et
-  vérifie qu'argument_specs rejette : exit non-zéro + message contenant
-  `must be one of`.
+  vérifie qu'argument_specs rejette : code de retour non nul et message qui
+  nomme la valeur fautive.
+- Un second passage de votre playbook ne change rien.
 
 ### 🧹 Reset
 
@@ -141,5 +139,8 @@ dsoxlab clean roles-argument-specs
 - **Lint** :
 
   ```bash
-  ansible-lint --profile production labs/roles/argument-specs/
+  ansible-lint labs/roles/argument-specs/roles/webserver
   ```
+
+  Le profil `production` du dépôt passe même sans `argument_specs.yml` : il
+  ne l'exige pas.

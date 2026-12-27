@@ -102,9 +102,9 @@ def test_handler_notify_log_content(host):
 def test_index_content_override(host):
     """Override de webserver_index_content → effectif dans la page servie.
 
-    Le défaut du rôle est '<h1>Hello from ...</h1>' ; l'énoncé impose un
-    message custom incluant `inventory_hostname`. On prouve l'override sur le
-    contenu réel de /usr/share/nginx/html/index.html, pas sur les logs.
+    Le défaut du rôle est '<h1>Hello from <hôte></h1>' ; l'énoncé demande un
+    message de votre choix qui porte `inventory_hostname`. On prouve l'override
+    sur le contenu réel de /usr/share/nginx/html/index.html, pas sur les logs.
     """
     f = host.file(PAGE)
     assert f.exists, message(
@@ -112,13 +112,20 @@ def test_index_content_override(host):
         fr=f"{PAGE} n'existe pas : le rôle n'a pas déposé sa page.",
     )
     content = f.content_string
-    assert f"handlers fired on {TARGET_HOST}" in content, message(
-        en=f"The custom message is absent from the served page: the role's "
-           f"default survived. webserver_index_content must be overridden, "
-           f"and carry inventory_hostname.\nSeen: {content[:200]}",
-        fr=f"Le message custom est absent de la page servie : le défaut du "
-           f"rôle est resté. webserver_index_content doit être surchargé, et "
-           f"porter inventory_hostname.\nVu : {content[:200]}",
+    defaut = f"<h1>Hello from {TARGET_HOST}</h1>"
+    assert content.strip() != defaut, message(
+        en=f"The served page is still the role's default ({defaut}): "
+           f"webserver_index_content was not overridden.",
+        fr=f"La page servie est encore celle du rôle par défaut ({defaut}) : "
+           f"webserver_index_content n'a pas été surchargé.",
+    )
+    assert TARGET_HOST in content, message(
+        en=f"The served page does not carry the host name {TARGET_HOST}. Build "
+           f"the message with inventory_hostname, rendered at run time.\n"
+           f"Seen: {content[:200]}",
+        fr=f"La page servie ne porte pas le nom d'hôte {TARGET_HOST}. "
+           f"Construisez le message avec inventory_hostname, rendu à "
+           f"l'exécution.\nVu : {content[:200]}",
     )
 
 

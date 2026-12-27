@@ -8,13 +8,14 @@ minutes, then died deep inside a package task with a stack trace nobody could
 read. The value was wrong from the first second, but the role had no way to say
 so. A role that trusts its inputs makes its users pay for its silence.
 
-Your mission, from **control-node.lab**:
+Your mission, from your workstation:
 
 1. Deploy the `webserver` role on **db1.lab** with **valid** inputs: listening
    port **8090**, plus a package state and a service state chosen from the
    allowed values, and a custom index page.
-2. Have the role **type, constrain and document** its input variables so a wrong
-   value is rejected **before the first task runs**, not ten minutes later.
+2. Rely on the role's `meta/argument_specs.yml`, which **types, constrains and
+   documents** its input variables, so a wrong value is rejected **before the
+   first task runs**, not ten minutes later.
 3. Feed it a deliberately invalid value and read the rejection message: it must
    name the variable and list what was allowed.
 4. Check that a run with valid values still passes the validation step cleanly.
@@ -66,16 +67,11 @@ right direction, the last one unblocks you.
 >   task `Validating arguments against arg spec 'main'` at the very
 >   start of the role. If a value is invalid, the play **crashes before
 >   executing a single task**.
-> - **Strict `type: int`**: if you pass `webserver_listen_port: "8090"`
->   (quoted string), Ansible 2.18+ may accept and cast it, but
->   **some strict configurations** reject it. Prefer no
->   quotes for numbers.
+> - **`type: int`**: a quoted `webserver_listen_port: "8090"` passes the
+>   validation, but the variable stays a string inside the role. Write
+>   numbers without quotes.
 > - **`choices:` case-insensitive**: no, it is case-sensitive. `Started`
 >   ≠ `started`: strict respect of the value declared in `choices:`.
-> - **Test with `--extra-vars`**: the conftest has no `_EXTRA_ARGS`
->   entry for this lab: the test's `--extra-vars` for
->   `valeur_invalide` are passed via the pytest test itself
->   (subprocess).
 
 ### 🚀 Run
 
@@ -84,6 +80,8 @@ right direction, the last one unblocks you.
 ```bash
 ansible-playbook labs/roles/argument-specs/challenge/solution.yml
 ```
+
+Run it from the root of the repository.
 
 🔍 The role runs normally, you see the
 `Validating arguments against arg spec 'main'` task pass `ok`.
@@ -110,19 +108,19 @@ is indeed active.
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/roles/argument-specs/challenge/tests/
+dsoxlab check roles-argument-specs
 ```
 
 The test checks:
 
 - `nginx` installed on db1.
-- `nginx.conf` contains `listen 8090` (proof of the
-  `webserver_listen_port` override).
+- `nginx` runs and really listens on port 8090.
 - The welcome page contains `argument_specs validés`.
 - `meta/argument_specs.yml` exists and contains `argument_specs:` + `main:`.
 - **The test re-runs the playbook with `webserver_state=valeur_invalide`** and
-  checks that argument_specs rejects it: non-zero exit + message containing
-  `must be one of`.
+  checks that argument_specs rejects it: non-zero exit code and a message that
+  names the offending value.
+- A second run of your playbook changes nothing.
 
 ### 🧹 Reset
 
@@ -140,5 +138,8 @@ dsoxlab clean roles-argument-specs
 - **Lint**:
 
   ```bash
-  ansible-lint --profile production labs/roles/argument-specs/
+  ansible-lint labs/roles/argument-specs/roles/webserver
   ```
+
+  The repository's `production` profile passes even without
+  `argument_specs.yml`: it does not require it.
