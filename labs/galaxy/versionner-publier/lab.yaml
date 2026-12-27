@@ -1,7 +1,7 @@
 ---
 id: galaxy-versionner-publier
 title: "Version and publish a role: semver, Git tags, Galaxy"
-description: "Apply semver to a role, keep a CHANGELOG.md, cut an annotated Git tag and automate Galaxy publishing from CI."
+description: "Apply SemVer to a role, keep a CHANGELOG.md, set an annotated Git tag on the release commit and build a collection archive at the same version."
 section: galaxy
 level: l3
 difficulty: advanced

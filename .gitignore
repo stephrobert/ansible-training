@@ -423,3 +423,6 @@ labs/molecule/tdd-cycle/essai/
 
 # Dossier d'essai du cours tests/tox-multiversion (playbook et tox.ini d'exercice)
 labs/tests/tox-multiversion/essai/
+
+# Dossier d'essai du cours galaxy/versionner-publier (dépôt, collection, script de release)
+labs/galaxy/versionner-publier/essai/

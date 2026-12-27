@@ -1,4 +1,4 @@
-"""Tests du lab 76 : versionnement et préparation de publication réels.
+"""Tests du lab galaxy/versionner-publier : versionnement et préparation de publication réels.
 
 Pytest exécute le script challenge/solution.sh de l'apprenant (après
 avoir vidé challenge/work/) puis vérifie l'état produit en interrogeant
@@ -9,6 +9,7 @@ La cohérence tag / CHANGELOG / galaxy.yml est le coeur du contrôle.
 import re
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -167,4 +168,42 @@ def test_collection_built_with_matching_version(solution_executed):
         f"{names}. Align galaxy.yml with the tag",
         fr=f"L'archive doit porter la version de la release ({expected}), "
         f"vu : {names}. Alignez galaxy.yml sur le tag",
+    )
+
+
+def test_tag_points_to_released_changelog(solution_executed):
+    """Le tag doit être posé sur le commit qui contient cette version du CHANGELOG."""
+    content = (REPO / "CHANGELOG.md").read_text()
+    latest = SEMVER_HEADING.findall(content)[0]
+    tagged = _git("show", f"v{latest}:CHANGELOG.md")
+    assert tagged.returncode == 0, message(
+        en=f"The commit tagged v{latest} has no CHANGELOG.md: tag the commit "
+        "that contains the release, after committing it",
+        fr=f"Le commit tagué v{latest} ne contient pas de CHANGELOG.md : posez "
+        "le tag sur le commit de la release, après l'avoir commité",
+    )
+    assert latest in SEMVER_HEADING.findall(tagged.stdout), message(
+        en=f"The CHANGELOG.md of the commit tagged v{latest} has no [{latest}] "
+        "entry: the tag was set before the CHANGELOG was committed",
+        fr=f"Le CHANGELOG.md du commit tagué v{latest} n'a pas d'entrée "
+        f"[{latest}] : le tag a été posé avant de commiter le CHANGELOG",
+    )
+
+
+def test_collection_ships_the_role(solution_executed):
+    """L'archive publie le rôle webserver, pas une collection vide."""
+    content = (REPO / "CHANGELOG.md").read_text()
+    latest = SEMVER_HEADING.findall(content)[0]
+    archive = WORK / "dist" / f"acme-webstack-{latest}.tar.gz"
+    assert archive.is_file(), message(
+        en=f"{archive.name} is missing from challenge/work/dist/",
+        fr=f"{archive.name} est absente de challenge/work/dist/",
+    )
+    with tarfile.open(archive) as tar:
+        names = tar.getnames()
+    assert "roles/webserver/tasks/main.yml" in names, message(
+        en="The archive does not contain roles/webserver/tasks/main.yml: copy "
+        "the webserver role into the collection's roles/ folder before the build",
+        fr="L'archive ne contient pas roles/webserver/tasks/main.yml : copiez "
+        "le rôle webserver dans le dossier roles/ de la collection avant le build",
     )
