@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 11:48:47",
+  "genere_le": "2026-12-27 16:21:42",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1565,10 +1565,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 9.0,
+      "duree_s": 11.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "tests-tox-multiversion": {
       "id": "tests-tox-multiversion",
