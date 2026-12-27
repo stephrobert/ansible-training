@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 17:11:34",
+  "genere_le": "2026-12-27 17:46:14",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1383,10 +1383,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 106.1,
+      "duree_s": 69.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "pratiques-ansible-pull-gitops": {
       "id": "pratiques-ansible-pull-gitops",
