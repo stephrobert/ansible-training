@@ -302,7 +302,7 @@ Premier playbook, premiers secrets vault.
 Structure d'un play, contrôle d'exécution, variables, Jinja2, conditions, boucles, gestion d'erreurs.
 
 - [`ecrire-code-plays-et-tasks`](./labs/ecrire-code/plays-et-tasks/) : Plays et tasks : anatomie et ordre d'exécution
-- [`ecrire-code-handlers`](./labs/ecrire-code/handlers/) : Handlers : le pattern restart-on-config-change
+- [`ecrire-code-handlers`](./labs/ecrire-code/handlers/) : Handlers : relire un service seulement quand sa configuration change
 - [`ecrire-code-tags`](./labs/ecrire-code/tags/) : Tags : cibler ou ignorer un sous-ensemble de tâches
 - [`ecrire-code-checkmode-diff`](./labs/ecrire-code/checkmode-diff/) : Check mode et diff : dry-run et visualisation
 - [`ecrire-code-variables-base`](./labs/ecrire-code/variables-base/) : Variables : déclaration et portées
