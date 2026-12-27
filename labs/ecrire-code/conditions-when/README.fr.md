@@ -16,55 +16,57 @@
 
 🔗 [**Conditions Ansible : when, opérateurs, multi-conditions**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/controle-flux/conditions-when/)
 
-`when:` filtre l'exécution d'une tâche selon une **expression booléenne Jinja2**.
-Sans condition, la tâche tourne sur tous les hôtes ciblés. Avec `when:`, elle ne
-tourne que sur ceux qui satisfont l'expression. Les conditions sont l'**outil n°1
-de la programmation Ansible** — multi-OS, déploiement progressif, branches
-conditionnelles. Particularité : pas de `{{ }}` dans `when:` — l'expression est
-**déjà** Jinja2.
+`when:` filtre l'exécution d'une tâche selon une **expression Jinja2 qui rend un
+booléen**. Sans condition, la tâche tourne sur tous les hôtes ciblés. Avec
+`when:`, elle ne tourne que sur ceux où l'expression vaut `true`. On s'en sert
+pour un parc qui mélange les distributions, pour une option activée sur demande,
+ou pour sauter une tâche déjà faite. On écrit l'expression **sans `{{ }}`** :
+`when:` est déjà une expression Jinja2.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Conditionner** une tâche sur un fact (`ansible_distribution`, version OS).
-2. **Combiner** plusieurs conditions avec `and`, `or`, parenthèses.
+1. **Conditionner** une tâche sur un fact (`ansible_facts['os_family']`, version de l'OS).
+2. **Combiner** plusieurs conditions avec `and`, `or` et des parenthèses.
 3. **Tester** la définition d'une variable (`is defined`, `is not defined`).
-4. **Utiliser** les tests Jinja2 (`is mapping`, `is sequence`, `is regex`).
-5. **Diagnostiquer** un `when:` qui matche faux (souvent un type bool vs string).
+4. **Tester** le type d'une valeur (`is string`, `is mapping`, `is sequence`).
+5. **Corriger** un `when:` qui échoue parce qu'il reçoit du texte au lieu d'un booléen.
 
 ## 🔧 Préparation
 
 ```bash
 cd $ANSIBLE_TRAINING
 ansible all -m ping
-ansible all -b -m shell -a "rm -f /tmp/when-*.txt"
+ansible webservers:dbservers -b -m ansible.builtin.shell -a "rm -f /tmp/when-*.txt"
 ```
+
+`webservers:dbservers` désigne les deux groupes à la fois : web1, web2 et db1.
 
 ## 📚 Exercice 1 — Condition simple sur un fact
 
-Créez `lab.yml` :
+Créez `labs/ecrire-code/conditions-when/lab.yml` :
 
 ```yaml
 ---
 - name: Demo when sur fact OS
-  hosts: all
+  hosts: webservers:dbservers
   become: true
   gather_facts: true
   tasks:
-    - name: Tache RHEL/AlmaLinux/Rocky uniquement
+    - name: Tache famille RedHat uniquement
       ansible.builtin.copy:
         content: "Famille redhat\n"
         dest: /tmp/when-redhat.txt
         mode: "0644"
-      when: ansible_os_family == "RedHat"
+      when: ansible_facts['os_family'] == "RedHat"
 
-    - name: Tache version major >= 9
+    - name: Tache famille Debian uniquement
       ansible.builtin.copy:
-        content: "Version majeur {{ ansible_distribution_major_version }}\n"
-        dest: /tmp/when-version.txt
+        content: "Famille debian\n"
+        dest: /tmp/when-debian.txt
         mode: "0644"
-      when: ansible_distribution_major_version | int >= 9
+      when: ansible_facts['os_family'] == "Debian"
 ```
 
 **Lancez** :
@@ -73,227 +75,257 @@ Créez `lab.yml` :
 ansible-playbook labs/ecrire-code/conditions-when/lab.yml
 ```
 
-🔍 **Observation** : sur AlmaLinux 9, les **2 tâches s'exécutent**. Les fichiers
-sont créés sur web1, web2, db1. Si vous aviez un Debian dans le lab, **aucune** des
-deux tâches ne tournerait dessus.
+🔍 **Observation** : les trois machines sont des AlmaLinux 9, de la famille
+RedHat. La première tâche affiche `changed` sur chacune, la seconde affiche
+`skipping`. Une tâche sautée n'est pas une erreur : le play continue. Sur une
+Debian, ce serait l'inverse.
+
+Les facts ne sont disponibles que si `gather_facts: true` : avec `false`, la
+variable `ansible_facts['os_family']` n'existe pas et la tâche échoue.
 
 **Pas de `{{ }}` dans `when:`** :
 
 ```yaml
-when: ansible_os_family == "RedHat"     # ✅
-when: "{{ ansible_os_family == 'RedHat' }}"   # ❌ Ansible warning
+when: ansible_facts['os_family'] == "RedHat"            # ✅
+when: "{{ ansible_facts['os_family'] == 'RedHat' }}"    # ❌ accolades de trop
 ```
 
 ## 📚 Exercice 2 — Combiner avec `and`, `or`
 
-```yaml
-- name: AlmaLinux ET version 10
-  ansible.builtin.copy:
-    content: "AlmaLinux 9\n"
-    dest: /tmp/when-and.txt
-    mode: "0644"
-  when:
-    - ansible_distribution == "AlmaLinux"
-    - ansible_distribution_major_version | int == 10
+**À vous** : ajoutez à la fin de la liste `tasks:` de `lab.yml` une tâche
+`ansible.builtin.copy` qui écrit `/tmp/when-and.txt`, seulement si **les deux**
+conditions sont vraies :
 
-- name: RHEL OU AlmaLinux (operator or explicite)
-  ansible.builtin.copy:
-    content: "RHEL ou AlmaLinux\n"
-    dest: /tmp/when-or.txt
-    mode: "0644"
-  when: ansible_distribution == "RedHat" or ansible_distribution == "AlmaLinux"
+- la distribution (`ansible_facts['distribution']`) vaut `AlmaLinux` ;
+- la version majeure (`ansible_facts['distribution_major_version']`) est au
+  moins 9.
+
+Écrivez les deux conditions en liste sous `when:`. La version majeure est un
+texte (`"9"`) : convertissez-la avec `| int` avant de la comparer à un nombre.
+
+Ajoutez ensuite cette tâche, qui utilise `or` :
+
+```yaml
+    - name: RHEL ou AlmaLinux
+      ansible.builtin.copy:
+        content: "RHEL ou AlmaLinux\n"
+        dest: /tmp/when-or.txt
+        mode: "0644"
+      when: ansible_facts['distribution'] == "RedHat" or ansible_facts['distribution'] == "AlmaLinux"
 ```
 
-🔍 **Observation** : la **liste sous `when:`** (forme YAML avec tirets) est un **AND
-implicite** entre les conditions. Pour faire un `OR`, il faut écrire l'opérateur
-explicitement sur une seule ligne.
+Relancez le playbook.
 
-**Parenthèses pour la priorité** :
+🔍 **Observation** : `/tmp/when-and.txt` et `/tmp/when-or.txt` sont créés sur
+les trois machines. Une **liste sous `when:`** vaut un `and` entre ses
+éléments. Pour un `or`, on écrit l'opérateur dans l'expression.
+
+Quand on mélange les deux, des parenthèses fixent l'ordre :
 
 ```yaml
-when: (ansible_os_family == "RedHat" and ansible_distribution_major_version | int >= 9) or
-      (ansible_os_family == "Debian" and ansible_distribution_major_version | int >= 11)
+when: (ansible_facts['os_family'] == "RedHat" and ansible_facts['distribution_major_version'] | int >= 9) or
+      (ansible_facts['os_family'] == "Debian" and ansible_facts['distribution_major_version'] | int >= 12)
 ```
 
 ## 📚 Exercice 3 — Tester la définition d'une variable
 
-```yaml
-- name: Tache si optional_var defini
-  ansible.builtin.copy:
-    content: "Variable optional_var = {{ optional_var }}\n"
-    dest: /tmp/when-defined.txt
-    mode: "0644"
-  when: optional_var is defined
+Ajoutez ces deux tâches à la fin de `tasks:` :
 
-- name: Tache si optional_var absent
-  ansible.builtin.copy:
-    content: "optional_var n est pas defini\n"
-    dest: /tmp/when-undefined.txt
-    mode: "0644"
-  when: optional_var is not defined
+```yaml
+    - name: Tache si optional_var defini
+      ansible.builtin.copy:
+        content: "Variable optional_var = {{ optional_var }}\n"
+        dest: /tmp/when-defined.txt
+        mode: "0644"
+      when: optional_var is defined
+
+    - name: Tache si optional_var absent
+      ansible.builtin.copy:
+        content: "optional_var n est pas defini\n"
+        dest: /tmp/when-undefined.txt
+        mode: "0644"
+      when: optional_var is not defined
 ```
 
-**Lancez d'abord SANS la variable** :
+**Lancez d'abord sans la variable** :
 
 ```bash
 ansible-playbook labs/ecrire-code/conditions-when/lab.yml
 ```
 
-🔍 **Observation** : seule la deuxième tâche tourne (`/tmp/when-undefined.txt`
-créé, `/tmp/when-defined.txt` skippé).
+🔍 **Observation** : seule la seconde tâche tourne. `/tmp/when-undefined.txt`
+est créé, la tâche de `/tmp/when-defined.txt` affiche `skipping`.
 
-**Relancez AVEC la variable** :
+**Relancez avec la variable** :
 
 ```bash
 ansible-playbook labs/ecrire-code/conditions-when/lab.yml \
   --extra-vars "optional_var=hello"
 ```
 
-🔍 **Observation** : c'est l'inverse — le fichier `when-defined.txt` est créé.
+🔍 **Observation** : c'est l'inverse, `/tmp/when-defined.txt` est créé.
 
-## 📚 Exercice 4 — Tests sur les types (`is mapping`, `is sequence`)
+## 📚 Exercice 4 — Tester le type d'une valeur
+
+Ajoutez ce bloc à la fin de `tasks:` :
 
 ```yaml
-- name: Tester le type de variable
-  vars:
-    config_dict: {host: db1, port: 5432}
-    config_list: [a, b, c]
-    config_string: "hello"
-  block:
-    - name: Test mapping (dict)
+    - name: Tester le type de variable
+      vars:
+        config_dict: {host: db1, port: 5432}
+        config_list: [a, b, c]
+        config_string: "hello"
+      block:
+        - name: Le dictionnaire passe-t-il is sequence ?
+          ansible.builtin.debug:
+            msg: "config_dict is sequence = {{ config_dict is sequence }}"
+
+        - name: Le texte passe-t-il is sequence ?
+          ansible.builtin.debug:
+            msg: "config_string is sequence = {{ config_string is sequence }}"
+```
+
+Relancez le playbook.
+
+🔍 **Observation** : les deux messages affichent `True`. `is sequence` accepte
+une liste, mais **aussi un texte et un dictionnaire**. `is string` et
+`is mapping` sont plus précis.
+
+**À vous** : ajoutez dans le même `block:` une tâche `debug` qui affiche
+`config_list est une liste`, et dont le `when:` n'accepte **que** les listes.
+Combinez `is sequence` avec `is not string` et `is not mapping`. Vérifiez qu'en
+remplaçant `config_list` par `config_dict` dans la condition, la tâche est
+sautée.
+
+Le même test sert à accepter un nom seul ou une liste de noms :
+
+```yaml
+loop: "{{ [packages] if packages is string else packages }}"
+```
+
+Avec `packages: nginx`, la boucle tourne une fois sur `nginx`. Avec
+`packages: [nginx, redis]`, elle tourne deux fois.
+
+## 📚 Exercice 5 — Conditionner une boucle
+
+Ajoutez cette tâche à la fin de `tasks:` :
+
+```yaml
+    - name: Services actives seulement
       ansible.builtin.debug:
-        msg: "config_dict est un dict"
-      when: config_dict is mapping
+        msg: "Service {{ item.name }} sur port {{ item.port }}"
+      loop:
+        - { name: nginx, port: 80, enabled: true }
+        - { name: redis, port: 6379, enabled: false }
+        - { name: postgresql, port: 5432, enabled: true }
+      when: item.enabled
+```
 
-    - name: Test sequence (list)
+Relancez le playbook.
+
+🔍 **Observation** : dans une boucle, `when:` est évalué **pour chaque élément**.
+nginx et postgresql s'affichent, redis affiche `skipping`. On combine sans
+difficulté une condition sur l'élément et une condition sur un fact :
+
+```yaml
+      when:
+        - item.enabled
+        - ansible_facts['os_family'] == "RedHat"
+```
+
+## 📚 Exercice 6 — Le piège : du texte au lieu d'un booléen
+
+Créez `labs/ecrire-code/conditions-when/piege.yml` :
+
+```yaml
+---
+- name: Le piege du texte dans when
+  hosts: db1.lab
+  gather_facts: false
+  tasks:
+    - name: Tache conditionnee par app_enabled
       ansible.builtin.debug:
-        msg: "config_list est une liste"
-      when: config_list is sequence and config_list is not string
-
-    - name: Test string
-      ansible.builtin.debug:
-        msg: "config_string est une string"
-      when: config_string is string
+        msg: "app_enabled vaut {{ app_enabled }}"
+      when: app_enabled
 ```
 
-🔍 **Observation** : tests utiles pour des **tâches polymorphes** qui acceptent une
-string OU une liste, par exemple. Combiné avec `default`, on peut écrire :
+**Lancez-le en passant `false` en ligne de commande** :
 
-```yaml
-loop: "{{ packages if packages is sequence else [packages] }}"
+```bash
+ansible-playbook labs/ecrire-code/conditions-when/piege.yml -e app_enabled=false
 ```
 
-Ce pattern accepte `packages: nginx` (string unique) **ou** `packages: [nginx, redis]`
-(liste).
+🔍 **Observation** : la tâche échoue avec ce message :
 
-## 📚 Exercice 5 — Conditionner une boucle (`when:` sur l'item)
-
-```yaml
-- name: Creer uniquement les services enabled
-  ansible.builtin.debug:
-    msg: "Service {{ item.name }} sur port {{ item.port }}"
-  loop:
-    - { name: nginx, port: 80, enabled: true }
-    - { name: redis, port: 6379, enabled: false }
-    - { name: postgresql, port: 5432, enabled: true }
-  when: item.enabled
+```text
+Conditional result (True) was derived from value of type 'str' at "<CLI option '-e'>". Conditionals must have a boolean result.
 ```
 
-🔍 **Observation** : `when:` peut référencer **`item`** dans une boucle. La tâche
-saute redis (`enabled: false`) — c'est `skipped`, pas `changed`.
+Écrite en `clé=valeur`, une variable passée par `-e` arrive **toujours comme du
+texte**, ici `"false"`. Une condition doit rendre un vrai booléen : Ansible
+refuse le texte et arrête la tâche.
 
-**Combinaison avec un fact** :
+**À vous** : corrigez la condition avec le filtre `bool`, puis relancez deux
+fois, avec `-e app_enabled=false` puis avec `-e app_enabled=yes`. La première
+fois la tâche est sautée, la seconde elle affiche son message. `| bool`
+convertit `"true"`, `"yes"` et `"1"` en vrai, `"false"`, `"no"` et `"0"` en faux.
 
-```yaml
-loop: "{{ services }}"
-when:
-  - item.enabled
-  - ansible_distribution == "AlmaLinux"
-  - item.os_compatible | default(['all']) | contains(ansible_distribution)
+L'autre correction passe un vrai booléen en JSON, sans toucher à la condition :
+
+```bash
+ansible-playbook labs/ecrire-code/conditions-when/piege.yml -e '{"app_enabled": false}'
 ```
 
-## 📚 Exercice 6 — Le piège : type bool vs string
-
-Cas surprenant : `when: app_enabled` peut **toujours être vrai** même quand on attend
-"false".
-
-```yaml
-- name: Demo piege type
-  vars:
-    app_enabled_str: "false"   # string "false"
-    app_enabled_bool: false    # bool false
-  block:
-    - name: Tache avec string
-      ansible.builtin.debug:
-        msg: "Tache avec string false"
-      when: app_enabled_str
-      # ATTENTION : tourne ! Une string non vide est truthy en Python
-
-    - name: Tache avec bool
-      ansible.builtin.debug:
-        msg: "Tache avec bool false"
-      when: app_enabled_bool
-      # OK : ne tourne pas
-```
-
-🔍 **Observation** : `when: "false"` (string) → **truthy** (toute string non-vide
-est truthy). `when: false` (bool) → falsy.
-
-**Source du piège** : `--extra-vars "app_enabled=false"` passe une **string** (la CLI
-ne fait pas de typage YAML). La valeur réelle est `"false"`, pas `False`.
-
-**Solution** : forcer le bool avec le filtre `bool` :
-
-```yaml
-when: app_enabled | bool
-```
-
-`| bool` reconnaît `'true'`, `'yes'`, `'1'` comme vrai et `'false'`, `'no'`, `'0'`
-comme faux.
+Relancez enfin sans aucun `-e` : la tâche échoue sur `'app_enabled' is
+undefined`. Pour une variable qui peut manquer, testez d'abord
+`app_enabled is defined`, ou donnez-lui une valeur par défaut avec
+`app_enabled | default(false) | bool`.
 
 ## 🔍 Observations à noter
 
-- **`when:`** = expression Jinja2 **sans `{{ }}`**.
-- **Liste sous `when:`** = AND implicite entre les éléments.
+- **`when:`** = expression Jinja2 **sans `{{ }}`**, qui doit rendre un booléen.
+- **Liste sous `when:`** = `and` entre les éléments.
 - **`is defined` / `is not defined`** = tester l'existence d'une variable.
-- **`is mapping` / `is sequence` / `is string`** = tester le type.
-- **`when: var | bool`** = forcer la conversion en bool (évite le piège string truthy).
-- **`when:` dans un `loop:`** = filtre par item, pas par tâche.
+- **`is string` / `is mapping`** = tester le type ; **`is sequence`** accepte
+  aussi un texte et un dictionnaire.
+- **`when: var | bool`** = convertir le texte reçu de `-e` en booléen.
+- **`when:` dans un `loop:`** = filtre par élément, pas par tâche.
 
 ## 🤔 Questions de réflexion
 
-1. Vous avez un playbook qui doit tourner sur **RHEL 9+** **OU** **Debian 11+**.
+1. Vous avez un playbook qui doit tourner sur **RHEL 9+** **OU** **Debian 12+**.
    Comment écrivez-vous le `when:` (combinaison `and` / `or` / parenthèses) ?
 
 2. `when: my_dict.field is defined` retourne **vrai** même quand `my_dict.field`
    est `null`. Quelle est la différence entre "défini" et "non null" ?
 
-3. Pourquoi `--extra-vars "app_enabled=false"` peut-il faire **tourner** une tâche
-   conditionnée par `when: app_enabled` ? Quelle est la mitigation propre ?
+3. Pourquoi `--extra-vars "app_enabled=false"` fait-il **échouer** une tâche
+   conditionnée par `when: app_enabled` ? Quelles sont les deux corrections ?
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) pour la validation pytest+testinfra.
 
 ## 💡 Pour aller plus loin
 
-- **`when:` sur un block** : applique la condition à toutes les tâches du block.
-  Plus DRY que de répéter la même condition sur 5 tâches.
+- **`when:` sur un block** : applique la condition à toutes les tâches du block,
+  au lieu de la répéter sur chacune.
 - **`failed_when:` + `when:`** : combiner pour fabriquer une logique d'audit
-  complexe (ex : échouer si un fichier obligatoire est absent ET sur RHEL 9+).
-- **Tests custom** (`is regex`, `is search`) : matcher une regex sur une string.
-  `when: ansible_kernel is search('5\\.14')`.
+  (ex : échouer si un fichier obligatoire est absent, et seulement sur RHEL 9+).
+- **`is search` / `is match`** : tester une expression régulière sur un texte.
+  `is search` cherche partout, `is match` seulement au début.
+  `when: ansible_facts['kernel'] is search('el9')`.
 - **Pattern `vars_prompt:` + `when:`** : conditionner sur une réponse interactive
-  utilisateur (rare mais utile pour des plays one-shot).
+  (rare, utile pour des plays ponctuels).
 
 ## 🔍 Linter avec `ansible-lint`
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Avant de lancer pytest, validez la qualité de vos playbooks avec
+**`ansible-lint`** :
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/ecrire-code/conditions-when/lab.yml
+# Lint de vos fichiers de lab (tutoriel guidé)
+ansible-lint labs/ecrire-code/conditions-when/lab.yml labs/ecrire-code/conditions-when/piege.yml
 
 # Lint de votre solution challenge
 ansible-lint labs/ecrire-code/conditions-when/challenge/solution.yml
@@ -308,3 +340,11 @@ modes de fichier en chaîne, idempotence respectée, modules dépréciés évit�
 
 > 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
 > pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+
+## 🧹 Nettoyage
+
+Retirez les fichiers posés par le cours :
+
+```bash
+ansible webservers:dbservers -b -m ansible.builtin.shell -a "rm -f /tmp/when-*.txt"
+```

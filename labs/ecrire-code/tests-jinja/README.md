@@ -1,4 +1,4 @@
-# Lab 28 — Jinja2 Tests (`is defined`, `is mapping`, `is sequence`, `is regex`)
+# Lab 28 — Jinja2 tests (`is defined`, `is mapping`, `is sequence`, `is match`)
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
 > Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
@@ -14,39 +14,40 @@
 
 ## 🧠 Recap
 
-🔗 [**Ansible Jinja2 Tests**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/templates-jinja2/tests-jinja/) (in French)
+🔗 [**Ansible Jinja2 tests**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/templates-jinja2/tests-jinja/) (in French)
 
 **Jinja2 tests** are written with **`is`** and return a boolean:
-`{{ var is defined }}`, `{{ var is mapping }}`, `{{ var is regex }}`. Unlike
-**filters** (which transform), tests **query** a value.
+`{{ var is defined }}`, `{{ var is mapping }}`, `{{ host is match('web') }}`. A
+**filter** transforms a value, a test **asks a question** about it.
 
-The most useful RHCE tests:
+The most useful tests:
 
 | Test | True if... |
 |---|---|
-| `is defined` / `is undefined` | Variable exists / does not exist |
-| `is none` | Variable exists but is `None` (YAML `null`) |
-| `is string` | Type `str` |
-| `is mapping` | Type `dict` |
-| `is sequence` | List, tuple, or string |
-| `is iterable` | Loop possible (sequence + mapping) |
-| `is number` / `is integer` / `is float` | Numeric type |
-| `is regex` / `is match` / `is search` | Regex match |
-| `is in [list]` | Membership in a list |
-| `is divisibleby(n)` | Modulo |
-| `is even` / `is odd` | Parity |
+| `is defined` / `is undefined` | the variable exists / does not exist |
+| `is none` | the variable exists but is `null` |
+| `is string` | it is a string |
+| `is mapping` | it is a dictionary |
+| `is sequence` | it is a list, **but also a string or a dictionary** |
+| `is iterable` | a loop can walk through it, strings and dictionaries included |
+| `is number` / `is integer` / `is float` | it is a number |
+| `is match` | the string **starts** with the pattern |
+| `is search` / `is regex` | the pattern appears **anywhere** in the string |
+| `is in [list]` | the value is in the list |
+| `is divisibleby(n)` | divisible by `n` |
+| `is even` / `is odd` | even / odd |
 
-Tests are **chainable with `not`**: `{{ var is not defined }}`.
+A test is negated with `not`: `{{ var is not defined }}`.
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Test** whether a variable is defined (`is defined`, `is undefined`).
-2. **Check** the type (`is mapping`, `is sequence`, `is string`).
-3. **Match** a regex with `is match` (anchored) and `is search` (anywhere).
+1. **Test** whether a variable exists (`is defined`, `is undefined`, `is none`).
+2. **Check** the type (`is string`, `is mapping`, `is sequence`).
+3. **Test** a pattern with `is match` (start of the string) and `is search` (anywhere).
 4. **Test** membership in a list (`is in`).
-5. **Combine** tests in Ansible `when:` and Jinja2 `{% if %}`.
+5. **Combine** tests in a `when:`, an `assert` and a template.
 
 ## 🔧 Preparation
 
@@ -55,39 +56,52 @@ cd $ANSIBLE_TRAINING
 ansible db1.lab -m ping
 ```
 
-## 📚 Exercise 1 — `is defined` / `is undefined`
+## 📚 Exercise 1 — `is defined`, `is undefined`, `is none`
 
-Create `lab.yml`:
+Create `labs/ecrire-code/tests-jinja/lab.yml`. The variables declared here are
+used by every exercise:
 
 ```yaml
 ---
 - name: Demo tests jinja2
   hosts: db1.lab
+  gather_facts: false
   vars:
     explicit_var: "hello"
     null_var: null
-    # implicit_var is not defined
+    # implicit_var n'est volontairement pas definie
+    config_dict: {host: db1, port: 5432}
+    config_list: [a, b, c]
+    config_string: "hello"
+    config_int: 42
+    hostname1: "web1.lab"
+    hostname2: "db1.prod.example.com"
+    log_line: "Connection from 192.168.1.42 on port 22"
+    user_role: "admin"
+    allowed_roles: [admin, manager, owner]
   tasks:
     - name: explicit_var is defined
       ansible.builtin.debug:
         msg: "{{ explicit_var is defined }}"
-        # → True
 
     - name: implicit_var is undefined
       ansible.builtin.debug:
         msg: "{{ implicit_var is undefined }}"
-        # → True
 
-    - name: null_var is defined (existe meme si vaut null)
+    - name: null_var existe meme si elle vaut null
       ansible.builtin.debug:
         msg: "defined : {{ null_var is defined }}, none : {{ null_var is none }}"
-        # → defined : True, none : True
 ```
 
-🔍 **Observation**:
+**Run**:
 
-- `is defined` is true even if the variable is `null`.
-- To distinguish "absent" from "null", **combine** `is defined and not is none`.
+```bash
+ansible-playbook labs/ecrire-code/tests-jinja/lab.yml
+```
+
+🔍 **Observation**: the first two tasks print `"msg": true`. The third prints
+`defined : True, none : True`: `is defined` is true even when the variable is
+`null`. To require a real value, combine both tests:
 
 ```yaml
 when: my_var is defined and my_var is not none
@@ -95,137 +109,127 @@ when: my_var is defined and my_var is not none
 
 ## 📚 Exercise 2 — Type tests
 
+Add these tasks at the end of `tasks:`:
+
 ```yaml
-- name: Demo tests de type
-  vars:
-    config_dict: {host: db1, port: 5432}
-    config_list: [a, b, c]
-    config_string: "hello"
-    config_int: 42
-    config_float: 3.14
-  tasks:
-    - name: Tester un dict
+    - name: Le dictionnaire
       ansible.builtin.debug:
-        msg: "config_dict is mapping : {{ config_dict is mapping }}"
-        # → True
+        msg: "mapping : {{ config_dict is mapping }}, sequence : {{ config_dict is sequence }}"
 
-    - name: Tester une liste
+    - name: Le texte
       ansible.builtin.debug:
-        msg: "config_list is sequence and not string : {{ config_list is sequence and config_list is not string }}"
-        # → True
+        msg: "string : {{ config_string is string }}, sequence : {{ config_string is sequence }}"
 
-    - name: Tester une string (sequence aussi en Python !)
+    - name: Le nombre
       ansible.builtin.debug:
-        msg: "config_string is string : {{ config_string is string }}, sequence : {{ config_string is sequence }}"
-        # → string : True, sequence : True (trap)
-
-    - name: Tester un int
-      ansible.builtin.debug:
-        msg: "config_int is integer : {{ config_int is integer }}, is number : {{ config_int is number }}"
+        msg: "integer : {{ config_int is integer }}, number : {{ config_int is number }}"
 ```
 
-🔍 **Observation**: **classic trap**: a string is also a `sequence` in
-Python (iterable character by character). So `is sequence` also matches
-strings, you must combine `is sequence and is not string` to really test
-"list/tuple".
+Run the playbook again.
 
-## 📚 Exercise 3 — Regex tests
+🔍 **Observation**: the dictionary and the string both answer
+`sequence : True`. `is sequence` is therefore not enough to recognise a list.
+
+**Your turn**: add a `debug` task that prints `config_list est une liste` with
+a `when:` that accepts **only** lists: combine `is sequence`, `is not string`
+and `is not mapping`. Then replace `config_list` with `config_dict`, then with
+`config_string`, in the condition: the task must be skipped both times.
+
+## 📚 Exercise 3 — Testing a pattern
+
+Before running, write down whether you expect `True` or `False` for each line.
+Then add the task at the end of `tasks:`:
 
 ```yaml
-- name: Demo tests regex
-  vars:
-    hostname1: "web1.lab"
-    hostname2: "db1.prod.example.com"
-    log_line: "Connection from 192.168.1.42 on port 22"
-  tasks:
-    - name: is match (anchored, comme ^pattern$)
+    - name: Tests de motif
       ansible.builtin.debug:
-        msg: "{{ hostname1 is match('^web\\d+\\.lab$') }}"
-        # → True
-
-    - name: is search (n importe ou dans la string)
-      ansible.builtin.debug:
-        msg: "{{ log_line is search('\\d+\\.\\d+\\.\\d+\\.\\d+') }}"
-        # → True
-
-    - name: is regex (alias de is match)
-      ansible.builtin.debug:
-        msg: "{{ hostname2 is regex('\\.prod\\.') }}"
-        # → False (regex not anchored must match everything, unless .* explicit)
-
-    - name: is regex avec .* implicite
-      ansible.builtin.debug:
-        msg: "{{ hostname2 is regex('.*\\.prod\\..*') }}"
-        # → True
+        msg:
+          - "match web : {{ hostname1 is match('web') }}"
+          - "match lab : {{ hostname1 is match('lab') }}"
+          - "search lab : {{ hostname1 is search('lab') }}"
+          - "search IP : {{ log_line is search('\\d+\\.\\d+\\.\\d+\\.\\d+') }}"
+          - "regex prod : {{ hostname2 is regex('\\.prod\\.') }}"
+          - "match prod : {{ hostname2 is match('\\.prod\\.') }}"
 ```
 
-🔍 **Observation**:
+Run the playbook again.
 
-- **`is match`** = implicit anchoring (`^...$`), like Python `re.match`.
-- **`is search`** = anywhere in the string, like Python `re.search`.
-- **`is regex`** = alias for `is match`, so anchored too.
+🔍 **Observation**: `match web`, `search lab`, `search IP` and `regex prod` are
+`True`. `match lab` and `match prod` are `False`.
 
-To match **part** of the string, prefer `is search` or add `.*` around it.
+- **`is match`** only looks at the **start** of the string: `web1.lab` starts
+  with `web`, not with `lab`. The pattern does not need to cover the whole
+  string.
+- **`is search`** and **`is regex`** look for the pattern **anywhere**.
 
-## 📚 Exercise 4 — `is in [...]` (membership)
+To validate a **whole** value, surround the pattern with `^` and `$`:
+`hostname1 is search('^web\\d+\\.lab$')`.
+
+## 📚 Exercise 4 — `is in` (membership)
+
+Add this task at the end of `tasks:`:
 
 ```yaml
-- name: Demo is in
-  vars:
-    user_role: "admin"
-    allowed_roles: [admin, manager, owner]
-  tasks:
     - name: Tester appartenance
       ansible.builtin.debug:
         msg: "{{ user_role is in allowed_roles }}"
-        # → True
-
-    - name: Inverse
-      ansible.builtin.debug:
-        msg: "{{ user_role is not in ['readonly', 'guest'] }}"
-        # → True
 ```
 
-🔍 **Observation**: `is in` is more readable than `in` (native Python) in an
-Ansible context. Functionally equivalent to `{{ user_role in allowed_roles }}`
-but with explicit **Jinja Test** syntax.
+Run it again: the task prints `"msg": true`.
+
+**Your turn**: add a `debug` task that prints `Acces refuse`, and only when
+`user_role` is **not** in `['readonly', 'guest']`. Use `is not in` in the
+`when:`. Run it again with `-e user_role=guest`: the task must be skipped.
+
+`is in` is a Jinja test, `in` the equivalent operator: `user_role in
+allowed_roles` gives the same result.
 
 ## 📚 Exercise 5 — Combining tests in a `when:`
 
-```yaml
-- name: Tache conditionnee multi-tests
-  ansible.builtin.debug:
-    msg: "Validation OK"
-  when:
-    - app_config is defined
-    - app_config is mapping
-    - app_config.port is defined
-    - app_config.port is integer
-    - app_config.port > 1024
-    - app_config.port < 65535
-```
-
-🔍 **Observation**: the **list** under `when:` = implicit AND. This task runs
-only if **all** conditions are true. **Defensive validation** pattern: before
-using a complex variable, you check its structure.
-
-**Variant with `assert:`**:
+Add this block at the end of `tasks:`:
 
 ```yaml
-- name: Valider la config app
-  ansible.builtin.assert:
-    that:
-      - app_config is defined
-      - app_config.port is integer
-      - app_config.port > 1024
-    fail_msg: "app_config.port doit etre un int > 1024"
-    success_msg: "Config valide"
+    - name: Valider la config app
+      vars:
+        app_config: {host: db1.lab, port: 8080}
+      block:
+        - name: Tache conditionnee multi-tests
+          ansible.builtin.debug:
+            msg: "Validation OK"
+          when:
+            - app_config is defined
+            - app_config is mapping
+            - app_config.port is defined
+            - app_config.port is integer
+            - app_config.port > 1024
+            - app_config.port < 65535
+
+        - name: Valider avec assert
+          ansible.builtin.assert:
+            that:
+              - app_config is defined
+              - app_config.port is integer
+              - app_config.port > 1024
+            fail_msg: "app_config.port doit etre un entier > 1024"
+            success_msg: "Config valide"
 ```
 
-## 📚 Exercise 6 — Tests in a Jinja2 template
+Run the playbook again.
+
+🔍 **Observation**: the task prints `Validation OK` and the `assert` prints
+`Config valide`. A **list** under `when:` means `and`: the task only runs when
+every condition is true. Order matters: test existence **before** reading the
+value.
+
+**Your turn**: set `port` to `80` in `app_config` and run it again. The first
+task is skipped, and the `assert` stops the play with its `fail_msg`. Set it
+back to `8080`.
+
+## 📚 Exercise 6 — Tests in a template
+
+Create `labs/ecrire-code/tests-jinja/templates/conditional.j2`:
 
 ```jinja
-{# templates/conditional.j2 #}
 {% if app_config is defined and app_config is mapping %}
 [app]
 {% if app_config.host is defined %}
@@ -235,44 +239,52 @@ host = {{ app_config.host }}
 port = {{ app_config.port }}
 {% endif %}
 {% else %}
-# App config not defined
+# Config app non definie
 {% endif %}
 ```
 
-🔍 **Observation**: tests in `{% if %}` let you **generate defensive
-templates**, ones that only render a section if the required variables are
-defined and correctly typed.
-
-## 📚 Exercise 7 — The trap: `is not defined` vs `is undefined`
+Add these two tasks at the end of `tasks:`:
 
 ```yaml
-- name: Test 1 (forme courte)
-  ansible.builtin.debug:
-    msg: "ok"
-  when: undefined_var is not defined
+    - name: Rendre le template avec app_config
+      vars:
+        app_config: {host: db1.lab, port: 8080}
+      ansible.builtin.template:
+        src: templates/conditional.j2
+        dest: /tmp/tests-jinja-app.conf
+        mode: "0644"
 
-- name: Test 2 (forme equivalente)
-  ansible.builtin.debug:
-    msg: "ok"
-  when: undefined_var is undefined
+    - name: Rendre le template sans app_config
+      ansible.builtin.template:
+        src: templates/conditional.j2
+        dest: /tmp/tests-jinja-vide.conf
+        mode: "0644"
 ```
 
-🔍 **Observation**: both forms are **equivalent**. The short form
-(`is not defined`) is more readable. The `is undefined` form is also correct but
-less common.
+Run it again, then read both files:
 
-**Warning**: `is none` ≠ `is undefined`. A defined variable that is `null`
-passes `is defined: True` AND `is none: True`. You must distinguish them.
+```bash
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/tests-jinja-app.conf /tmp/tests-jinja-vide.conf"
+```
+
+🔍 **Observation**: the first file holds the `[app]` section with
+`host = db1.lab` and `port = 8080`. The second only holds
+`# Config app non definie`. The template only produces a section when the
+variables exist and have the right type, instead of failing on a missing
+variable.
 
 ## 🔍 Observations to note
 
-- **Jinja2 tests** = `var is test`, returns a bool.
-- **`is defined` / `is undefined`** = variable existence.
-- **`is none`** = exists and is `null`.
-- **`is mapping` / `is sequence` / `is string`** = type tests, beware `string is sequence: True`.
-- **`is match`** anchored, **`is search`** anywhere, **`is regex`** alias of match.
+- **Jinja2 tests** = `var is test`, returns a boolean.
+- **`is defined` / `is undefined`** = whether the variable exists.
+- **`is none`** = the variable exists and is `null`.
+- **`is string` / `is mapping`** = type tests; **`is sequence`** is also true
+  for a string and a dictionary.
+- **`is match`** looks at the start of the string, **`is search`** and
+  **`is regex`** look anywhere.
 - **`is in [list]`** = membership.
-- **Combining in `when:`** a list = implicit AND; `assert:` for explicit validation.
+- **List under `when:`** = `and` between the items; `assert` to stop the play
+  with a clear message.
 
 ## 🤔 Reflection questions
 
@@ -282,8 +294,8 @@ passes `is defined: True` AND `is none: True`. You must distinguish them.
 2. What is the difference between `var is none` and `var | length == 0` for an
    empty list?
 
-3. Why does `is match('lab')` match `web1.lab` but not `lab.example.com`?
-   (hint: implicit anchoring).
+3. Why is `is match('lab')` true for `lab.example.com` and false for
+   `web1.lab`?
 
 ## 🚀 Final challenge
 
@@ -291,19 +303,16 @@ See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra valida
 
 ## 💡 Going further
 
-- **Custom tests**: you can write your own Python tests in
-  `plugins/test/mes_tests.py` (rare but useful for business-specific tests).
-- **`is callable`**: test whether a value is callable (Python object with
-  `__call__`). Marginal in Ansible.
-- **Difference `is in` vs `in`**: `is in` is a Jinja test, `in` is a Python
-  operator. Both work in Ansible but `is in` is more explicit.
-- **Pattern `var | default(...) | type_debug`**: display the final type of a
-  variable after all filters and defaults.
-- **`assert:` + tests**: **fail fast** validation pattern at the start of a play.
+- **Custom tests**: you can write your own tests in Python in `test_plugins/`
+  (rare, useful for business rules).
+- **`type_debug`**: `{{ var | type_debug }}` prints the real type of a
+  variable, handy when a type test surprises you.
+- **`assert:` + tests**: validate the inputs at the start of a play, to fail
+  early with a clear message.
 
 ## 🔍 Linting with `ansible-lint`
 
-Before running pytest, validate the quality of your `lab.yml` and your
+Before running pytest, check the quality of your `lab.yml` and your
 `challenge/solution.yml` with **`ansible-lint`**:
 
 ```bash
@@ -323,3 +332,10 @@ strings, idempotence respected, deprecated modules avoided.
 
 > 💡 **CI tip**: integrate `ansible-lint --profile production` into a
 > pre-commit hook to block any commit that would introduce anti-patterns.
+
+## 🧹 Cleanup
+
+```bash
+ansible db1.lab -m ansible.builtin.file -a "path=/tmp/tests-jinja-app.conf state=absent"
+ansible db1.lab -m ansible.builtin.file -a "path=/tmp/tests-jinja-vide.conf state=absent"
+```

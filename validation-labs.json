@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-26 21:56:34",
+  "genere_le": "2026-12-27 06:48:28",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -253,10 +253,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 40.3,
+      "duree_s": 32.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-custom-facts": {
       "id": "ecrire-code-custom-facts",
@@ -481,10 +481,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 48.2,
+      "duree_s": 28.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-types-collections": {
       "id": "ecrire-code-types-collections",

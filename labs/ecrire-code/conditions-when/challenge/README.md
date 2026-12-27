@@ -18,8 +18,8 @@ Your mission:
 2. **Combine two conditions** for the version-specific task: the right
    distribution *and* a version high enough.
 3. Handle a flag that may not exist at all: check it is **defined** before
-   reading it, then coerce it — a flag passed on the command line is a string,
-   not a boolean, and it is truthy either way.
+   reading it, then convert it: a flag passed on the command line is a string,
+   not a boolean, and a condition that receives a string makes the task fail.
 4. Prove the skip is clean: the Debian task must be **skipped, not failed**,
    and its file must be nowhere on db1.
 
@@ -140,7 +140,7 @@ dsoxlab clean ecrire-code-conditions-when
 - **`when:` on a `block:`**: applies the condition to all the tasks of the
   block. DRY when you have 5 tasks that share the same condition.
 - **`is search` / `is match`**: Jinja2 tests for conditions on regexes
-  (ex: `when: ansible_kernel is search('rhel|alma')`).
+  (ex: `when: ansible_facts['kernel'] is search('el9')`).
 - **`failed_when` / `changed_when`**: conditions that modify the **state** of
   the task (lab 23).
 - **Lint**:

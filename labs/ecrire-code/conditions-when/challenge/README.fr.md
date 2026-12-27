@@ -17,9 +17,9 @@ Votre mission :
 2. **Combiner deux conditions** pour la tâche liée à la version : la bonne
    distribution et un numéro de version assez élevé.
 3. Traiter un drapeau qui peut ne pas exister du tout : vérifier qu'il est
-   **défini** avant de le lire, puis le convertir, car un drapeau passé en
-   ligne de commande est une chaîne, pas un booléen, et il est vrai dans les
-   deux cas.
+   **défini** avant de le lire, puis le convertir : un drapeau passé en ligne
+   de commande est une chaîne, pas un booléen, et une condition qui reçoit une
+   chaîne fait échouer la tâche.
 4. Prouver que le saut est propre : la tâche Debian doit être **skippée, pas en
    échec**, et son fichier ne doit exister nulle part sur db1.
 
@@ -140,7 +140,7 @@ dsoxlab clean ecrire-code-conditions-when
 - **`when:` sur un `block:`** : applique la condition à toutes les tâches du
   block. DRY quand on a 5 tâches qui partagent la même condition.
 - **`is search` / `is match`** : tests Jinja2 pour conditions sur des regex
-  (ex : `when: ansible_kernel is search('rhel|alma')`).
+  (ex : `when: ansible_facts['kernel'] is search('el9')`).
 - **`failed_when` / `changed_when`** : conditions qui modifient l'**état** de
   la tâche (lab 23).
 - **Lint** :
