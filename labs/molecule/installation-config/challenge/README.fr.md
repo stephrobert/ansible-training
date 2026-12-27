@@ -5,10 +5,10 @@
 Votre scénario Molecule est vert, et il ne prouve presque rien. L'instance
 démarre nue : le rôle installe lui-même ses prérequis et le test n'éprouve jamais
 l'état de départ réel. Le run ne tire aucune collection : il passe en local et
-explose en CI. Personne ne sait quelle tâche mange les quatre minutes. Et le
-cycle ne rejoue jamais le rôle : un rôle qui modifie quelque chose à chaque
-passage se déclare quand même en succès. Une suite verte incapable d'échouer
-n'est qu'une décoration.
+explose en CI. Personne ne sait quelle tâche mange les quatre minutes. Et la
+séquence du cycle n'est écrite nulle part : rien n'empêche qu'on en retire un
+jour l'idempotence pour faire passer un rôle qui change quelque chose à chaque
+passage. Une suite verte incapable d'échouer n'est qu'une décoration.
 
 Votre mission, depuis le répertoire du projet :
 
@@ -17,7 +17,7 @@ Votre mission, depuis le répertoire du projet :
    scénario au lieu de compter sur ce qui traîne déjà installé.
 2. Donner à chaque instance ses propres variables, pour que le scénario cesse de
    supposer que toutes les plateformes se ressemblent.
-3. Figer explicitement l'ordre des étapes du cycle, et y inclure l'étape
+3. Écrire explicitement l'ordre des étapes du cycle, en y gardant l'étape
    d'**idempotence** : la suite doit pouvoir attraper un rôle qui ne se
    stabilise jamais.
 4. Activer le chronométrage des tâches, et désigner la plus lente.
@@ -29,30 +29,24 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-Le scénario `molecule/default/` est livré dans sa version **minimale** du
-lab 62 (converge.yml, verify.yml, create.yml et destroy.yml sont fournis).
-Votre travail : les enrichissements de configuration, que vous écrivez
-vous-même.
+Le rôle `webserver` est livré dans `roles/`. Il installe nginx, le fait
+écouter sur le port de `webserver_listen_port` (80 par défaut) et ouvre ce port
+dans firewalld. `converge.yml`, `verify.yml`, `create.yml` et `destroy.yml`
+sont fournis. `verify.yml` contrôle que nginx est installé et qu'il écoute sur
+**8080**, avec la commande `ss`.
 
-`prepare.yml`, lui, est le seul playbook du banc que vous devez écrire :
-c'est précisément l'objet de ce lab. Sans lui, l'instance reste nue et le
-`converge` échoue.
-
-État attendu (c'est ce que pytest vérifie) :
+`molecule/default/molecule.yml` est livré avec des `???` à remplacer. Le reste
+est à écrire :
 
 | Élément | Attente |
 | --- | --- |
-| `molecule/default/requirements.yml` | À créer : collections nécessaires au scénario (ansible.posix, containers.podman...) avec contrainte de version |
-| `molecule.yml` : `dependency` | `dependency.options.requirements-file` câblé vers votre `requirements.yml` |
-| `molecule/default/prepare.yml` | À créer : play de préparation de l'instance (prérequis hors du périmètre du rôle) |
-| `molecule.yml` : `host_vars` | `provisioner.inventory.host_vars` surcharge `webserver_listen_port: 8080` pour l'instance |
-| `molecule.yml` : `test_sequence` | séquence personnalisée sous `scenario:`, incluant `prepare`, `converge`, `idempotence` et `verify` |
-| `molecule.yml` : callbacks | `callbacks_enabled` avec `profile_tasks` et `timer` |
-| Le tout | `molecule syntax` passe (pytest l'exécute réellement) |
-
-Attention : `verify.yml` (livré) vérifie que nginx écoute sur le port
-surchargé. Si votre `host_vars` est absent ou faux, un `molecule test`
-complet échouera.
+| `molecule/default/prepare.yml` | à créer : installer et démarrer firewalld, dont le rôle a besoin, et installer `iproute`, qui fournit `ss` à `verify.yml`. L'image n'a ni l'un ni l'autre |
+| `molecule/default/requirements.yml` | à créer : les collections dont le scénario dépend, `ansible.posix` pour le rôle et `containers.podman` pour `create.yml`, chacune avec une contrainte de version |
+| `molecule.yml` : `dependency` | `options.requirements-file` pointe vers votre `requirements.yml` |
+| `molecule.yml` : `host_vars` | `webserver_listen_port: 8080` pour l'instance `instance-alma10` |
+| `molecule.yml` : `test_sequence` | une séquence sous `scenario:` qui contient au moins `prepare`, `converge`, `idempotence` et `verify` |
+| `molecule.yml` : callbacks | `callbacks_enabled` avec `profile_tasks` et `timer`, et un `result_format` |
+| le tout | `molecule test` passe de bout en bout |
 
 ### 🧩 Bloqué ?
 
@@ -63,21 +57,26 @@ dsoxlab hint molecule-installation-config
 Les indices sont progressifs et **coûtent des points** : le premier oriente, le
 dernier débloque.
 
-### 📓 Journal de commandes
-
-Quand votre configuration est prête, consignez dans `challenge/solution.sh`
-les commandes Molecule exécutées. Ce journal doit exister pour que pytest
-s'exécute :
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+Depuis `labs/molecule/installation-config/`, jouez d'abord le cycle complet,
+puis repérez la tâche la plus lente dans le classement de `profile_tasks` :
+
 ```bash
-pytest -v labs/molecule/installation-config/challenge/tests/
+molecule test
 ```
+
+Puis faites valider le lab :
+
+```bash
+dsoxlab check molecule-installation-config
+```
+
+La validation lit vos fichiers sans créer d'instance : `requirements.yml` avec
+des versions, `prepare.yml` non vide, `requirements-file`, le port 8080 dans
+`host_vars`, la séquence et les callbacks. Elle lance ensuite
+`molecule syntax`. C'est `molecule test` qui prouve que le scénario
+fonctionne vraiment.
 
 ### 🧹 Reset
 
@@ -87,6 +86,6 @@ dsoxlab clean molecule-installation-config
 
 ### 💡 Pour aller plus loin
 
-- `MOLECULE_PLAYBOOK` : variable d'environnement pour substituer le
-  playbook converge (pattern `${MOLECULE_PLAYBOOK:-converge.yml}`).
-- `molecule test --destroy=never` : garder l'instance pour inspection.
+- `molecule test --destroy=never` garde l'instance à la fin, pour l'inspecter
+  avec `molecule login`.
+- Le lab molecule/tdd-cycle développe un rôle en écrivant les tests d'abord.

@@ -6,8 +6,9 @@ Your Molecule scenario is green, and it proves almost nothing. The instance
 starts bare, so the role installs its own prerequisites and the test never
 exercises the real starting state. The run pulls no collections, so it passes
 locally and explodes in CI. Nobody knows which task eats the four minutes. And
-the cycle never re-runs the role, so a role that changes something on every pass
-still reports success. A green suite that cannot fail is decoration.
+the cycle's sequence is written nowhere: nothing stops someone from removing
+idempotence one day to let through a role that changes something on every pass.
+A green suite that cannot fail is decoration.
 
 Your mission, from the project directory:
 
@@ -16,8 +17,8 @@ Your mission, from the project directory:
    scenario needs instead of relying on what happens to be installed.
 2. Give each instance its own variables, so the scenario stops assuming every
    platform is identical.
-3. Pin the cycle's step order explicitly, and make sure the **idempotence** step
-   is part of it: the suite must be able to catch a role that never settles.
+3. Write the cycle's step order explicitly, keeping the **idempotence** step
+   in it: the suite must be able to catch a role that never settles.
 4. Turn on task timing, and name the slowest step.
 
 The full method is in the companion guide:
@@ -27,30 +28,24 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-The `molecule/default/` scenario is shipped in its **minimal** version from
-lab 62 (converge.yml, verify.yml, create.yml and destroy.yml are provided).
-Your job: the configuration enrichments, which you write
-yourself.
+The `webserver` role is shipped in `roles/`. It installs nginx, makes it
+listen on the `webserver_listen_port` port (80 by default) and opens that
+port in firewalld. `converge.yml`, `verify.yml`, `create.yml` and
+`destroy.yml` are provided. `verify.yml` checks that nginx is installed and
+listens on **8080**, with the `ss` command.
 
-`prepare.yml`, however, is the only harness playbook you must write:
-it is precisely the subject of this lab. Without it, the instance stays bare and the
-`converge` fails.
-
-Expected state (this is what pytest checks):
+`molecule/default/molecule.yml` is shipped with `???` to replace. The rest
+is yours to write:
 
 | Item | Expectation |
 | --- | --- |
-| `molecule/default/requirements.yml` | To create: collections needed by the scenario (ansible.posix, containers.podman...) with a version constraint |
-| `molecule.yml`: `dependency` | `dependency.options.requirements-file` wired to your `requirements.yml` |
-| `molecule/default/prepare.yml` | To create: instance preparation play (prerequisites outside the role's scope) |
-| `molecule.yml`: `host_vars` | `provisioner.inventory.host_vars` overrides `webserver_listen_port: 8080` for the instance |
-| `molecule.yml`: `test_sequence` | custom sequence under `scenario:`, including `prepare`, `converge`, `idempotence` and `verify` |
-| `molecule.yml`: callbacks | `callbacks_enabled` with `profile_tasks` and `timer` |
-| Everything | `molecule syntax` passes (pytest actually runs it) |
-
-Warning: `verify.yml` (provided) checks that nginx listens on the
-overridden port. If your `host_vars` is absent or wrong, a full `molecule test`
-will fail.
+| `molecule/default/prepare.yml` | to create: install and start firewalld, which the role needs, and install `iproute`, which gives `verify.yml` the `ss` command. The image has neither |
+| `molecule/default/requirements.yml` | to create: the collections the scenario depends on, `ansible.posix` for the role and `containers.podman` for `create.yml`, each with a version constraint |
+| `molecule.yml`: `dependency` | `options.requirements-file` points to your `requirements.yml` |
+| `molecule.yml`: `host_vars` | `webserver_listen_port: 8080` for the `instance-alma10` instance |
+| `molecule.yml`: `test_sequence` | a sequence under `scenario:` that holds at least `prepare`, `converge`, `idempotence` and `verify` |
+| `molecule.yml`: callbacks | `callbacks_enabled` with `profile_tasks` and `timer`, and a `result_format` |
+| everything | `molecule test` passes end to end |
 
 ### 🧩 Stuck?
 
@@ -61,21 +56,25 @@ dsoxlab hint molecule-installation-config
 Hints are progressive and **cost points**: the first one points you in the
 right direction, the last one unblocks you.
 
-### 📓 Command log
-
-When your configuration is ready, record in `challenge/solution.sh`
-the Molecule commands you ran. This log must exist for pytest
-to run:
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+From `labs/molecule/installation-config/`, first run the full cycle, then
+find the slowest task in the `profile_tasks` ranking:
+
 ```bash
-pytest -v labs/molecule/installation-config/challenge/tests/
+molecule test
 ```
+
+Then have the lab checked:
+
+```bash
+dsoxlab check molecule-installation-config
+```
+
+The check reads your files without creating an instance: `requirements.yml`
+with versions, a non-empty `prepare.yml`, `requirements-file`, port 8080 in
+`host_vars`, the sequence and the callbacks. It then runs
+`molecule syntax`. `molecule test` is what proves the scenario really works.
 
 ### 🧹 Reset
 
@@ -85,6 +84,6 @@ dsoxlab clean molecule-installation-config
 
 ### 💡 Going further
 
-- `MOLECULE_PLAYBOOK`: environment variable to substitute the
-  converge playbook (pattern `${MOLECULE_PLAYBOOK:-converge.yml}`).
-- `molecule test --destroy=never`: keep the instance for inspection.
+- `molecule test --destroy=never` keeps the instance at the end, to inspect
+  it with `molecule login`.
+- The molecule/tdd-cycle lab develops a role by writing the tests first.

@@ -414,3 +414,6 @@ labs/tests/testinfra/essai/
 
 # Dossier d'essai du cours molecule/introduction (rôle et scénario d'exercice)
 labs/molecule/introduction/essai/
+
+# Dossier d'essai du cours molecule/installation-config (rôle et scénario d'exercice)
+labs/molecule/installation-config/essai/
