@@ -1,103 +1,108 @@
-# Lab 99 — RHEL system roles: converge time with `timesync`
+# Lab 99: RHEL system roles, setting the time with `timesync`
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
-> Single prerequisite: the 4 lab VMs respond to the ping.
+> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
+> VMs must respond to the Ansible ping.
+>
+> ```bash
+> cd $ANSIBLE_TRAINING
+> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ```
+>
+> If it fails, run `mise install && dsoxlab provision` at the repo root (see
+> [root README](../../../README.md#installation) for the details).
 
 ## 🧠 Recap
 
-🔗 [**Ansible roles**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/) (in French)
+🔗 [**RHEL system roles**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/rhel-system-roles/) (in French)
 
-"**Use RHEL system roles**" is an explicit objective of the **EX294** exam.
-It is the only exam objective that this training addressed nowhere
-before this lab.
+A **system role** is a role maintained by the
+[linux-system-roles](https://linux-system-roles.github.io/) project, which Red
+Hat ships with its distribution. It configures a subsystem (time, firewall,
+SELinux, storage…) from variables. You no longer describe the configuration
+file, you describe the result you want: the role picks the daemon, installs the
+package, generates the file and restarts the service.
 
-A **system role** is a role written and maintained by Red Hat, shipped with the
-distribution, that exposes a **stable variable interface** on top of a
-subsystem whose configuration changes from one version to the next. You no
-longer describe a file, you describe a **result**:
+The course works on **web2.lab**. The challenge targets **db1.lab**: do not
+touch it during the course.
 
-```yaml
-- name: Converger l'heure
-  hosts: db1.lab
-  become: true
-  vars:
-    timesync_ntp_servers:
-      - hostname: 0.fr.pool.ntp.org
-        iburst: true
-  roles:
-    - role: fedora.linux_system_roles.timesync
-```
+## 📦 Package or collection
 
-The role handles the rest: detect whether the machine runs `chrony` or
-`ntpd`, install the package, generate the file, disable the competing provider,
-restart the daemon. The same play holds from RHEL 6 to RHEL 10.
+The same project ships in two ways:
 
-## 📦 Package or collection? Both, and it is not the same thing
-
-There are **two distributions of the same code** (the upstream project
-[linux-system-roles](https://linux-system-roles.github.io/)):
-
-| | Package `rhel-system-roles` | Collection `fedora.linux_system_roles` |
+| | `rhel-system-roles` package | `fedora.linux_system_roles` collection |
 | --- | --- | --- |
-| Origin | RHEL / AlmaLinux `appstream` repo | Ansible Galaxy |
-| Installation | `dnf install rhel-system-roles` | `ansible-galaxy collection install` |
-| Location | `/usr/share/ansible/roles/` and `/usr/share/ansible/collections/` | `~/.ansible/collections/` |
+| Install | `dnf install rhel-system-roles`, AppStream repo | `ansible-galaxy collection install` |
+| Location | `/usr/share/ansible/collections/` and `/usr/share/ansible/roles/` | `~/.ansible/collections/` |
 | Call name | `redhat.rhel_system_roles.timesync` | `fedora.linux_system_roles.timesync` |
-| Support | Red Hat certified | community |
-| **On exam day** | **it is this one** | absent |
+| Support | Red Hat | community |
 
-**This lab uses the collection.** Two reasons, measurable:
+The package also installs the roles under their legacy names,
+`rhel-system-roles.timesync` and `linux-system-roles.timesync`. On AlmaLinux
+9.9, it is at version 2.4.2. It pulls `ansible-core` 2.14 from the
+distribution: 12 packages in total.
 
-1. **The package is not installable on this training's control
-   node.** A role is resolved **where `ansible-playbook` runs**, never
-   on the target. Here, `ansible-playbook` runs on your machine (Ubuntu in the
-   test harness), which has neither `dnf` nor `rpm`: `/usr/share/ansible/roles/`
-   will never exist there. The package **is** available for AlmaLinux
-   (`dnf list --available rhel-system-roles` on db1.lab returns version
-   1.120.5), but it would only serve a RHEL control node.
-2. **It is the same code.** The collection installed here is at 1.121.0, the package
-   AlmaLinux at 1.120.5: two packagings of the same upstream, one minor
-   version apart.
+A role is looked up **on the machine that runs `ansible-playbook`**, never on
+the target. In this training, that is your workstation, and the package only
+installs with `dnf`, on a RHEL-family control node. This lab therefore uses the
+collection, installed by the repo's `requirements.yml`. The two are not at the
+same version: package 2.4.2 ships `timesync` 1.14.1, collection 1.121.0 ships
+`timesync` 1.11.4. The variables used in this course are the same in both; the
+package version adds two, `timesync_secure_logging` and
+`timesync_remove_keyfile_if_no_keys`.
 
-> ⚠️ **On exam day**, the control node is a RHEL. The reflex is
-> `dnf install rhel-system-roles`, then `redhat.rhel_system_roles.<role>`.
-> **Only the prefix changes**, the variables are identical. What you
-> learn here transposes as is.
-
-Check what you have:
+Check the installed version:
 
 ```bash
 ansible-galaxy collection list fedora.linux_system_roles
-ls ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/
 ```
 
 ## 🎯 Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Find** the available system roles and **read** their interface
-   (`defaults/main.yml`, the role's `README.md`).
-2. **Consume** a system role in **FQCN** from a play.
-3. Drive `chronyd` **through variables** (`timesync_ntp_servers`,
-   `timesync_step_threshold`, `timesync_min_sources`) without ever touching
-   `/etc/chrony.conf`.
-4. **Prove** that the configuration is applied, by querying the daemon and
-   not the file.
-5. Tell the difference between the **package** and the **collection**, and know
-   which one awaits you at the exam.
+1. Find a system role and read its interface: the role's `defaults/main.yml`
+   and `README.md`.
+2. Call a system role by its full name from a play.
+3. Configure `chronyd` through variables, without writing `/etc/chrony.conf`.
+4. Check the result by querying the daemon, not just the file.
+5. Predict what the role does when a variable disappears or a key is misspelt.
 
-## 🔧 Preparation
+## 🔧 Setup
+
+Start the lab. The session opens on your workstation, at the repo root:
 
 ```bash
-ansible db1.lab -m ansible.builtin.ping
+dsoxlab run roles-system-roles
 ```
 
-## 📚 Exercise 1 — The role's interface, before the role
-
-A system role is read through its **defaults**: these are its public parameters.
+Check that web2 answers:
 
 ```bash
-cat ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/timesync/defaults/main.yml
+ansible web2.lab -m ansible.builtin.ping
+```
+
+## 📚 Exercise 1: find the role and read its interface
+
+List the roles of the collection:
+
+```bash
+ansible-doc -t role -l fedora.linux_system_roles
+```
+
+The list has about forty roles, including `firewall`, `selinux`, `storage`,
+`sshd` and `timesync`. `ansible-doc -t role fedora.linux_system_roles.timesync`
+prints nothing: this role does not describe its arguments in `meta/`. Its
+documentation lives in its directory:
+
+```bash
+ls ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/timesync/
+```
+
+A role's public variables are in `defaults/main.yml`:
+
+```bash
+grep -vE '^\s*#|^$' ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/timesync/defaults/main.yml
 ```
 
 ```yaml
@@ -106,24 +111,39 @@ timesync_ptp_domains: []
 timesync_dhcp_ntp_servers: false
 timesync_step_threshold: -1.0
 timesync_min_sources: 1
+timesync_ntp_hwts_interfaces: []
 timesync_ntp_provider: ""
+timesync_max_distance: 0
+timesync_transactional_update_reboot_ok:
+timesync_ntp_ip_family: ""
 ```
 
-🔍 **Observations**:
+They all start with `timesync_`. That is what lets you call several system
+roles in one play without their variables getting mixed up.
 
-- **All the variables are prefixed `timesync_`.** It is the rule of system
-  roles, and the reason why you can stack ten of them in a play without
-  collision.
-- **`timesync_ntp_provider: ""`**: empty means "figure it out". The role
-  detects `chrony` or `ntpd` depending on what is installed.
-- **`timesync_ntp_servers: []`**: a **list of dictionaries**, not of
-  strings. Each entry carries a `hostname` and its options.
+**Your turn**: open the role's `README.md` and find:
 
-## 📚 Exercise 2 — The starting state of db1
+1. the key of a `timesync_ntp_servers` entry that writes `pool` instead of
+   `server` in `chrony.conf`;
+2. the variable that sets the threshold of the `makestep` directive, that is,
+   the offset beyond which chrony corrects the clock in one step;
+3. the only required key of a `timesync_ntp_servers` entry.
+
+## 📚 Exercise 2: back up and read the starting state
+
+The role will rewrite three files on web2. Back them up in `/root`, to put them
+back at the end of the course:
 
 ```bash
-ssh db1.lab
-sudo grep -vE '^\s*(#|$)' /etc/chrony.conf
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/etc/chrony.conf dest=/root/chrony.conf.avant-cours remote_src=true"
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/etc/sysconfig/chronyd dest=/root/chronyd.avant-cours remote_src=true"
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/etc/sysconfig/network dest=/root/network.avant-cours remote_src=true"
+```
+
+Read the active directives of `chrony.conf`, without the comments:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.command -a "grep -vE '^#|^$' /etc/chrony.conf"
 ```
 
 ```text
@@ -132,98 +152,256 @@ sourcedir /run/chrony-dhcp
 driftfile /var/lib/chrony/drift
 makestep 1.0 3
 rtcsync
+keyfile /etc/chrony.keys
 ntsdumpdir /var/lib/chrony
+leapsectz right/UTC
 logdir /var/log/chrony
 ```
 
-🔍 **Observations**:
+This is the configuration shipped by AlmaLinux. `sourcedir /run/chrony-dhcp`
+lets the DHCP client add its own NTP servers.
 
-- A **`pool`** (a single line, four sources behind it) and not `server` entries.
-- **`sourcedir /run/chrony-dhcp`**: the DHCP client can inject its own
-  NTP servers. For a compliance server, it is an open door.
-- **`makestep 1.0 3`** and **no `minsources`**: these are the values of the
-  distribution, not yours.
+## 📚 Exercise 3: call the role
 
-> ⚠️ **The shipped-file pitfall**: `/etc/chrony.conf` contains the line
-> `#minsources 2`, **commented out**. A test that looked for the substring
-> `minsources 2` in the file would be green before you even started.
-> This lab's tests compare only **active lines**, by equality.
-
-## 📚 Exercise 3 — An entry of `timesync_ntp_servers`
+Create `labs/roles/system-roles/cours-heure.yml`. With what you found in
+exercise 1, fill in the `???`: a single server, `pool.ntp.org`, declared as a
+pool, with `iburst`, and a correction threshold of 0.5 seconds.
 
 ```yaml
-timesync_ntp_servers:
-  - hostname: 2.fr.pool.ntp.org
-    iburst: true
-    maxpoll: 10
+---
+- name: Set the time on web2
+  hosts: web2.lab
+  become: true
+  vars:
+    timesync_ntp_servers:
+      - ???: pool.ntp.org
+        ???: true
+        iburst: true
+    ???: 0.5
+  roles:
+    - role: ???
 ```
 
-becomes, in `/etc/chrony.conf`:
-
-```text
-server 2.fr.pool.ntp.org maxpoll 10 iburst
-```
-
-🔍 **Observation, and it is the heart of the lab**: **the order of the options in the
-generated line is not that of your dictionary.** The role's template
-emits them in its own order (`minpoll`, `maxpoll`, `nts`, `iburst`, `prefer`…).
-You describe an **intention**; the syntax is the role's problem. This is
-precisely what you buy by using a system role, and it is why
-copying the result by hand is a contradiction.
-
-Useful keys of an entry: `hostname` (required), `iburst`, `prefer`, `minpoll`,
-`maxpoll`, `pool` (emits `pool` instead of `server`), `nts`, `trust`.
-
-## 📚 Exercise 4 — What the role does beyond the file
-
-Run the challenge play, then compare:
+For the role, first try the short name, `timesync`, and run:
 
 ```bash
-ssh db1.lab
-sudo head -4 /etc/chrony.conf        # the role's signature
-sudo cat /etc/sysconfig/network      # PEERNTP=no
-chronyc -N sources                   # what the daemon REALLY loaded
+ansible-playbook labs/roles/system-roles/cours-heure.yml
 ```
 
-🔍 **Three effects that are systematically forgotten when writing the file by
-hand**:
+```text
+[ERROR]: The role 'timesync' was not found in: …/labs/roles/system-roles/roles:~/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles:…
+```
 
-1. **The signature.** The role opens the file with `# Ansible managed` then
-   `# system_role:timesync`. That is what tells the next admin not to
-   edit this file.
-2. **`PEERNTP=no`** in `/etc/sysconfig/network`. Without it, the DHCP client
-   reinjects its servers at the next lease and your compliance breaks
-   silently, weeks later.
-3. **The restart.** The role **notifies a handler** `Restart chronyd`.
-   A file written without a restart changes nothing: `chronyd` still runs
-   on the old configuration, and `chronyc` will tell you.
+**Your turn**: explain why Ansible does not find it, then replace it with the
+role's full name in the collection.
 
-> 💡 **`chronyc` queries the daemon, not the disk.** It is the tool that
-> distinguishes "I wrote a file" from "the machine is configured".
+## 📚 Exercise 4: predict the file, then run
 
-## 🔍 Observations to note
+**Your turn**: before running, write down the two lines the role will produce
+for your server and for your threshold. Also say whether `sourcedir` will still
+be there. Then run:
 
-- A system role is **idempotent by construction**: replayed, it does not rewrite
-  the file and does not restart the daemon. Check it, it is an RHCE
-  criterion.
-- **`gather_facts: true`** is not indispensable (the role collects the
-  facts it needs itself), but keep the exam reflex.
-- **Never define a `timesync_*` variable that you have not read**
-  in `defaults/main.yml` or in the role's `README.md`: what is not
-  in the interface is private and can change without notice.
+```bash
+ansible-playbook labs/roles/system-roles/cours-heure.yml
+```
+
+The end of the output:
+
+```text
+RUNNING HANDLER [fedora.linux_system_roles.timesync : Restart chronyd] *********
+changed: [web2.lab]
+
+PLAY RECAP *********************************************************************
+web2.lab                   : ok=21   changed=4    unreachable=0    failed=0    skipped=30   rescued=0    ignored=0
+```
+
+Compare with your prediction:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.command -a "grep -vE '^#|^$' /etc/chrony.conf"
+```
+
+```text
+pool pool.ntp.org iburst
+makestep 0.5 3
+rtcsync
+driftfile /var/lib/chrony/drift
+ntsdumpdir /var/lib/chrony
+```
+
+The role does not edit the original file: it generates it entirely. Everything
+you did not ask for disappears, `sourcedir` included. It also does two things
+you did not ask for:
+
+```bash
+ansible web2.lab -b -m ansible.builtin.command -a "head -4 /etc/chrony.conf"
+ansible web2.lab -b -m ansible.builtin.command -a "grep PEERNTP /etc/sysconfig/network"
+```
+
+```text
+#
+# Ansible managed
+#
+# system_role:timesync
+```
+
+```text
+PEERNTP=no
+```
+
+The header warns the next administrator that the file is generated.
+`PEERNTP=no` stops the network client from injecting the DHCP NTP servers. It
+follows from `timesync_dhcp_ntp_servers: false`, the default value.
+
+## 📚 Exercise 5: query the daemon
+
+The file tells what is written. `chronyc` tells what the daemon uses. Run it
+right after the playbook:
+
+```bash
+ansible web2.lab -m ansible.builtin.command -a "chronyc tracking"
+```
+
+```text
+Reference ID    : 00000000 ()
+Stratum         : 0
+…
+Leap status     : Not synchronised
+```
+
+The handler has just restarted `chronyd`, which has not picked a source yet.
+**Your turn**: wait a minute, run the same command again and note what changed
+in `Reference ID`, `Stratum` and `Leap status`.
+
+```text
+Reference ID    : 2D0D692C (45-13-105-44.cust.milkywan.net)
+Stratum         : 3
+…
+Leap status     : Normal
+```
+
+The selected servers change from one try to the next: the pool hands out
+several. Look at them:
+
+```bash
+ansible web2.lab -m ansible.builtin.command -a "chronyc -N sources"
+```
+
+```text
+MS Name/IP address         Stratum Poll Reach LastRx Last sample
+===============================================================================
+^- pool.ntp.org                  1   6    17    58   +871us[ +871us] +/-   11ms
+^+ pool.ntp.org                  2   6    17    58  +1600us[+1589us] +/-   22ms
+^* pool.ntp.org                  2   6    17    58   -956us[ -966us] +/-   11ms
+^- pool.ntp.org                  1   6    17    58  -2422us[-2422us] +/-   15ms
+```
+
+`-N` shows the name declared in the configuration instead of the address. The
+line marked `^*` is the source the clock is locked on. A check run too soon
+after the role lands on `Not synchronised`: give the daemon time to choose.
+
+## 📚 Exercise 6: run again, then remove a variable
+
+**Your turn**: run the playbook again without changing anything, and predict
+the `changed` value in the recap.
+
+```text
+web2.lab                   : ok=20   changed=0    unreachable=0    failed=0    skipped=30   rescued=0    ignored=0
+```
+
+Now delete the correction threshold line from `cours-heure.yml`. **Your turn**:
+which `makestep` line will the role write? Check without changing anything,
+with `--check --diff`:
+
+```bash
+ansible-playbook labs/roles/system-roles/cours-heure.yml --check --diff
+```
+
+```text
+--- before: /etc/chrony.conf
++++ after: …/chrony.conf.j2
+@@ -7,7 +7,7 @@
+ pool pool.ntp.org iburst
+ # Allow the system clock to be stepped in the first three updates.
+-makestep 0.5 3
++makestep 1.0 3
+ # Enable kernel synchronization of the real-time clock (RTC).
+ rtcsync
+```
+
+Without the variable, the role goes back to its default value. It keeps nothing
+from the previous run, unlike a `lineinfile`. In `--check` mode, the recap
+reports changes, but the file is not modified. Then run the playbook for real,
+and check:
+
+```bash
+ansible-playbook labs/roles/system-roles/cours-heure.yml
+ansible web2.lab -b -m ansible.builtin.command -a "grep makestep /etc/chrony.conf"
+```
+
+```text
+makestep 1.0 3
+```
+
+## 📚 Exercise 7: a misspelt key
+
+In `cours-heure.yml`, replace your server's `hostname` key with `name`.
+**Your turn**: will the role reject the variable right away, or go on until a
+specific task? Run:
+
+```bash
+ansible-playbook labs/roles/system-roles/cours-heure.yml
+```
+
+```text
+TASK [fedora.linux_system_roles.timesync : Generate chrony.conf file] **********
+[ERROR]: Task failed: object of type 'dict' has no attribute 'hostname'
+…
+web2.lab                   : ok=16   changed=0    unreachable=0    failed=1    skipped=13   rescued=0    ignored=0
+```
+
+The role does not check its variables up front. It installs what it needs, then
+fails while generating the file, without having modified it. The message names
+the missing key. Put `hostname` back.
+
+## 🧹 Clean up
+
+Put back the three original files of web2, remove the backups, and restart
+`chronyd` on the old configuration. The role also leaves timestamped copies,
+ending in `~`, next to each file it replaces: remove them.
+
+```bash
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/root/chrony.conf.avant-cours dest=/etc/chrony.conf remote_src=true"
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/root/chronyd.avant-cours dest=/etc/sysconfig/chronyd remote_src=true"
+ansible web2.lab -b -m ansible.builtin.copy -a "src=/root/network.avant-cours dest=/etc/sysconfig/network remote_src=true"
+ansible web2.lab -b -m ansible.builtin.shell -a "rm -f /root/*.avant-cours /etc/chrony.conf.*~ /etc/sysconfig/*~"
+ansible web2.lab -b -m ansible.builtin.systemd_service -a "name=chronyd state=restarted"
+rm labs/roles/system-roles/cours-heure.yml
+git status --short
+```
+
+`git status --short` must print nothing.
+
+## 🔍 Key takeaways
+
+- A system role is called by its full name: the collection, then the role.
+- Its interface is in `defaults/main.yml` and its `README.md`. A variable that
+  is not there is not meant for you.
+- The role generates the whole file. A removed variable goes back to its
+  default value on the next run.
+- `chronyc` tells what the daemon uses. Right after a restart, give it time to
+  pick a source before drawing conclusions.
 
 ## 🤔 Reflection questions
 
-1. You set `timesync_ntp_provider: ntp` on a machine where only `chrony`
-   is installed. What does the role do? (Hint: read the `Install ntp` task.)
-2. Why does the role write `PEERNTP=no` when you did not
-   ask it to? Which variable would set it back to `yes`?
-3. You must apply `timesync` to 200 machines, 40 of which are RHEL 7.
-   What does the role save you from writing?
-4. On exam day, `dnf install rhel-system-roles` then
-   `ansible-galaxy collection list`: where on the filesystem did the
-   package place the collection, and why does Ansible find it without
-   configuration?
+1. You set `timesync_ntp_provider: ntp` on a machine where only `chrony` is
+   installed. What does the role do? Look for the answer in `tasks/main.yml`,
+   at the `Install ntp` task.
+2. Which variable would bring `sourcedir` back into `chrony.conf`, and what
+   would happen to `PEERNTP`?
+3. On an AlmaLinux control node, after `dnf install rhel-system-roles`, what
+   name would you give the role in `roles:`? Why does Ansible find it without
+   any configuration?
 
 ## 🚀 Final challenge
 
@@ -231,16 +409,8 @@ See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **The other exam roles**: `firewall`, `selinux`, `storage`,
-  `postfix`, `sshd`. All follow the same grammar: variable prefix,
-  `defaults/main.yml` as the contract, idempotence.
-- **`ansible-doc -t role -l fedora.linux_system_roles`**: the list of roles
-  with their description, without leaving the terminal.
-- **`timesync_ntp_ip_family: IPv4`**: forces `-4` in `chronyd`'s options.
-  Look at what `/etc/sysconfig/chronyd` becomes.
-
-## 🔍 Linting with `ansible-lint`
-
-```bash
-ansible-lint --profile production labs/roles/system-roles/
-```
+- **The other roles of the collection**: `firewall`, `selinux`, `storage`,
+  `sshd`. They follow the same logic: variables prefixed with the role name,
+  `defaults/main.yml` as the interface, files generated entirely.
+- **`timesync_dhcp_ntp_servers: true`**: run the play again with this variable
+  and look at what happens to `sourcedir` and `PEERNTP`.

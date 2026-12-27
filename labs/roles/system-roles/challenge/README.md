@@ -10,9 +10,8 @@ do.
 
 Red Hat already wrote the thing you were about to rewrite. The `timesync` system
 role takes an intent expressed as variables and returns a generated, signed,
-consistent file, across every RHEL version. It is an EX294 objective in its own
-right, and it is also the only way to leave that file repairable by the next
-person.
+consistent file, across every RHEL version. It is also what leaves that file
+repairable by the next administrator.
 
 Your mission, from the project directory, against **db1.lab**:
 
@@ -32,7 +31,7 @@ The play must be **idempotent**: replayed, it rewrites nothing and restarts
 nothing.
 
 The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/ (in French)
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/rhel-system-roles/ (in French)
 
 ## 🎯 Challenge — Drive `chronyd` with the `timesync` system role
 
@@ -108,10 +107,10 @@ it means something is writing alongside the role.
 > 💡 **Pitfalls**:
 >
 > - **The FQCN.** `timesync` alone does not resolve: the role lives in a
->   collection. It is `fedora.linux_system_roles.timesync`. On exam
->   day, on a RHEL control node, it will be
->   `redhat.rhel_system_roles.timesync`: same role, same variables, different
->   packaging.
+>   collection. It is `fedora.linux_system_roles.timesync`. On a
+>   RHEL-family control node with the `rhel-system-roles` package installed,
+>   it would be `redhat.rhel_system_roles.timesync`: same role, same
+>   variables, different packaging.
 > - **The option names.** They are not invented. They are in
 >   `defaults/main.yml` and in the role's `README.md`:
 >   `ls ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/timesync/`
@@ -129,7 +128,7 @@ ansible-playbook labs/roles/system-roles/challenge/solution.yml
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/roles/system-roles/challenge/tests/
+dsoxlab check roles-system-roles
 ```
 
 To see with your own eyes what the tests look at:
