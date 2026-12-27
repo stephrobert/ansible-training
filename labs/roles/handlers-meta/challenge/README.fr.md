@@ -9,11 +9,13 @@ deux symptômes ont la même cause : le rôle réagit dans ses `tasks:` et ne
 documente rien de lui-même. Les réactions vont dans les handlers, l'identité
 dans `meta/`.
 
-Votre mission, depuis **control-node.lab** :
+Votre mission, depuis votre poste :
 
 1. Déployer le rôle `webserver` sur **db1.lab** avec un port d'écoute
-   personnalisé (**8080**) et une page d'accueil portant le nom de l'hôte.
-2. Faire déclencher par ce changement les handlers du rôle : un redémarrage de
+   personnalisé (**8080**) et une page d'accueil personnalisée : un message de
+   votre choix, différent de la page par défaut du rôle, qui porte le nom de
+   l'hôte.
+2. Faire déclencher par ce déploiement les handlers du rôle : un redémarrage de
    service, un rechargement, et un handler **hors service** qui écrit une trace
    de déploiement.
 3. Cette trace doit consigner l'hôte **et** le port réellement appliqué : preuve
@@ -32,8 +34,8 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 1. Les **3 handlers** (`Restart nginx`, `Reload nginx`, `Notify deployment`)
    sont bien déclenchés au déploiement.
-2. Le `meta/main.yml` du rôle est correctement lu (vérifiable via
-   `ansible-galaxy role list`).
+2. Le `meta/main.yml` du rôle est complet (vérifiable avec `ansible-lint`, voir
+   plus bas).
 
 ### 🧩 Bloqué ?
 
@@ -56,7 +58,7 @@ dernier débloque.
     - role: webserver
       vars:
         webserver_listen_port: ???           # 8080
-        webserver_index_content: "{{ ??? }}"  # message custom avec inventory_hostname
+        webserver_index_content: "??? {{ ??? }}"  # votre message, avec inventory_hostname
 ```
 
 > 💡 **Pièges** :
@@ -85,19 +87,22 @@ dernier débloque.
 ansible-playbook labs/roles/handlers-meta/challenge/solution.yml
 ```
 
+Lancez-le depuis la racine du dépôt.
+
 🔍 **Sortie attendue** : 3 bandeaux `RUNNING HANDLER` (pour Restart, Reload,
 Notify deployment) au 1er run.
 
+Vérifiez la page servie et la trace du handler :
+
 ```bash
-# Vérifications
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo ss -tlnp | grep 8080'
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /var/log/deploy-notification.log'
+curl http://db1.lab:8080/
+ansible db1.lab -b -m ansible.builtin.command -a "cat /var/log/deploy-notification.log"
 ```
 
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/roles/handlers-meta/challenge/tests/
+dsoxlab check roles-handlers-meta
 ```
 
 Le test vérifie sur db1 :
@@ -106,6 +111,8 @@ Le test vérifie sur db1 :
 - `/var/log/webserver-deploy.log` contient `db1.lab`.
 - `/var/log/deploy-notification.log` contient `Deployment completed` + `db1.lab` + `8080`.
 - `nginx` écoute sur `:8080`.
+- la page servie n'est plus celle par défaut et porte `db1.lab`.
+- un second passage de votre playbook ne change rien.
 
 ### 🧹 Reset
 
@@ -115,20 +122,11 @@ dsoxlab clean roles-handlers-meta
 
 ### 💡 Pour aller plus loin
 
-- **`ansible-galaxy role list`** : valide que le `meta/main.yml` est lisible.
-  Si vous obtenez une erreur de parsing, c'est un problème de YAML.
-- **Inspection du rôle** :
-
-  ```bash
-  ansible-doc -t role labs/roles/handlers-meta/roles/webserver
-  # Affiche les variables documentées + plateformes supportées
-  ```
-
 - **Lint** :
 
   ```bash
-  ansible-lint --profile production labs/roles/handlers-meta/
+  ansible-lint labs/roles/handlers-meta/roles/webserver
   ```
 
-  Le profil `production` vérifie en particulier que `meta/main.yml` contient
-  bien `galaxy_info`, `platforms`, et `min_ansible_version`.
+  Le dépôt impose le profil `production`. Un `meta/main.yml` sans
+  `min_ansible_version` y échoue sur la règle `schema[meta]`.
