@@ -10,7 +10,7 @@ des hôtes », et chaque playbook que vous lancerez le lit. Un inventaire absent
 ou qui range le mauvais hôte dans le mauvais groupe, fait viser les mauvaises
 machines à toutes les tâches suivantes.
 
-Vous êtes sur **control-node.lab**, face à trois nœuds gérés : deux serveurs web
+Vous travaillez depuis votre poste, face à trois nœuds gérés : deux serveurs web
 (**web1.lab**, **web2.lab**) et un serveur de base de données (**db1.lab**).
 Aucun inventaire n'existe.
 
@@ -122,7 +122,7 @@ ansible-inventory -i inventory/hosts.yml --host db1.lab
 ### 🧪 Validation
 
 ```bash
-pytest -v challenge/tests/
+dsoxlab check inventaires-statiques
 ```
 
 Les tests interrogent l'inventaire **résolu par Ansible** (`ansible-inventory
