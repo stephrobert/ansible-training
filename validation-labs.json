@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 08:42:38",
+  "genere_le": "2026-12-27 09:22:20",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1481,10 +1481,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 63.6,
+      "duree_s": 87.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "roles-creer-premier-role": {
       "id": "roles-creer-premier-role",
@@ -1529,10 +1529,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "13/13",
-      "duree_s": 93.3,
+      "duree_s": 104.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "roles-variables-defaults-vars": {
       "id": "roles-variables-defaults-vars",
