@@ -64,15 +64,15 @@ dernier débloque.
 > 💡 **Pièges** :
 >
 > - **Override au niveau rôle** : `vars:` sous `- role: webserver` cible
->   uniquement ce rôle, et c'est un **role param** (priorité 20), pas un
->   `vars:` de play (12). Deux lignes d'indentation d'écart, et la variable
->   change de catégorie : le role param bat même les `vars/main.yml` du rôle
->   (15), là où un `vars:` de play perd contre eux.
+>   uniquement ce rôle. Il est appliqué juste après `vars/main.yml`, au même
+>   niveau 15 : il remplace `defaults/` et `vars/` du rôle, mais un
+>   `set_fact` ou `-e` passe devant. Un `vars:` de play (12), lui, perd contre
+>   `vars/main.yml`.
 > - **3 handlers attendus** : `Restart nginx`, `Reload nginx`, `Notify
 >   deployment`. Le `meta/main.yml` ne peut pas définir de handler — ça
 >   reste dans `roles/<role>/handlers/main.yml`.
 > - **Lecture des variables côté handler** : `webserver_listen_port` doit
->   être lisible dans le handler (qui tourne en fin de play). Si vous
+>   être lisible dans le handler (qui tourne à la fin de la section du play). Si vous
 >   utilisez `{{ webserver_listen_port }}` dans le handler, il **lit la
 >   valeur courante** (post-override) — c'est ce qu'on veut.
 > - **Idempotence** : le handler `Notify deployment` est notifié par la tâche

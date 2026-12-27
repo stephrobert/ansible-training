@@ -91,11 +91,10 @@ def test_handler_notify_log_content(host):
     assert "8080" in content, message(
         en="Port 8080 does not appear in the handler's log: the override did "
            "not reach the role. webserver_listen_port goes under vars: of the "
-           "« - role: webserver » entry, which is a role param.",
+           "« - role: webserver » entry.",
         fr="Le port 8080 n'apparaît pas dans le journal du handler : la "
            "surcharge n'a pas atteint le rôle. webserver_listen_port se pose "
-           "sous le vars: de l'entrée « - role: webserver », qui est un role "
-           "param.",
+           "sous le vars: de l'entrée « - role: webserver ».",
     )
 
 
