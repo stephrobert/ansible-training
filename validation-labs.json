@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 10:05:00",
+  "genere_le": "2026-12-27 10:32:04",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1517,7 +1517,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 78.2,
+      "duree_s": 92.7,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-27"
