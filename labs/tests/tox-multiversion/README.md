@@ -1,164 +1,308 @@
-# Lab 67 — Testing a role on several Ansible versions with `tox`
+# tox: test a role against several ansible-core versions
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Prerequisites: `pipx install tox` + Molecule (see [lab 62](../../molecule/introduction/)).
+> 💡 Prerequisites: tox installed (`pipx install tox`), Molecule and Podman
+> installed, and the [Molecule: first scenario](../../molecule/introduction/)
+> lab done.
 
-## 🧠 Recap
+## 🧠 Reminder
 
-🔗 [**Testing an Ansible role with multi-version tox**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/tests-tox-multiversion/) (in French)
+🔗 [**Testing an Ansible role with tox across versions**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/tests-tox-multiversion/)
 
-A role distributed on Galaxy must work on **several `ansible-core`
-versions** (typically: 2.19, 2.20, 2.21). You can validate this
-with **`tox`**, a Python environment orchestrator.
+A published role runs for users who do not all have the same ansible-core
+version. tox lets you test it against several versions with one command.
+
+tox reads a `tox.ini` file. Each `[testenv:<name>]` section describes an
+**environment**: tox creates an isolated Python environment in
+`.tox/<name>/`, installs the packages listed in `deps`, then runs the
+`commands`. One environment per ansible-core version gives the matrix:
 
 ```text
 tox.ini
-   ├─ envlist = ansible2.{19,20,21}
-   ├─ [testenv:ansible2.19] → pin ansible-core==2.19.* → molecule test
-   ├─ [testenv:ansible2.20] → pin ansible-core==2.20.* → molecule test
-   └─ [testenv:ansible2.21] → pin ansible-core==2.21.* → molecule test
+   ├─ [testenv:ansible2.19]  deps: ansible-core==2.19.15  → molecule test
+   ├─ [testenv:ansible2.20]  deps: ansible-core==2.20.12  → molecule test
+   └─ [testenv:ansible2.21]  deps: ansible-core==2.21.7   → molecule test
 ```
 
-`tox` creates 3 isolated venvs, installs the target Ansible version in each,
-and runs `molecule test`. If one of the 3 fails, a behavior diverges
-between versions: a portability bug is detected.
+If one environment fails and the others pass, the role behaves differently
+depending on the version.
 
 ## 🎯 Objectives
 
-By the end of this lab, you will know how to:
+By the end of this course, you will know how to:
 
-1. Write a `tox.ini` with **several** Ansible **environments**.
-2. Pin the `ansible-core` version in each env.
-3. Run `tox -e ansible2.21` for a specific version.
-4. Run `tox` for **all** versions in parallel.
+1. Write a `tox.ini` with one environment per ansible-core version.
+2. Run one environment with `tox -e`, or the whole list with `tox`.
+3. Explain why each environment pins its exact version.
+4. Name an environment without falling into the dash trap.
+5. Add a lint environment, separate from the tests.
+6. Tell when `tox -p` saves time, and when it breaks.
 
-## 🔧 Preparation
+## 🔧 Setup
 
 ```bash
-pipx install tox
 tox --version
 ```
 
-## ⚙️ Tree layout
+The exercises use a small playbook, faster to test than a role with
+Molecule. Everything happens in an `essai/` folder, from the lab folder:
 
-```text
-labs/tests/tox-multiversion/
-├── README.md
-├── tox.ini             ← multi-version tox config
-├── roles/webserver/
-└── molecule/default/
+```bash
+cd labs/tests/tox-multiversion
+mkdir essai
+cd essai
 ```
 
-## 📚 Exercise 1 — Read `tox.ini`
+Create `version.yml`, a playbook that prints the ansible-core version
+running it:
+
+```yaml
+---
+- name: Show the Ansible version
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Version in use
+      ansible.builtin.debug:
+        msg: "ansible-core {{ ansible_version.full }}"
+```
+
+## 📚 Exercise 1: a first environment
+
+Create `tox.ini` in `essai/`:
 
 ```ini
 [tox]
-envlist = ansible2.{19,20,21}
+envlist = ansible2.{20,21}
 skipsdist = true
 
 [testenv]
 commands =
-    molecule test
-
-[testenv:ansible2.19]
-deps =
-    ansible-core==2.19.*
-    molecule
-    molecule-plugins[podman]
-    pytest-testinfra
+    ansible-playbook version.yml
 
 [testenv:ansible2.20]
 deps =
-    ansible-core==2.20.*
-    molecule
-    molecule-plugins[podman]
-    pytest-testinfra
+    ansible-core==2.20.12
 
 [testenv:ansible2.21]
 deps =
-    ansible-core==2.21.*
-    molecule
-    molecule-plugins[podman]
-    pytest-testinfra
+    ansible-core==2.21.7
 ```
 
-🔍 **Observation**:
+- `envlist` is the list of environments `tox` runs by default.
+  `ansible2.{20,21}` expands to `ansible2.20` and `ansible2.21`.
+- `skipsdist = true` tells tox the folder is not a Python package to build.
+- `[testenv]` holds what all environments share, here the command.
+- Each `[testenv:ansible2.X]` holds what changes: the ansible-core version.
 
-- **`envlist`**: the env names to run by default.
-- **`[testenv]`**: config shared by all envs (here the `molecule test` command).
-- **`[testenv:ansible2.X]`**: specific config with an Ansible pin.
-- **`deps` is repeated in full in each env, on purpose.** You could factor
-  the shared lines with `{[testenv]deps}`, but spelling out `ansible-core==2.X.*`
-  in every section makes the pinned version readable at a glance, without
-  chasing a substitution chain.
-- **`ansible-core==2.19.*`** (strict pin on the branch), not `>=2.19,<2.20`:
-  a wide range would install the same latest version in all three envs and
-  make the matrix decorative. The pin is what the automated tests check.
-
-## 📚 Exercise 2 — Run a specific version
+List the environments, then run the most recent one:
 
 ```bash
-cd labs/tests/tox-multiversion
+tox -l
 tox -e ansible2.21
 ```
 
-🔍 `tox`:
+```text
+ansible2.21: install_deps> python -I -m pip install ansible-core==2.21.7
+ansible2.21: commands[0]> ansible-playbook version.yml
+...
+ok: [localhost] => {
+    "msg": "ansible-core 2.21.7"
+}
+...
+  ansible2.21: OK (2.47=setup[2.14]+cmd[0.34] seconds)
+  congratulations :) (2.49 seconds)
+```
 
-1. Creates a venv `.tox/ansible2.21/`.
-2. Installs `ansible-core==2.21.*` + Molecule + dependencies.
-3. Runs `molecule test`.
+The two `[WARNING]` lines about the inventory are expected: the playbook
+targets `localhost` without an inventory.
 
-## 📚 Exercise 3 — All versions
+tox created the environment in `.tox/ansible2.21/`. Query it directly:
+
+```bash
+.tox/ansible2.21/bin/ansible --version
+```
+
+The first line shows `ansible [core 2.21.7]`. The `ansible` on your machine
+has not changed.
+
+## 📚 Exercise 2: the whole matrix
+
+**Your turn:** add version 2.19, pinned to `2.19.15`. You need to change
+`envlist` and add a section. Check with `tox -l` that the three environments
+show up, then run them all:
 
 ```bash
 tox
 ```
 
-Runs the 3 envs in series. Summary output:
+Each environment prints its own version, then tox sums up:
 
 ```text
-ansible2.19: OK
-ansible2.20: OK
-ansible2.21: OK
-___________ summary ____________
-  ansible2.19: commands succeeded
-  ansible2.20: commands succeeded
-  ansible2.21: commands succeeded
-  congratulations :)
+    "msg": "ansible-core 2.19.15"
+    "msg": "ansible-core 2.20.12"
+    "msg": "ansible-core 2.21.7"
+  ansible2.19: OK (2.49=setup[2.17]+cmd[0.32] seconds)
+  ansible2.20: OK (2.43=setup[2.09]+cmd[0.34] seconds)
+  ansible2.21: OK (0.38=setup[0.01]+cmd[0.37] seconds)
+  congratulations :) (5.31 seconds)
 ```
 
-## 📚 Exercise 4 — Parallelization with `tox-parallel`
+`ansible2.21` starts almost at once (`setup[0.01]`): its environment already
+exists from exercise 1, and tox reuses it.
+
+## 📚 Exercise 3: why pin the exact version
+
+In the `[testenv:ansible2.19]` section, replace `ansible-core==2.19.15` with
+`ansible-core>=2.19`, then:
 
 ```bash
-tox -p auto    # parallelizes according to the number of CPUs
+tox -e ansible2.19
 ```
 
-🔍 Cuts test time by 3x on a 4+ CPU machine.
+```text
+ansible2.19: recreate env because requirements removed: ansible-core==2.19.15
+ansible2.19: install_deps> python -I -m pip install 'ansible-core>=2.19'
+...
+    "msg": "ansible-core 2.22.1"
+...
+  ansible2.19: OK (2.52=setup[2.19]+cmd[0.33] seconds)
+```
 
-## 🔍 Observations to note
+The environment is still called `ansible2.19`, but pip installed the latest
+published version. With that kind of range in every section, the three
+environments would test the same version and the matrix would prove
+nothing. The result would also depend on the day you run tox.
 
-- **`tox`** is the reference Python tool for testing across several
-  dependency versions. Ansible is just one use case.
-- **Strict pin** (`==2.21.*`) > wide range (`>=2.19`). You want the CI to
-  fail if Ansible publishes a new version you have not validated.
-- **Idiomatic** in the Ansible community: every `geerlingguy` role on
-  Galaxy has a `tox.ini`.
-- **Combinable with a CI matrix** (lab 69-70): GitHub Actions / GitLab can
-  run `tox -e ansible-X` in parallel on separate runners.
+Put `ansible-core==2.19.15` back. tox sees the change and recreates the
+environment. `tox -r -e ansible2.19` also forces that recreation, for
+example after a Python upgrade.
 
-## 🤔 Reflection questions
+## 📚 Exercise 4: the dash trap
 
-1. How would you adapt your solution if the target went from **1 host** to
-   a fleet of **50 servers**? Which parameters (`forks`, `serial`, `strategy`)
-   would you need to tune to keep execution times acceptable?
+Rename the `[testenv:ansible2.19]` section to `[testenv:ansible-2.19]`,
+then:
 
-2. Which alternative Ansible modules could you have used to reach the same
-   result? What are their trade-offs (guaranteed idempotence, performance,
-   external collection dependencies)?
+```bash
+tox -e ansible-2.19
+```
 
-3. If a playbook step fails mid-run, what is the impact on the hosts already
-   processed? How do you make the scenario resumable
-   (`block/rescue/always`, `--start-at-task`, `serial`)?
+```text
+ansible-2.19: failed with could not find python interpreter matching any of the specs 2.19
+  ansible-2.19: FAIL code 1 (0.02 seconds)
+  evaluation failed :( (0.04 seconds)
+```
+
+tox splits an environment name on dashes. It reads `2.19` as a requested
+Python version, and refuses to start. Write the version stuck to the name:
+`ansible2.19`. Put the original name back.
+
+## 📚 Exercise 5: a lint environment
+
+Lint needs no instance: it should fail within seconds, before the long
+Molecule cycle.
+
+**Your turn:** add a `[testenv:lint]` section:
+
+- `deps`: `ansible-core==2.21.7`, `ansible-lint==26.11.1` and
+  `yamllint==1.38.0`;
+- `commands`: `yamllint version.yml`, then `ansible-lint version.yml`, one
+  command per line.
+
+`lint` is not in `envlist`: plain `tox` does not run it, you run it with
+`tox -e lint`.
+
+To see lint fail, replace `ansible.builtin.debug:` with `debug:` in
+`version.yml`, then:
+
+```bash
+tox -e lint
+```
+
+```text
+fqcn[action-core]: Use FQCN for builtin module actions (debug).
+version.yml:7:7 Use `ansible.builtin.debug` or `ansible.legacy.debug` instead.
+
+lint: exit 2 (2.08 seconds) ...> ansible-lint version.yml pid=99238
+  lint: FAIL code 2 (5.52=setup[3.38]+cmd[0.05,2.08] seconds)
+  evaluation failed :( (5.53 seconds)
+```
+
+Put `ansible.builtin.debug:` back. Lint passes again:
+
+```text
+Passed: 0 failure(s), 0 warning(s) in 1 files processed of 1 encountered. Last profile that met the validation criteria was 'production'.
+  lint: OK (2.07=setup[0.02]+cmd[0.05,1.99] seconds)
+```
+
+## 📚 Exercise 6: in parallel, or not
+
+`tox -p auto` runs the environments at the same time, one per processor:
+
+```bash
+tox -p auto
+```
+
+On this playbook, the three environments pass, but each takes less than a
+second: there is nothing to gain.
+
+With Molecule, it is different. The three environments run the same
+scenario, which creates the same `instance-alma10` container and stores its
+state in the same place. In parallel, they step on each other. All three
+fail with errors such as:
+
+```text
+[ERROR]: Task failed: Command execution failed: Container 'instance-alma10' not found
+  ansible2.19: FAIL code 2 (12.11=setup[4.07]+cmd[8.04] seconds)
+  ansible2.20: FAIL code 2 (12.22=setup[4.24]+cmd[7.98] seconds)
+  ansible2.21: FAIL code 2 (12.30=setup[4.08]+cmd[8.22] seconds)
+```
+
+For a Molecule matrix, run `tox` without `-p`: the versions run one after
+the other, about a minute each. To go faster, CI can run each `tox -e` on a
+separate machine.
+
+## 🔁 With Molecule: what the environment must contain
+
+In the challenge, the command becomes `molecule test`. Each environment must
+then install everything the scenario uses, on top of ansible-core:
+`molecule`, and `pytest-testinfra` since the scenario checks the role with
+testinfra. Without `pytest-testinfra`, everything passes up to verify, which
+fails:
+
+```text
+ERROR: usage: pytest [options] [file_or_dir] [file_or_dir] [...]
+pytest: error: unrecognized arguments: --ansible-inventory --connection
+CRITICAL Verifier tests failed
+```
+
+pytest is there, but without the testinfra plugin it does not know the
+options Molecule passes to it.
+
+## 🧹 Cleanup
+
+```bash
+cd ..
+rm -r essai
+```
+
+The environments in `essai/.tox/` go with the folder.
+
+## 🔍 Things to note
+
+- A tox environment is a `.tox/<name>/` folder reused from one run to the
+  next. tox recreates it when its `deps` change.
+- The exact version in each section says what a green result is about. A
+  range installs the latest published version.
+- No dash between `ansible` and the version in an environment name.
+- A separate `lint` environment fails fast, without starting an instance.
+- `tox -p` only suits environments that share nothing.
+
+## 🤔 Questions
+
+1. Your three environments are green. A 2.22 comes out. What do you change
+   in `tox.ini` to test it, and what do you keep?
+2. `ansible2.20` fails and the other two pass. Which command reruns only
+   that case while you fix the role?
 
 ## 🚀 Final challenge
 
@@ -166,15 +310,7 @@ See [`challenge/README.md`](challenge/README.md).
 
 ## 💡 Going further
 
-- **`tox-ansible`** plugin: automatically generates the envs from
-  `meta/main.yml` (`min_ansible_version` fields, etc.).
-- **`tox -e lint`**: add an env that only runs `ansible-lint`, separate
-  from the Molecule tests.
-- **GitHub Actions matrix**: `strategy.matrix.ansible_version: [2.19,
-  2.20, 2.21]` → one runner per version, in parallel (lab 69).
-
-## 🔍 Linting with `ansible-lint`
-
-```bash
-ansible-lint labs/tests/tox-multiversion/
-```
+- `tox -e ansible2.21 -- --destroy=never`: what follows `--` is passed to
+  the commands only if they contain `{posargs}`, for example
+  `molecule test {posargs}`.
+- `tox-uv` replaces pip with uv to create environments faster.

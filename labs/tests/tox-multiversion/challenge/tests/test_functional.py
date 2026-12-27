@@ -1,19 +1,22 @@
-"""Tests du tox.ini écrit par l'apprenant (lab 67).
+"""Tests du tox.ini écrit par l'apprenant (lab tests/tox-multiversion).
 
 Le tox.ini est livré en squelette : ces tests parsent la configuration
 (configparser, pas de grep) et ne passent que lorsqu'elle est réellement
 écrite. Si tox est installé sur le poste, `tox --listenvs` est exécuté
 pour prouver que la configuration est acceptée par l'outil.
 
-Un run complet (`tox`) installerait N venvs et lancerait molecule sur
-chacun : trop long pour ce harnais, il reste la validation manuelle
-documentée dans le README.
+Le run complet (`tox`, une version après l'autre) prend plusieurs
+minutes : il reste la validation manuelle de l'énoncé. Le harnais joue
+`tox -e` sur la version la plus récente, ce qui prouve que chaque
+environnement porte ce que le scénario emploie (molecule, et
+pytest-testinfra pour le verifier testinfra).
 """
 
 import configparser
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -33,9 +36,30 @@ def _parser():
 # Le nom d'environnement s'écrit « ansible2.19 », SANS tiret entre « ansible »
 # et la version : avec un tiret, tox 4 lit « 2.19 » comme une spec
 # d'interpréteur et refuse de démarrer (« could not find python interpreter
-# matching any of the specs 2.19 »). Ces tests acceptent donc les deux formes
-# plutôt que d'imposer celle qui ne démarre plus.
+# matching any of the specs 2.19 », mesuré avec tox 4.57.0). On repère les
+# deux formes pour pouvoir refuser la seconde avec ce message.
 ANSIBLE_ENV = re.compile(r"^ansible-?\d")
+TIRET = re.compile(r"^ansible-\d")
+
+# Molecule n'écrit pas ses étapes de la même façon selon l'environnement :
+# « [default > verify] Executed: Successful » sans couleurs, « default ➜
+# verify: Executed: Successful » en couleurs.
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _etape_reussie(sortie, etape):
+    """Vrai si la sortie de molecule dit que cette étape a réussi."""
+    motif = rf"\b{etape}(?:\]|:) Executed: Successful"
+    return re.search(motif, ANSI.sub("", sortie)) is not None
+
+
+def _tox_requis():
+    assert shutil.which("tox"), message(
+        en="tox is not installed: it is the tool this lab teaches "
+        "(pipx install tox).",
+        fr="tox n'est pas installé : c'est l'outil enseigné par ce lab "
+        "(pipx install tox).",
+    )
 
 
 def _ansible_env_sections(parser):
@@ -124,8 +148,19 @@ def test_each_env_pins_ansible_core():
         "environnement par version d ansible-core.",
     )
     for s in envs:
+        assert not TIRET.match(s.split(":", 1)[1]), message(
+            en=f"[{s}]: no dash between « ansible » and the version. tox 4 reads "
+            "« 2.19 » as a Python interpreter and refuses to start: « could not "
+            "find python interpreter matching any of the specs 2.19 ».",
+            fr=f"[{s}] : pas de tiret entre « ansible » et la version. tox 4 lit "
+            "« 2.19 » comme un interpréteur Python et refuse de démarrer : "
+            "« could not find python interpreter matching any of the specs 2.19 ».",
+        )
+    versions = []
+    for s in envs:
         if True:
             deps = parser[s].get("deps", "")
+            versions += re.findall(r"ansible-core==(\S+)", deps)
             assert "ansible-core==" in deps, message(
                 en=f"{s} must pin ansible-core (ansible-core==2.X.*) in deps: without "
                 "pinning, every env tests the same version",
@@ -136,6 +171,11 @@ def test_each_env_pins_ansible_core():
                 en=f"{s} must also install molecule in its venv",
                 fr=f"{s} doit aussi installer molecule dans son venv",
             )
+    assert len(set(versions)) == len(envs), message(
+        en=f"each environment must pin its own ansible-core version, seen: {versions}",
+        fr=f"chaque environnement doit épingler sa propre version d'ansible-core, "
+        f"vu : {versions}",
+    )
 
 
 def test_lint_env_present():
@@ -156,14 +196,10 @@ def test_lint_env_present():
 def test_tox_accepts_configuration():
     """Exécute réellement `tox --listenvs` sur votre configuration.
 
-    Skip honnête si tox n'est pas installé sur le poste (pipx install tox) :
-    les tests sémantiques ci-dessus restent le filet principal.
+    tox est l'outil enseigné : son absence fait échouer le test au lieu de
+    le sauter.
     """
-    if shutil.which("tox") is None:
-        pytest.skip(
-            "tox absent du poste : pipx install tox pour valider ce point "
-            "(la sémantique du fichier est déjà contrôlée par les autres tests)"
-        )
+    _tox_requis()
     result = subprocess.run(
         ["tox", "--listenvs"],
         cwd=LAB_ROOT,
@@ -182,3 +218,46 @@ def test_tox_accepts_configuration():
         en=f"tox --listenvs must expose at least 3 ansibleX envs, seen: {envs}",
         fr=f"tox --listenvs doit exposer au moins 3 envs ansibleX, vu : {envs}",
     )
+
+
+@pytest.mark.slow
+def test_tox_runs_molecule_on_latest_version():
+    """Joue réellement `tox -e` sur la version la plus récente de la matrice.
+
+    Lire tox.ini ne prouve pas qu'un environnement sait lancer le scénario.
+    Le cas a existé : la référence installait molecule et pytest, mais pas
+    pytest-testinfra, et verify mourait sur « unrecognized arguments:
+    --ansible-inventory --connection » pendant que les tests de lecture
+    restaient verts.
+    """
+    test_each_env_pins_ansible_core()
+    _tox_requis()
+    envs = [s.split(":", 1)[1] for s in _ansible_env_sections(_parser())]
+
+    def _cle(nom):
+        return tuple(int(x) for x in re.findall(r"\d+", nom))
+
+    derniere = max(envs, key=_cle)
+    # Les environnements vont dans un dossier temporaire, pas dans .tox/ du
+    # lab : la validation ne laisse ainsi aucun environnement derrière elle.
+    with tempfile.TemporaryDirectory(prefix="tox-lab-") as travail:
+        result = subprocess.run(
+            ["tox", "--workdir", travail, "-e", derniere],
+            cwd=LAB_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=1800,
+            check=False,
+        )
+    sortie = result.stdout + result.stderr
+    assert result.returncode == 0, message(
+        en=f"`tox -e {derniere}` fails:\n{sortie[-4000:]}",
+        fr=f"`tox -e {derniere}` échoue :\n{sortie[-4000:]}",
+    )
+    for etape in ("create", "converge", "idempotence", "verify"):
+        assert _etape_reussie(sortie, etape), message(
+            en=f"`tox -e {derniere}` did not run the {etape} step of "
+            f"molecule test:\n{sortie[-3000:]}",
+            fr=f"`tox -e {derniere}` n'a pas joué l'étape {etape} de "
+            f"molecule test :\n{sortie[-3000:]}",
+        )
