@@ -1,12 +1,14 @@
-# Le rôle qui s'est exécuté alors qu'on lui avait dit non
+# Le rôle chargé alors qu'on lui avait dit non
 
 ## La situation
 
-Un collègue a protégé le rôle `webserver` par un `when:` et un feature flag, et
-le rôle s'est quand même déployé sur un hôte qui devait rester intact. La
-condition était là, en toutes lettres, et elle a été ignorée. Le bug n'est pas
-dans le `when:`, il est dans la façon d'appeler le rôle : deux des trois formes
-d'invocation se résolvent au parsing, une seule évalue les conditions au runtime.
+Un collègue a protégé le rôle `webserver` par un `when:` et un feature flag
+éteint. Aucune tâche du rôle n'a tourné. Pourtant, ses variables par défaut sont
+apparues dans le play, et le playbook a refusé de démarrer sur une machine de
+contrôle où le rôle n'était pas installé. Le bug n'est pas dans le `when:`, il
+est dans la façon d'appeler le rôle : deux des trois formes chargent le rôle à
+la lecture du playbook, quelle que soit la condition. Une seule décide à
+l'exécution de le charger ou non.
 
 Votre mission, depuis le répertoire du projet, contre **db1.lab** :
 
@@ -150,8 +152,8 @@ non exécuté.
 > - **`ANSIBLE_ROLES_PATH`** : le rôle vit dans `labs/roles/consommer-role/roles`,
 >   pas à côté de `solution.yml`. Exportez
 >   `ANSIBLE_ROLES_PATH=labs/roles/consommer-role/roles` avant de lancer
->   (pytest le fait pour vous).
-> - **`tasks_from: stamp.yml`** : sans lui, `import_role`/`include_role`
+>   (`dsoxlab check` le fait pour vous).
+> - **`tasks_from: stamp`** (le nom du fichier, sans `.yml`) : sans lui, `import_role`/`include_role`
 >   rejouent `main.yml` et réinstallent nginx dans chaque play.
 > - **`when:` sur un `import_role`** est recopié sur **chaque tâche** du
 >   rôle : rien ne s'exécute, mais le rôle est déjà chargé. Sur un
@@ -170,7 +172,7 @@ ANSIBLE_ROLES_PATH=labs/roles/consommer-role/roles \
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/roles/consommer-role/challenge/tests/
+dsoxlab check roles-consommer-role
 ```
 
 ### 🧹 Reset

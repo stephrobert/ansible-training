@@ -14,7 +14,10 @@
       failed_when: false
     - name: Reset name, state (consommer-role)
       ansible.builtin.dnf:
-        name: "nginx"
+        name:
+          - nginx
+          - nginx-core
+          - nginx-filesystem
         state: "absent"
       failed_when: false
     - name: Reset firewalld port 8080 (consommer-role)
