@@ -151,6 +151,9 @@ The tests check:
 - A local HTTP request on db1.lab returns **200**.
 - Your playbook calls an `nginx-server` role that holds `tasks/main.yml`,
   `defaults/main.yml`, `handlers/main.yml` and `meta/main.yml`.
+- `nginx_state` really decides the package state: with
+  `-e nginx_state=absent`, the install task changes.
+- When the package changes, the `Restart nginx` handler runs.
 - A second run of your playbook changes nothing.
 
 ### 🚀 Going further

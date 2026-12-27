@@ -67,5 +67,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Scaffold a webserver role, fill in tasks, defaults, handlers and meta, then call it from a playbook with roles:
+          Scaffold a role, fill in tasks, defaults, handlers and meta, then call it from a playbook with roles:
       run_once: true
