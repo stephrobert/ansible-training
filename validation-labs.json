@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 10:32:04",
+  "genere_le": "2026-12-27 11:48:47",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -337,10 +337,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 59.2,
+      "duree_s": 58.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-ignore-errors": {
       "id": "ecrire-code-ignore-errors",
@@ -409,10 +409,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 29.7,
+      "duree_s": 29.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-parallelisme-strategies": {
       "id": "ecrire-code-parallelisme-strategies",
