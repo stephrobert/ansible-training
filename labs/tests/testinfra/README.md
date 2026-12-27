@@ -71,7 +71,7 @@ With pipx, the two equivalent commands are `pipx install pytest==9.2.0`
 then `pipx inject pytest pytest-testinfra==11.0.0`.
 
 If you already had a `pytest`, check that it sees testinfra. Run
-`uv tool list --show-with` or `pipx list`: `pytest-testinfra` must show up
+`uv tool list --show-with` or `pipx list --include-injected`: `pytest-testinfra` must show up
 with `pytest`.
 
 All exercise files go into `labs/tests/testinfra/essai/`. Git ignores this
