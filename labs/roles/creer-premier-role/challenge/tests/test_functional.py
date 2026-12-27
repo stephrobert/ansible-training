@@ -1,8 +1,13 @@
 """Tests pytest+testinfra pour le challenge rôle nginx-server."""
 
+import os
+import re
+import subprocess
+
 import pytest
 
 from conftest import (
+    REPO_ROOT,
     assert_idempotent,
     lab_host,
     lab_playbook,
@@ -100,6 +105,74 @@ def test_state_comes_from_a_role():
     assert "role" in text, message(
         en="The playbook must go through a role (roles: / import_role / include_role).",
         fr="Le playbook doit passer par un rôle (roles: / import_role / include_role).",
+    )
+
+
+def _rejouer_en_check(*extra):
+    """Rejoue la solution en mode --check, sans rien modifier sur db1."""
+    playbook, vault_args = lab_playbook(__file__)
+    env = os.environ.copy()
+    env["ANSIBLE_NOCOLOR"] = "1"
+    return subprocess.run(
+        ["ansible-playbook", *vault_args, str(playbook), "--check", *extra],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
+def _changed(sortie):
+    """Total des `changed=` du PLAY RECAP pour db1."""
+    trouve = re.search(r"db1\.lab\s+:\s+ok=\d+\s+changed=(\d+)", sortie)
+    return int(trouve.group(1)) if trouve else -1
+
+
+@pytest.fixture(scope="module")
+def run_absent():
+    """La solution rejouée avec nginx_state=absent, en --check."""
+    return _rejouer_en_check("-e", "nginx_state=absent")
+
+
+def test_nginx_state_pilote_le_paquet(run_absent):
+    """`nginx_state` doit vraiment décider de l'état du paquet.
+
+    Une copie du rôle `webserver` déclare peut-être `nginx_state` dans ses
+    defaults, mais sa tâche d'installation écrit `state: present` en dur : la
+    variable n'a aucun effet. On le voit sans rien casser : en --check avec
+    `nginx_state=absent`, un rôle qui lit la variable annonce un changement,
+    l'autre non.
+    """
+    assert run_absent.returncode == 0, message(
+        en="The solution failed in --check mode with -e nginx_state=absent:\n"
+        f"{run_absent.stdout[-1500:]}{run_absent.stderr[-500:]}",
+        fr="La solution a échoué en mode --check avec -e nginx_state=absent :\n"
+        f"{run_absent.stdout[-1500:]}{run_absent.stderr[-500:]}",
+    )
+    reference = _rejouer_en_check()
+    assert _changed(run_absent.stdout) > _changed(reference.stdout), message(
+        en="With -e nginx_state=absent, the role announces no change: the "
+        "install task does not read nginx_state. Use "
+        "`state: \"{{ nginx_state }}\"` in the dnf task.",
+        fr="Avec -e nginx_state=absent, le rôle n'annonce aucun changement : la "
+        "tâche d'installation ne lit pas nginx_state. Écrivez "
+        "`state: \"{{ nginx_state }}\"` dans la tâche dnf.",
+    )
+
+
+def test_installation_notifie_restart_nginx(run_absent):
+    """La tâche qui change le paquet doit notifier le handler `Restart nginx`.
+
+    Un handler déclaré mais jamais notifié ne tourne jamais. En --check avec
+    `nginx_state=absent`, la tâche d'installation change : si elle notifie
+    `Restart nginx`, le handler apparaît dans la sortie.
+    """
+    assert re.search(r"RUNNING HANDLER \[nginx-server : Restart nginx\]", run_absent.stdout), message(
+        en="The Restart nginx handler did not run when the package changed: "
+        "the dnf task must carry `notify: Restart nginx`.",
+        fr="Le handler Restart nginx n'a pas tourné quand le paquet a changé : "
+        "la tâche dnf doit porter `notify: Restart nginx`.",
     )
 
 

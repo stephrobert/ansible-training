@@ -1,4 +1,4 @@
-# Lab 58: create your first Ansible role
+# Create your first Ansible role
 
 > 💡 **Landing directly on this lab without having done the previous ones?**
 > Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
@@ -195,7 +195,7 @@ web1.lab                   : ok=2    changed=1    unreachable=0    failed=0    s
 
 ```bash
 ansible-playbook ~/essai-roles/motd.yml
-ansible-playbook ~/essai-roles/motd.yml -e "motd_message='Maintenance samedi'"
+ansible-playbook ~/essai-roles/motd.yml -e motd_message=Maintenance
 ```
 
 The first one gives `changed=0`, with no handler: the file is already right.
@@ -207,7 +207,7 @@ ansible web1.lab -m ansible.builtin.command -a "cat /etc/motd"
 ```
 
 ```text
-Maintenance samedi
+Maintenance
 ```
 
 ## 📚 Exercise 5: a role that cannot be found
@@ -268,7 +268,7 @@ variable and its default value.
 Put web1 back as it was. At the start, `/etc/motd` is empty:
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.copy -a "content='' dest=/etc/motd"
+ansible web1.lab -b -m ansible.builtin.command -a "truncate -s 0 /etc/motd"
 ansible web1.lab -b -m ansible.builtin.dnf -a "name=nginx,nginx-core,nginx-filesystem state=absent"
 ansible web1.lab -b -m ansible.builtin.file -a "path=/etc/nginx state=absent"
 ansible web1.lab -b -m ansible.posix.firewalld -a "service=http permanent=true immediate=true state=disabled"

@@ -1,4 +1,4 @@
-# Lab 58 : créer son premier rôle Ansible
+# Créer son premier rôle Ansible
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
@@ -196,7 +196,7 @@ web1.lab                   : ok=2    changed=1    unreachable=0    failed=0    s
 
 ```bash
 ansible-playbook ~/essai-roles/motd.yml
-ansible-playbook ~/essai-roles/motd.yml -e "motd_message='Maintenance samedi'"
+ansible-playbook ~/essai-roles/motd.yml -e motd_message=Maintenance
 ```
 
 La première rend `changed=0`, sans handler : le fichier est déjà bon. La
@@ -208,7 +208,7 @@ ansible web1.lab -m ansible.builtin.command -a "cat /etc/motd"
 ```
 
 ```text
-Maintenance samedi
+Maintenance
 ```
 
 ## 📚 Exercice 5 : un rôle introuvable
@@ -269,7 +269,7 @@ Remplacez-le par trois lignes qui disent ce que fait le rôle, sa variable
 Remettez web1 dans son état de départ. Au départ, `/etc/motd` est vide :
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.copy -a "content='' dest=/etc/motd"
+ansible web1.lab -b -m ansible.builtin.command -a "truncate -s 0 /etc/motd"
 ansible web1.lab -b -m ansible.builtin.dnf -a "name=nginx,nginx-core,nginx-filesystem state=absent"
 ansible web1.lab -b -m ansible.builtin.file -a "path=/etc/nginx state=absent"
 ansible web1.lab -b -m ansible.posix.firewalld -a "service=http permanent=true immediate=true state=disabled"
