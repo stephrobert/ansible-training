@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 06:58:22",
+  "genere_le": "2026-12-27 07:03:50",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -433,10 +433,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 74.8,
+      "duree_s": 70.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-precedence-variables": {
       "id": "ecrire-code-precedence-variables",
