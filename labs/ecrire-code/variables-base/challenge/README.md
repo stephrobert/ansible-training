@@ -9,7 +9,7 @@ pulled the repo and pushed production settings onto a test host. The values are
 not the problem. Hardcoding them in one place, and **editing that place to
 change a single run**, is.
 
-You restructure it from **control-node.lab**.
+You restructure it from the repo root, on your workstation.
 
 Your mission:
 

@@ -382,6 +382,9 @@ labs/premiers-pas/ansible-vault/essai/
 # Dossier d'essai du cours premiers-pas/premier-playbook (playbooks d'exercice)
 labs/premiers-pas/premier-playbook/essai/
 
+# Dossier d'essai du cours ecrire-code/variables-base (playbooks et variables d'exercice)
+labs/ecrire-code/variables-base/essai/
+
 # Dossier d'essai du cours troubleshooting/verbosite (playbooks d'exercice)
 labs/troubleshooting/verbosite/essai/
 

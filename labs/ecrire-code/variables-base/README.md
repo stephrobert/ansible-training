@@ -21,7 +21,7 @@
 
 ## 🧠 Reminder
 
-🔗 [**Ansible variables: declaration, scope and simple types**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/) (in French)
+🔗 [**Ansible variables: declaration, scope and override with --extra-vars**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/) (in French)
 
 A variable is declared in the play (`vars:`), in a file loaded by the play
 (`vars_files:`), in the inventory (`group_vars/`, `host_vars/`) or on the

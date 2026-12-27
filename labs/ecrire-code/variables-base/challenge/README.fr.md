@@ -8,7 +8,8 @@ modifié ce fichier pour pointer un run vers la production, l'a lancé, et a
 oublié de revenir en arrière. Le collègue suivant a récupéré le dépôt et a
 poussé des réglages de production sur un hôte de test. Les valeurs ne sont pas
 le problème : les figer à un seul endroit, et **modifier cet endroit pour
-changer un run**, si. Vous restructurez ça depuis **control-node.lab**.
+changer un run**, si. Vous restructurez ça depuis la racine du dépôt, sur
+votre poste.
 
 Votre mission :
 
