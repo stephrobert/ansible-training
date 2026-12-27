@@ -94,12 +94,13 @@ host_local=<hostname court de votre poste>
 >   CWD ni au lab). Dans votre cas, `solution.yml` est dans `challenge/`
 >   donc `lookup('file', 'files/api-token.txt')` cherche
 >   `challenge/files/api-token.txt`.
-> - **Erreur "input file not found"** : si vous oubliez de créer
->   `files/api-token.txt`, l'erreur arrive **au moment du templating**, pas
->   en pré-check. Vérifiez bien la commande `echo` de la préparation.
-> - **`lookup('pipe', '...')`** : la commande tourne via `/bin/sh -c`. Pas
->   d'expansion de variables shell — passer une commande complète et
->   simple (`hostname -s`, pas `echo $USER`).
+> - **Erreur « Unable to access the file … File not found »** : si vous
+>   oubliez de créer `files/api-token.txt`, l'erreur arrive **quand la tâche
+>   s'exécute**, pas avant le play. Vérifiez bien la commande `echo` de la
+>   préparation.
+> - **`lookup('pipe', '...')`** : la commande passe par un shell du control
+>   node, qui développe les variables (`$USER`, `$HOME`) et interprète `;`
+>   ou `$(...)`. N'y collez jamais une valeur venue de l'extérieur.
 
 ### 🚀 Lancement
 
@@ -126,9 +127,10 @@ dsoxlab clean ecrire-code-lookups
   son nom (utile en programmation dynamique).
 - **`lookup('first_found', [...])`** : retourne le premier fichier trouvé dans
   une liste — pattern fréquent pour des configs OS-specific.
-- **Différence `lookup` vs `query`** : `lookup` retourne **toujours une
-  string** (jointe). `query` (ou `q()`) retourne une **liste**. Préférez
-  `query` quand vous traitez plusieurs valeurs.
+- **Différence `lookup` vs `query`** : `query` (ou `q()`) rend **toujours
+  une liste**. `lookup` sort un élément unique de sa liste, et joint
+  plusieurs textes par des virgules. Préférez `query` quand vous traitez
+  plusieurs valeurs.
 - **Lint** :
 
    ```bash

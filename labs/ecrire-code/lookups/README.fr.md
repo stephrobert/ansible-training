@@ -18,10 +18,10 @@
 
 Un **lookup** récupère une donnée depuis une **source externe** au playbook : un
 fichier local, une variable d'environnement, une commande shell, un mot de passe
-généré, un secret stocké dans Vault. **L'exécution se fait côté control node**
-(votre machine), pas managed node — c'est une différence cruciale avec les modules
-classiques. La syntaxe : `{{ lookup('plugin_name', args) }}` ou `query('plugin_name')`
-qui renvoie toujours une liste.
+généré, un secret stocké dans Vault. **Le lookup s'exécute sur la machine qui lance
+`ansible-playbook`** (le control node), jamais sur l'hôte géré. C'est la grande
+différence avec un module. La syntaxe : `{{ lookup('nom_du_plugin', arguments) }}`,
+ou `query('nom_du_plugin', arguments)`, qui rend toujours une liste.
 
 ## 🎯 Objectifs
 
@@ -31,7 +31,7 @@ qui renvoie toujours une liste.
 2. **Récupérer** une variable d'environnement avec `lookup('env', ...)`.
 3. **Exécuter** une commande shell sur le control node avec `lookup('pipe', ...)`.
 4. **Générer** un mot de passe via `lookup('password', ...)`.
-5. **Distinguer** `lookup` (renvoie 1 valeur ou 1 string) de `query` (renvoie une liste).
+5. **Distinguer** `lookup` (une valeur, ou un texte joint par des virgules) de `query` (toujours une liste).
 
 ## 🔧 Préparation
 
@@ -39,74 +39,73 @@ qui renvoie toujours une liste.
 cd $ANSIBLE_TRAINING
 ansible db1.lab -m ping
 mkdir -p labs/ecrire-code/lookups/files
-ansible db1.lab -b -m shell -a "rm -f /tmp/lookup-*.txt"
 ```
 
 ## 📚 Exercice 1 — `lookup('file', ...)` lire un fichier local
 
-Créez `files/welcome.txt` :
+Créez `labs/ecrire-code/lookups/files/welcome.txt` avec deux lignes :
 
 ```text
-Bienvenue dans l environnement RHCE 2026
-Ansible Core 2.20 + ansible-navigator
+Bienvenue sur le lab
+Lookups Ansible
 ```
 
-Créez `lab.yml` :
+Créez `labs/ecrire-code/lookups/lab.yml` :
 
 ```yaml
 ---
-- name: Demo lookup file
+- name: Demo lookups
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Lire le fichier local et le pousser sur db1
+    - name: Lire le fichier local et le poser sur db1
       ansible.builtin.copy:
         content: "{{ lookup('file', 'files/welcome.txt') }}"
         dest: /tmp/lookup-file.txt
         mode: "0644"
 ```
 
-**Lancez** :
+**Lancez**, puis lisez le fichier posé sur db1 :
 
 ```bash
 ansible-playbook labs/ecrire-code/lookups/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'cat /tmp/lookup-file.txt'
+ansible db1.lab -m ansible.builtin.command -a "cat /tmp/lookup-file.txt"
 ```
 
-🔍 **Observation** : le contenu de `files/welcome.txt` (côté control node) a été
-**lu localement** par Ansible et **injecté** dans `content:` du `copy:`. Le fichier
-local **n'est jamais transféré** sur db1 — seul son contenu en string est utilisé.
+🔍 **Observation** : Ansible a lu `files/welcome.txt` **sur votre machine** et a
+placé son texte dans `content:`. Le chemin relatif part du dossier du playbook,
+pas du dossier d'où vous lancez la commande.
 
-**Différence avec `copy: src:`** : avec `src:`, Ansible **transfère** le fichier
-binaire entièrement. Avec `lookup('file', ...)`, on lit la string et on l'utilise
-en variable Jinja2. Pratique pour **injecter** un fichier dans un template plus
-gros.
+**Différence avec `copy: src:`** : `src:` envoie le fichier tel quel. `lookup('file')`
+rend son texte, que vous pouvez insérer dans une variable ou un template.
+
+**À vous** : remplacez `files/welcome.txt` par `files/absent.txt` et relancez.
+Notez le message : `Unable to access the file 'files/absent.txt': File not found`.
+L'erreur arrive au moment où la tâche s'exécute. Remettez ensuite le bon nom.
 
 ## 📚 Exercice 2 — `lookup('env', ...)` variable d'environnement
 
+Ajoutez ces tâches à la fin de `tasks:` :
+
 ```yaml
-- name: Lire l USER du control node
-  ansible.builtin.debug:
-    msg: "Vous etes connecte en tant que {{ lookup('env', 'USER') }}"
+    - name: Lire USER sur le control node
+      ansible.builtin.debug:
+        msg: "Vous etes connecte en tant que {{ lookup('env', 'USER') }}"
 
-- name: Variable d env avec fallback si absente
-  ansible.builtin.debug:
-    msg: "MY_DEPLOY_KEY = {{ lookup('env', 'MY_DEPLOY_KEY') | default('non defini', true) }}"
+    - name: Variable d env avec repli si absente
+      ansible.builtin.debug:
+        msg: "MY_DEPLOY_KEY = {{ lookup('env', 'MY_DEPLOY_KEY') | default('non defini', true) }}"
 ```
 
-**Lancez** :
+Relancez le playbook.
 
-```bash
-ansible-playbook labs/ecrire-code/lookups/lab.yml
-```
+🔍 **Observation** : `USER` est votre compte sur le control node, pas un compte
+de db1. `MY_DEPLOY_KEY` n'existe pas : `env` rend un **texte vide**, sans erreur.
+`default('non defini', true)` traite ce texte vide comme absent.
 
-🔍 **Observation** : `USER` est défini dans votre shell, donc affiché. `MY_DEPLOY_KEY`
-n'est probablement pas défini → renvoie une **string vide** (pas une erreur).
-Le filtre `default('non defini', true)` (avec `true` comme 2e arg) traite la string
-vide comme "absente".
-
-**Cas d'usage** : récupérer un token de CI (`CI_JOB_TOKEN`), un chemin
-(`HOME`), ou un secret injecté par Vault. Tester en local :
+**À vous** : relancez en définissant la variable pour une seule commande, et
+vérifiez que la valeur s'affiche :
 
 ```bash
 MY_DEPLOY_KEY=secret123 ansible-playbook labs/ecrire-code/lookups/lab.yml
@@ -114,115 +113,130 @@ MY_DEPLOY_KEY=secret123 ansible-playbook labs/ecrire-code/lookups/lab.yml
 
 ## 📚 Exercice 3 — `lookup('pipe', ...)` exécuter une commande locale
 
-```yaml
-- name: Recuperer le SHA git du control node
-  ansible.builtin.debug:
-    msg: "Commit deploye : {{ lookup('pipe', 'git rev-parse --short HEAD 2>/dev/null || echo unknown') }}"
+Ajoutez ces tâches à la fin de `tasks:` :
 
-- name: Generer un timestamp local
-  ansible.builtin.copy:
-    content: "Deploy lance a {{ lookup('pipe', 'date --iso-8601=ns') }}\n"
-    dest: /tmp/lookup-pipe.txt
-    mode: "0644"
+```yaml
+    - name: Nom court du control node
+      ansible.builtin.debug:
+        msg: "Lance depuis {{ lookup('pipe', 'hostname -s') }}"
+
+    - name: Date du deploiement dans un fichier
+      ansible.builtin.copy:
+        content: "Deploiement du {{ lookup('pipe', 'date +%F') }}\n"
+        dest: /tmp/lookup-pipe.txt
+        mode: "0644"
 ```
 
-🔍 **Observation** : `pipe` exécute la commande **côté control node** et capture le
-stdout. Le timestamp ou le SHA git sont **figés au moment du run** — utile pour
-embarquer une **traçabilité** dans les fichiers déployés.
+Relancez le playbook.
 
-**Sécurité** : `pipe` exécute n'importe quelle commande shell. Ne **jamais** passer
-une variable utilisateur non sanitizée dans `pipe` — risque d'injection shell.
+🔍 **Observation** : `pipe` exécute la commande dans un shell **du control node**
+et rend sa sortie. Le play cible db1, mais `hostname -s` affiche le nom de votre
+machine. La date est figée au moment de l'exécution.
 
-## 📚 Exercice 4 — `lookup('password', ...)` génération de mot de passe
+**Sécurité** : la commande passe par un shell, qui interprète `$VAR`, `;` ou
+`$(...)`. N'y collez jamais une valeur venue de l'extérieur. Si vous ne pouvez
+pas l'éviter, passez-la par le filtre `quote`.
+
+**À vous** : ajoutez une tâche qui affiche `{{ lookup('pipe', 'echo $HOME') }}`.
+Le shell remplace `$HOME` par votre dossier personnel sur le control node.
+
+## 📚 Exercice 4 — `lookup('password', ...)` générer un mot de passe
+
+Ajoutez ces tâches à la fin de `tasks:` :
 
 ```yaml
-- name: Generer un password persistant pour myapp
-  ansible.builtin.set_fact:
-    myapp_password: "{{ lookup('password', '/tmp/lookup-myapp-password.txt length=20 chars=ascii_letters,digits') }}"
+    - name: Generer ou relire le mot de passe de myapp
+      ansible.builtin.set_fact:
+        myapp_password: "{{ lookup('password', '/tmp/lookup-myapp-password.txt length=20 chars=ascii_letters,digits') }}"
+      no_log: true
 
-- name: Afficher (a ne PAS faire en prod — log)
-  ansible.builtin.debug:
-    msg: "Generated password: {{ myapp_password }}"
-
-- name: Pousser le password sur db1
-  ansible.builtin.copy:
-    content: "DB_PASSWORD={{ myapp_password }}\n"
-    dest: /tmp/lookup-password-marker.txt
-    mode: "0600"
+    - name: Poser le mot de passe sur db1
+      ansible.builtin.copy:
+        content: "DB_PASSWORD={{ myapp_password }}\n"
+        dest: /tmp/lookup-password-marker.txt
+        mode: "0600"
+      no_log: true
 ```
 
-🔍 **Observation** :
+Relancez le playbook **deux fois**, et comparez les deux empreintes du fichier
+posé sur db1 :
 
-- **Premier run** : `lookup('password', ...)` **génère** un nouveau mot de passe et
-  l'**écrit** dans `/tmp/lookup-myapp-password.txt` côté control node.
-- **Runs suivants** : `lookup` **lit** le fichier existant — le password reste
-  **identique** entre les runs.
-
-C'est le pattern **génération idempotente de secrets** : générer une fois, persister,
-réutiliser. Combiné avec **Ansible Vault** sur le fichier de stockage, c'est une
-solution simple pour gérer des passwords sans WordPress / Vault HashiCorp.
-
-## 📚 Exercice 5 — `lookup` vs `query`
-
-```yaml
-- name: lookup file (renvoie une string)
-  ansible.builtin.debug:
-    msg: "type lookup file : {{ lookup('file', 'files/welcome.txt') | type_debug }}"
-
-- name: query lines (renvoie une liste — toujours)
-  ansible.builtin.debug:
-    msg: "type query lines : {{ query('lines', 'cat /etc/passwd') | type_debug }}"
-
-- name: query file (renvoie une liste a 1 element)
-  ansible.builtin.debug:
-    msg: "type query file : {{ query('file', 'files/welcome.txt') | type_debug }}"
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "sha256sum /tmp/lookup-password-marker.txt"
 ```
 
 🔍 **Observation** :
 
-- `lookup('file', ...)` → **string** (le contenu du fichier).
-- `query('lines', 'cat /etc/passwd')` → **liste de lignes**.
-- `query('file', ...)` → **liste à 1 élément** (toujours liste, même si une seule valeur).
+- Au premier passage, `password` **génère** un mot de passe et l'écrit dans
+  `/tmp/lookup-myapp-password.txt`, sur le control node.
+- Ensuite, il **relit** ce fichier : l'empreinte ne change pas, et la tâche
+  `copy` rend `ok` au lieu de `changed`.
+- Ce fichier contient le mot de passe **en clair**. Ne le placez jamais dans
+  un dépôt Git. Un collègue qui lance le playbook sans ce fichier génère un
+  autre mot de passe.
+- `no_log: true` empêche le mot de passe d'apparaître dans la sortie.
 
-**Règle** : utiliser `query` quand le résultat sert dans un `loop:` (qui veut une
-liste). Utiliser `lookup` pour une valeur unique.
+## 📚 Exercice 5 — `lookup` ou `query`
 
-## 📚 Exercice 6 — Le piège : `lookup` est exécuté **chaque fois** la variable est lue
-
-```yaml
-- name: Lookup avec random — 1ere fois
-  ansible.builtin.debug:
-    msg: "uuid 1 : {{ lookup('pipe', 'uuidgen') }}"
-
-- name: Lookup avec random — 2eme fois
-  ansible.builtin.debug:
-    msg: "uuid 2 : {{ lookup('pipe', 'uuidgen') }}"
-```
-
-🔍 **Observation** : les deux UUIDs sont **différents**. Chaque évaluation de `{{
-lookup(...) }}` re-exécute le lookup.
-
-**Pour figer la valeur** : capturer dans un `set_fact` :
+Ajoutez ces tâches à la fin de `tasks:` :
 
 ```yaml
-- name: Figer l uuid
-  ansible.builtin.set_fact:
-    deploy_uuid: "{{ lookup('pipe', 'uuidgen') }}"
+    - name: lookup lines
+      ansible.builtin.debug:
+        msg: "{{ lookup('lines', 'cat files/welcome.txt') }}"
 
-- name: Reutiliser
-  ansible.builtin.debug:
-    msg: "Meme uuid partout : {{ deploy_uuid }} == {{ deploy_uuid }}"
+    - name: query lines
+      ansible.builtin.debug:
+        msg: "{{ query('lines', 'cat files/welcome.txt') }}"
 ```
+
+Relancez le playbook.
+
+🔍 **Observation** :
+
+- `query('lines', ...)` rend une **liste** : `['Bienvenue sur le lab', 'Lookups Ansible']`.
+- `lookup('lines', ...)` rend un **texte** : les deux lignes jointes par une
+  virgule, `Bienvenue sur le lab,Lookups Ansible`.
+
+**Règle** : `query` pour un `loop:`, qui demande une liste. `lookup` pour
+insérer une seule valeur dans un texte.
+
+**À vous** : ajoutez une tâche qui boucle sur les lignes du fichier et affiche
+chacune avec `msg: "Ligne : {{ item }}"`. Choisissez entre `lookup` et `query`
+pour le `loop:`.
+
+## 📚 Exercice 6 — Le piège : un lookup s'exécute **à chaque lecture**
+
+Ajoutez ces tâches à la fin de `tasks:` :
+
+```yaml
+    - name: uuid, premiere lecture
+      ansible.builtin.debug:
+        msg: "uuid 1 : {{ lookup('pipe', 'uuidgen') }}"
+
+    - name: uuid, seconde lecture
+      ansible.builtin.debug:
+        msg: "uuid 2 : {{ lookup('pipe', 'uuidgen') }}"
+```
+
+Relancez le playbook.
+
+🔍 **Observation** : les deux UUID sont **différents**. Chaque `{{ lookup(...) }}`
+relance la commande.
+
+**À vous** : figez la valeur. Ajoutez une tâche `ansible.builtin.set_fact` qui
+range `lookup('pipe', 'uuidgen')` dans `deploy_uuid`, puis deux tâches `debug`
+qui affichent `{{ deploy_uuid }}`. Les deux affichent alors le même UUID.
 
 ## 🔍 Observations à noter
 
-- **Lookups exécutent côté control node**, pas managed node.
-- **`lookup` retourne une valeur**, **`query` retourne une liste** (toujours).
-- **`lookup('file', ...)`** = lire un fichier local sans le transférer.
-- **`lookup('env', ...)`** = lire une variable d'env du control node.
-- **`lookup('pipe', ...)`** = exécuter une commande shell locale (attention sécurité).
-- **`lookup('password', ...)`** = génération idempotente de password persisté.
-- **Lookups sont ré-évalués** à chaque accès — utiliser `set_fact` pour figer.
+- **Un lookup s'exécute sur le control node**, jamais sur l'hôte géré.
+- **`query` rend toujours une liste** ; `lookup` joint plusieurs valeurs par des virgules.
+- **`lookup('file', ...)`** = le texte d'un fichier local, chemin relatif au playbook.
+- **`lookup('env', ...)`** = une variable d'environnement du control node, vide si absente.
+- **`lookup('pipe', ...)`** = la sortie d'une commande passée à un shell local.
+- **`lookup('password', ...)`** = un mot de passe généré une fois, puis relu dans son fichier.
+- **Un lookup est relancé à chaque lecture** : `set_fact` fige sa valeur.
 
 ## 🤔 Questions de réflexion
 
@@ -239,7 +253,7 @@ lookup(...) }}` re-exécute le lookup.
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) pour la validation pytest+testinfra.
 
 ## 💡 Pour aller plus loin
 
@@ -275,3 +289,14 @@ modes de fichier en chaîne, idempotence respectée, modules dépréciés évit�
 
 > 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
 > pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+
+## 🧹 Nettoyage
+
+```bash
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/lookup-file.txt state=absent"
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/lookup-pipe.txt state=absent"
+ansible db1.lab -b -m ansible.builtin.file -a "path=/tmp/lookup-password-marker.txt state=absent"
+rm /tmp/lookup-myapp-password.txt
+```
+
+La dernière commande retire le mot de passe en clair laissé sur votre machine.
