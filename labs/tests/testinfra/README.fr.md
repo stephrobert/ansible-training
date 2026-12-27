@@ -73,7 +73,7 @@ Avec pipx, les deux commandes équivalentes sont
 `pipx install pytest==9.2.0` puis `pipx inject pytest pytest-testinfra==11.0.0`.
 
 Si vous aviez déjà un `pytest`, vérifiez qu'il voit testinfra. Lancez
-`uv tool list --show-with` ou `pipx list` : `pytest-testinfra` doit
+`uv tool list --show-with` ou `pipx list --include-injected` : `pytest-testinfra` doit
 apparaître avec `pytest`.
 
 Tous les fichiers des exercices vont dans `labs/tests/testinfra/essai/`. Ce
