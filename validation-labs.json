@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 16:48:15",
+  "genere_le": "2026-12-27 17:11:34",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1344,13 +1344,13 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 49.5,
+      "duree_s": 26.3,
       "traces": [
         "retiré : labs/molecule/installation-config/molecule/default/prepare.yml",
         "retiré : labs/molecule/installation-config/molecule/default/requirements.yml"
       ],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-27"
     },
     "molecule-introduction": {
       "id": "molecule-introduction",
