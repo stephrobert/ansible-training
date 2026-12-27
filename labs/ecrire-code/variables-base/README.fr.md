@@ -21,7 +21,7 @@
 
 ## 🧠 Rappel
 
-🔗 [**Variables Ansible : déclaration, portées et types simples**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/)
+🔗 [**Variables Ansible : déclaration, portées et override par --extra-vars**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/variables-facts/variables-base/)
 
 Une variable se déclare dans le play (`vars:`), dans un fichier chargé par le
 play (`vars_files:`), dans l'inventaire (`group_vars/`, `host_vars/`) ou sur
