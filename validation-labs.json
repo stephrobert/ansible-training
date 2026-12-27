@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 06:48:28",
+  "genere_le": "2026-12-27 06:52:53",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -313,10 +313,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 28.3,
+      "duree_s": 28.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-filtres-jinja-essentiels": {
       "id": "ecrire-code-filtres-jinja-essentiels",
