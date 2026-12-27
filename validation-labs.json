@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 09:22:20",
+  "genere_le": "2026-12-27 09:49:33",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -505,10 +505,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 40.2,
+      "duree_s": 43.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-26"
+      "date": "2026-12-27"
     },
     "ee-builder-custom": {
       "id": "ee-builder-custom",
@@ -1492,8 +1492,8 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "7/7",
-      "duree_s": 54.6,
+      "tests": "9/9",
+      "duree_s": 108.6,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-27"
@@ -1517,7 +1517,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 56.0,
+      "duree_s": 86.1,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-27"
