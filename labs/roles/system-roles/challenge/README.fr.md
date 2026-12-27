@@ -10,8 +10,8 @@ toucher, parce que personne ne sait ce qui casse si on y touche.
 
 Red Hat a déjà écrit ce que vous alliez réécrire. Le rôle système `timesync`
 prend une intention en variables et rend un fichier généré, signé, cohérent, sur
-toutes les versions de RHEL. C'est un objectif de l'EX294 à part entière, et
-c'est aussi la seule façon de rendre ce fichier réparable par le prochain.
+toutes les versions de RHEL. C'est aussi ce qui rend ce fichier réparable par
+le prochain administrateur.
 
 Votre mission, depuis le répertoire du projet, contre **db1.lab** :
 
@@ -31,7 +31,7 @@ Le play doit être **idempotent** : rejoué, il ne réécrit rien et ne redémar
 rien.
 
 La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/rhel-system-roles/
 
 ## 🎯 Challenge — Piloter `chronyd` par le rôle système `timesync`
 
@@ -107,10 +107,10 @@ c'est que quelque chose écrit à côté du rôle.
 > 💡 **Pièges** :
 >
 > - **Le FQCN.** `timesync` tout court ne résout pas : le rôle vit dans une
->   collection. C'est `fedora.linux_system_roles.timesync`. Le jour de
->   l'examen, sur un nœud de contrôle RHEL, ce sera
->   `redhat.rhel_system_roles.timesync` : même rôle, même variables, autre
->   empaquetage.
+>   collection. C'est `fedora.linux_system_roles.timesync`. Sur un nœud
+>   de contrôle de la famille RHEL où le paquet `rhel-system-roles` est
+>   installé, ce serait `redhat.rhel_system_roles.timesync` : même rôle, mêmes
+>   variables, autre empaquetage.
 > - **Le nom des options.** Elles ne s'inventent pas. Elles sont dans
 >   `defaults/main.yml` et dans le `README.md` du rôle :
 >   `ls ~/.ansible/collections/ansible_collections/fedora/linux_system_roles/roles/timesync/`
@@ -128,7 +128,7 @@ ansible-playbook labs/roles/system-roles/challenge/solution.yml
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/roles/system-roles/challenge/tests/
+dsoxlab check roles-system-roles
 ```
 
 Pour voir de vos yeux ce que les tests regardent :
