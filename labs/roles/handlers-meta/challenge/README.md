@@ -63,7 +63,7 @@ right direction, the last one unblocks you.
 > - **Role-level override**: `vars:` under `- role: webserver` targets
 >   only this role. It is applied right after `vars/main.yml`, at the same
 >   level 15: it replaces the role's `defaults/` and `vars/`, but a
->   `set_fact` or `-e` goes first. A play `vars:` (12) loses against
+>   `set_fact` or `-e` takes precedence. A play `vars:` (12) loses against
 >   `vars/main.yml`.
 > - **3 handlers expected**: `Restart nginx`, `Reload nginx`, `Notify
 >   deployment`. The `meta/main.yml` cannot define a handler: that
