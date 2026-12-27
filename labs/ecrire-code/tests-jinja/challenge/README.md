@@ -61,7 +61,7 @@ Each line appears **only if** its corresponding test returns true.
 | --- | --- |
 | `is defined` | the variable exists (as opposed to `is undefined`) |
 | `is mapping` | the value is a dict (`{}`) |
-| `is sequence` | the value is a list (`[]`) or a tuple |
+| `is sequence` | the value is a list (`[]`), but also a string or a dictionary |
 | `is undefined` | the variable was never defined |
 
 > ⚠️ **Filter** vs **test** difference: **filters** go after `|`
@@ -107,11 +107,12 @@ Each line appears **only if** its corresponding test returns true.
 > - **Jinja tests**: `is defined`, `is mapping`, `is sequence`, `is
 >   string`, `is number`, `is divisibleby(N)`, `is even/odd`.
 > - **`is mapping`** matches a **dict** (not a list). `is sequence`
->   matches a list OR a tuple OR a range, but also a **string**
->   (each character). Checking `is iterable` is broader.
+>   matches a list, but also a **string** and a **dictionary**. To
+>   recognise only a list: `is sequence and is not string and is not
+>   mapping`. `is iterable` is broader still.
 > - **`is defined`** vs **`is none`**: `defined` = the variable exists.
 >   `is not none` = it exists AND its value is not `null`.
-> - **`is divisibleby`**: `42 is divisibleby 7` → `true`. Useful for
+> - **`is divisibleby`**: `42 is divisibleby(7)` → `true`. Useful for
 >   selective iterations (every 5th element, etc.).
 
 ### 🚀 Launch
@@ -136,7 +137,7 @@ dsoxlab clean ecrire-code-tests-jinja
 ### 💡 Going further
 
 - **Numeric tests**: `is even`, `is odd`, `is divisibleby(N)`.
-- **String tests**: `is iterable`, `is string`, `is integer`, `is float`,
+- **Type tests**: `is iterable`, `is string`, `is integer`, `is float`,
   `is boolean`.
 - **`is failed` / `is changed` / `is succeeded`** on a `register:` result,
   extremely useful in `when:`.

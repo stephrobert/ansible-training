@@ -61,7 +61,7 @@ Chaque ligne n'apparaît **que si** son test correspondant retourne vrai.
 | --- | --- |
 | `is defined` | la variable existe (par opposition à `is undefined`) |
 | `is mapping` | la valeur est un dict (`{}`) |
-| `is sequence` | la valeur est une liste (`[]`) ou un tuple |
+| `is sequence` | la valeur est une liste (`[]`), mais aussi un texte ou un dictionnaire |
 | `is undefined` | la variable n'a jamais été définie |
 
 > ⚠️ Différence **filtre** vs **test** : les **filtres** se mettent après `|`
@@ -107,11 +107,12 @@ Chaque ligne n'apparaît **que si** son test correspondant retourne vrai.
 > - **Tests Jinja** : `is defined`, `is mapping`, `is sequence`, `is
 >   string`, `is number`, `is divisibleby(N)`, `is even/odd`.
 > - **`is mapping`** matche un **dict** (pas une liste). `is sequence`
->   matche une liste OU un tuple OU un range — mais aussi une **string**
->   (chaque caractère). Vérifier `is iterable` est plus large.
+>   matche une liste, mais aussi un **texte** et un **dictionnaire**. Pour
+>   ne reconnaître qu'une liste : `is sequence and is not string and is not
+>   mapping`. `is iterable` est encore plus large.
 > - **`is defined`** vs **`is none`** : `defined` = la variable existe.
 >   `is not none` = elle existe ET sa valeur n'est pas `null`.
-> - **`is divisibleby`** : `42 is divisibleby 7` → `true`. Utile pour
+> - **`is divisibleby`** : `42 is divisibleby(7)` → `true`. Utile pour
 >   itérations sélectives (chaque 5ᵉ élément, etc.).
 
 ### 🚀 Lancement
@@ -136,7 +137,7 @@ dsoxlab clean ecrire-code-tests-jinja
 ### 💡 Pour aller plus loin
 
 - **Tests numériques** : `is even`, `is odd`, `is divisibleby(N)`.
-- **Tests string** : `is iterable`, `is string`, `is integer`, `is float`,
+- **Tests de type** : `is iterable`, `is string`, `is integer`, `is float`,
   `is boolean`.
 - **`is failed` / `is changed` / `is succeeded`** sur un résultat `register:`
   — extrêmement utile dans les `when:`.
