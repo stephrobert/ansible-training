@@ -9,6 +9,7 @@ est exécuté si LAB_MOLECULE_FULL=1 (nécessite Podman).
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,6 +22,18 @@ from conftest import message
 LAB_ROOT = Path(__file__).resolve().parents[2]
 MOLECULE_DIR = LAB_ROOT / "molecule" / "default"
 ROLE_DIR = LAB_ROOT / "roles" / "users"
+
+# Molecule n'écrit pas ses étapes de la même façon selon l'environnement :
+# « [default > create] Executed: Successful » sans couleurs, « default ➜
+# create: Executed: Successful » en couleurs. On retire les codes couleur
+# et on accepte les deux formes.
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _etape_reussie(sortie, etape):
+    """Vrai si la sortie de molecule dit que cette étape a réussi."""
+    motif = rf"\b{etape}(?:\]|:) Executed: Successful"
+    return re.search(motif, ANSI.sub("", sortie)) is not None
 
 
 def _verify_asserts():
@@ -230,7 +243,7 @@ def test_molecule_full_cycle_green():
     # réellement vécu dans cet état, et le cycle passait pour « joué »
     # alors qu'aucun conteneur n'avait jamais démarré. On exige donc la
     # preuve que create a tourné, et que verify a rendu son verdict.
-    assert "create] Executed: Successful" in combined, message(
+    assert _etape_reussie(combined, "create"), message(
         en="`molecule test` did not actually create an instance: the create step "
         "was skipped (missing create.yml?). The « default » driver creates "
         "nothing on its own.\n" + combined[-3000:],
@@ -238,7 +251,7 @@ def test_molecule_full_cycle_green():
         "create a été sautée (create.yml manquant ?). Le driver « default » "
         "ne crée rien tout seul.\n" + combined[-3000:],
     )
-    assert "verify] Executed: Successful" in combined, message(
+    assert _etape_reussie(combined, "verify"), message(
         en="`molecule test` did not run verify: your assertions were never "
         "played.\n" + combined[-3000:],
         fr="`molecule test` n'a pas exécuté verify : vos assertions n'ont "
