@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 06:52:53",
+  "genere_le": "2026-12-27 06:55:39",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -325,10 +325,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 28.8,
+      "duree_s": 31.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "ecrire-code-handlers": {
       "id": "ecrire-code-handlers",
