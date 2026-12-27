@@ -11,7 +11,7 @@ sniff the type of whatever is served. Changing the config is two lines. Getting
 it **live** without restarting nginx on every playbook run, and leaving an audit
 trail, is the real work.
 
-You operate from **control-node.lab**.
+You work from the root of the repository, on your workstation.
 
 Your mission:
 
@@ -45,23 +45,19 @@ Write `solution.yml` that:
    **`add_header X-Content-Type-Options "nosniff";`** in the `http` block, via
    **two `lineinfile` tasks**
 
-   > **Pedagogical note**: `server_tokens off;` alone does what Apache
-   > required in two directives (`ServerTokens Prod` + `ServerSignature
-   > Off`): it removes the version from the `Server` header **and** from the
-   > error-page signature. The second hardening is therefore another point of the
-   > pentest report, the `nosniff` header.
+   > `server_tokens off;` removes the version from the `Server` header
+   > **and** from the error-page signature.
    >
-   > Here, unlike `httpd.conf`, the `validate: nginx -t -c %s` directive
-   > **works**: `nginx.conf` is self-contained (its `include` are absolute
-   > paths), so nginx can validate the temporary file that `%s` passes to it.
-   > Use it on both tasks.
+   > Add `validate: /usr/sbin/nginx -t -c %s` to both tasks. The `include`
+   > lines of `nginx.conf` use absolute paths, so nginx can check the
+   > temporary file that `%s` passes to it.
 4. The **first task** (`server_tokens`) notifies **two handlers**:
    `Reload nginx` AND `Notifier journal local` (a log file)
 5. The **second task** (`add_header`) notifies only `Reload nginx`
 6. After the two modifications, force the handlers to trigger via
    **`meta: flush_handlers`**
-7. **Tests** the effect via `uri:` that calls `http://localhost` and captures
-   the `Server` header
+7. **Tests** the effect via `uri:` that calls `http://localhost` and keeps
+   the `Server` header in a variable, like exercise 7 of the course
 
 Skeleton of the handlers:
 
@@ -75,7 +71,7 @@ handlers:
   - name: Notifier journal local
     ansible.builtin.lineinfile:
       path: /var/log/ansible-handlers.log
-      line: "Config nginx modifiée le {{ ??? }}"   # magic fact: ISO 8601 timestamp
+      line: "Config nginx modifiée le {{ ??? }}"   # the time of the run
       create: ???
       mode: "0644"
 ```
@@ -86,8 +82,9 @@ handlers:
 >   (preferable to `restarted` for nginx).
 > - Both directives go in the `http { ... }` block: remember
 >   `insertafter:` so you do not write them outside, where nginx would reject them.
-> - The magic timestamp fact is in `ansible_date_time`, look for the
->   sub-key that gives the ISO 8601 format.
+> - For the time of the run, reuse the function of exercise 4 of the
+>   course. `ansible_date_time` comes from the fact cache and can date from
+>   an older run.
 > - `create: true` is necessary for the **first** run (the log file
 >   does not exist yet).
 
@@ -106,7 +103,7 @@ handlers:
 
 ### 🧪 Validation
 
-The `tests/test_functional.py` script automatically checks on **db1.lab**:
+`dsoxlab check ecrire-code-handlers` checks on **db1.lab**:
 
 - `nginx` is installed, running, enabled
 - `/etc/nginx/nginx.conf` contains `server_tokens off;`
@@ -121,7 +118,7 @@ The `tests/test_functional.py` script automatically checks on **db1.lab**:
   second task: the directive in the file is not enough, the reload must have happened
 
 ```bash
-pytest -v labs/ecrire-code/handlers/challenge/tests/
+dsoxlab check ecrire-code-handlers
 ```
 
 ### 🚀 Going further
@@ -131,8 +128,7 @@ pytest -v labs/ecrire-code/handlers/challenge/tests/
   handlers listen to it. Identical output, more decoupled code.
 - Deliberately cause a **syntax error** in `nginx.conf`
   (for example `server_tokens Garbage;`). The `validate:` must prevent
-  writing the file AND the handler must **not** be notified. On nginx
-  this exercise really works, whereas it was impossible on `httpd.conf`.
+  writing the file AND the handler must **not** be notified.
 
 ---
 
@@ -146,6 +142,6 @@ To replay the challenge in a neutral state:
 dsoxlab clean ecrire-code-handlers
 ```
 
-This target uninstalls/removes what the solution placed on the managed
-nodes (packages, files, services, firewall rules) so that you can
-re-run the solution from scratch.
+This command removes the two directives written by the solution from
+`nginx.conf`, deletes the log, then has nginx reload its configuration.
+nginx stays installed.

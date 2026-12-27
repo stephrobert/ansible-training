@@ -9,7 +9,8 @@ file that had just been overwritten. On a banner, that costs an apology. On the
 config of a service that will not restart, at 6 p.m. on a Friday, it costs the
 evening.
 
-You make the generation safe, from **control-node.lab**.
+You make the generation safe, from the root of the repository, on your
+workstation.
 
 Your mission:
 
@@ -17,11 +18,11 @@ Your mission:
    text coming from a variable rather than a literal.
 2. Build the metadata block by **iterating over a dict**, so that adding a
    field later means editing data, not the template.
-3. Keep the previous version: every overwrite must leave a **timestamped
-   backup** behind.
-4. Set permissions explicitly and **quote the mode** — an unquoted octal is not
-   the mode you think it is. Then find out what `validate:` would buy you on a
-   real config.
+3. Set permissions explicitly, with the mode **in quotes**.
+
+Tip: add `backup: true`, so that the next overwrite leaves a dated copy of the
+old file. The tests do not check it, since there is nothing to back up on the
+first run.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/templates-jinja2/module-template/ (in French)
@@ -31,8 +32,7 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 ### ✅ Objective
 
 Generate **`/etc/banner.txt`** on **db1.lab** from a template, with
-**mode 0644**. Adding `backup: true` is a **production best practice**,
-recommended but **not verified by the tests**.
+**mode 0644**.
 
 ### 🧩 Files to create
 
@@ -48,12 +48,9 @@ Generated: 2026-04-25
 Owner: ops-team
 ```
 
-Jinja2 hints:
-
-- `{{ motd_text }}` interpolates a variable.
-- `{% for k, v in metadata.items() %}` iterates over a dict (key-value pairs).
-- `{{ k | capitalize }}` puts the first letter in uppercase (`generated` to
-  `Generated`).
+The course practised the same moves on another dictionary (exercise 4):
+`.items()` yields each key and value pair, `capitalize` puts the first letter
+in uppercase (`generated` becomes `Generated`).
 
 Skeleton:
 
@@ -106,17 +103,16 @@ Skeleton:
 > 💡 **Traps**:
 >
 > - **`backup: true`** creates a backup `<dest>.<timestamp>~` before
->   overwriting. A production best practice for critical configs, **not
->   verified by the tests** (on the first run, nothing to save).
+>   overwriting. Advised for critical configs, **not verified by the
+>   tests** (on the first run, nothing to save).
 > - **`validate:`**: command to validate the file **before** writing it.
 >   If it fails, the original file stays intact. Format:
 >   `validate: 'sshd -t -f %s'` (the `%s` is replaced by a temporary
 >   file).
-> - **`trim_blocks` + `lstrip_blocks`**: essential for readable
->   templates. Without them, your `{% if %}` leave empty lines
->   and stray spaces.
-> - **`mode:` always quoted**: `mode: "0644"` (not `mode: 0644` which is
->   octal then decimal = mode 420).
+> - **`lstrip_blocks`**: removes the spaces in front of a `{% %}` tag.
+>   `trim_blocks` is already on by default in Ansible.
+> - **`mode:` in quotes**: `mode: "0644"`. Without the leading zero, `644`
+>   is read as a decimal number and the permissions set are wrong.
 
 ### 🚀 Run
 
@@ -132,7 +128,7 @@ appear (proof of `backup: true`).
 ### 🧪 Automated validation
 
 ```bash
-pytest -v labs/ecrire-code/module-template/challenge/tests/
+dsoxlab check ecrire-code-module-template
 ```
 
 ### 🧹 Reset
@@ -149,8 +145,3 @@ dsoxlab clean ecrire-code-module-template
   intact.
 - **`force: false`**: prevents the overwrite if the file already exists
   (the opposite of the default).
-- **Lint**:
-
-   ```bash
-   ansible-lint labs/ecrire-code/module-template/challenge/solution.yml
-   ```

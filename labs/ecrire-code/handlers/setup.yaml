@@ -51,6 +51,15 @@
         state: "absent"
       failed_when: false
 
+    # Retirer les directives du fichier ne suffit pas : nginx garde en mémoire
+    # celles du passage précédent, et les tests qui l'interrogent réussiraient
+    # avant tout travail. try-reload-or-restart ne fait rien si nginx est
+    # arrêté ou absent : il ne démarre pas un service à la place de l'apprenant.
+    - name: Faire relire sa configuration à nginx s'il tourne
+      ansible.builtin.command: systemctl try-reload-or-restart nginx
+      changed_when: false
+      failed_when: false
+
 - name: Brief the learner (handlers)
   hosts: lab_db1
   gather_facts: false

@@ -26,3 +26,40 @@
         path: "/var/log/ansible-handlers.log"
         state: "absent"
       failed_when: false
+
+    # Retirer les directives du fichier ne suffit pas : nginx garde en mémoire
+    # celles du passage précédent, et les tests qui l'interrogent réussiraient
+    # avant tout travail. try-reload-or-restart ne fait rien si nginx est
+    # arrêté ou absent : il ne démarre pas un service à la place de l'apprenant.
+    - name: Faire relire sa configuration à nginx s'il tourne
+      ansible.builtin.command: systemctl try-reload-or-restart nginx
+      changed_when: false
+      failed_when: false
+
+# Le cours travaille sur web1 et web2 : il y laisse des en-têtes et des
+# fichiers si l'apprenant saute la section Nettoyage.
+- name: Cleanup handlers course (lab_web1, lab_web2)
+  hosts: lab_web1:lab_web2
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer les en-têtes du cours
+      ansible.builtin.lineinfile:
+        path: /etc/nginx/nginx.conf
+        regexp: "{{ item }}"
+        state: absent
+      loop:
+        - '^\s*add_header\s+X-Cinema\s+'
+        - '^\s*add_header\s+X-Film\s+'
+      failed_when: false
+    - name: Retirer les fichiers du cours
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/cours-handlers.txt
+        - /usr/share/nginx/html/programme.txt
+    - name: Faire relire sa configuration à nginx s'il tourne
+      ansible.builtin.command: systemctl try-reload-or-restart nginx
+      changed_when: false
+      failed_when: false

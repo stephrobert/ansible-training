@@ -304,7 +304,7 @@ A first playbook, and first vault secrets.
 The anatomy of a play, execution control, variables, Jinja2, conditionals, loops, error handling.
 
 - [`ecrire-code-plays-et-tasks`](./labs/ecrire-code/plays-et-tasks/): Plays and tasks: anatomy and execution order
-- [`ecrire-code-handlers`](./labs/ecrire-code/handlers/): handlers: the restart-on-config-change pattern
+- [`ecrire-code-handlers`](./labs/ecrire-code/handlers/): Handlers: reload a service only when its config changes
 - [`ecrire-code-tags`](./labs/ecrire-code/tags/): tags: target or skip a subset of tasks
 - [`ecrire-code-checkmode-diff`](./labs/ecrire-code/checkmode-diff/): check mode and diff: dry-run and change preview
 - [`ecrire-code-variables-base`](./labs/ecrire-code/variables-base/): Variables: declaration and scope

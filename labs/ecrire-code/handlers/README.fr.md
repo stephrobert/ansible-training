@@ -1,326 +1,469 @@
-# Lab 06 — Handlers (le pattern restart-on-config-change)
+# Handlers : relire un service seulement quand sa configuration change
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> Chaque lab de ce dépôt est autonome. Les VM du lab doivent répondre au ping
+> Ansible. Depuis la racine du dépôt :
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.fr.md#installation) pour les détails).
+> Cinq `pong` sont attendus : `localhost` et les quatre VM. Sinon, lancez à la
+> racine du dépôt :
+>
+> ```bash
+> mise install
+> mise run provision
+> ```
+>
+> Le détail est dans le [README racine](../../../README.fr.md#installation).
 
 ## 🧠 Rappel
 
 🔗 [**Handlers Ansible : notify, listen, flush_handlers et restart-on-config-change**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/ecrire-code/playbooks/handlers/)
 
-Un **handler** est une **tâche réactive** : elle ne s'exécute **que si** une autre tâche l'a notifiée **et** que cette tâche est en `changed` (pas en `ok`). C'est le pattern que vous appliquerez 100 fois en production : « relance le service **uniquement si** sa config a changé ».
-
-Les 4 mots-clés à connaître :
+Un **handler** est une tâche qui ne tourne que si une autre tâche l'a
+**notifiée** et que cette tâche a rapporté `changed`. Il sert à relire ou
+redémarrer un service seulement quand sa configuration a changé.
 
 | Mot-clé | Où | Rôle |
 | --- | --- | --- |
-| **`notify:`** | sur une tâche | déclenche un handler nommé (un seul ou une liste) |
-| **`handlers:`** | section dédiée du play | déclare les handlers (mêmes options qu'une tâche) |
-| **`listen:`** | sur un handler | regroupe plusieurs handlers sous un **topic** abstrait |
-| **`meta: flush_handlers`** | tâche spéciale | force l'exécution **immédiate** des handlers en attente |
+| **`notify:`** | sur une tâche | nomme le ou les handlers à prévenir |
+| **`handlers:`** | section du play, à côté de `tasks:` | déclare les handlers |
+| **`listen:`** | sur un handler | lui fait écouter un nom commun à plusieurs handlers |
+| **`meta: flush_handlers`** | tâche spéciale | fait partir tout de suite les handlers en attente |
 
-Sans handler, vous écrivez `state: restarted` — qui redémarre **à chaque run**, donc casse l'idempotence. Avec handler, vous redémarrez **uniquement quand nécessaire**.
+Une tâche `state: restarted` redémarre le service à chaque passage. Un
+handler ne le fait que si quelque chose a changé.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. Écrire un handler simple notifié par une tâche.
-2. Vérifier qu'un handler **ne se déclenche pas** quand sa tâche est `ok` (idempotence).
-3. Notifier **plusieurs handlers** depuis une seule tâche.
-4. Utiliser **`listen:`** pour découpler tâches et handlers via un topic.
-5. Forcer l'exécution immédiate avec **`meta: flush_handlers`**.
-6. Combiner **`validate:`** + handler pour ne **jamais** appliquer une config invalide.
+1. **Constater** qu'un fichier de configuration modifié n'est pas lu par un
+   service déjà démarré.
+2. **Écrire** un handler notifié par une tâche, et vérifier qu'il ne repart
+   pas quand rien ne change.
+3. **Prévenir** plusieurs handlers, directement ou avec `listen:`.
+4. **Faire partir** les handlers avant une tâche qui en dépend, avec
+   `meta: flush_handlers`.
+5. **Diagnostiquer** une notification perdue quand une tâche échoue après
+   elle.
+6. **Faire refuser** une ligne fausse avec `validate:`.
 
 ## 🔧 Préparation
+
+Les exercices visent les deux serveurs du groupe `webservers`, **web1.lab**
+et **web2.lab**. Ils y installent nginx et ajoutent des en-têtes à sa
+configuration. La section Nettoyage retire ces en-têtes. Placez-vous à la
+racine du dépôt, vérifiez que les machines répondent, puis créez le dossier
+de travail du cours :
 
 ```bash
 cd $ANSIBLE_TRAINING
 ansible webservers -m ansible.builtin.ping
-ansible webservers -b -m ansible.builtin.shell -a "rm -f /tmp/handler-*.txt"
+mkdir -p labs/ecrire-code/handlers/essai
 ```
 
-Réponse attendue : 2 `pong`. Le second `ansible` nettoie d'éventuels marqueurs d'un run précédent.
+Tous les fichiers des exercices vont dans `labs/ecrire-code/handlers/essai/`.
+Ce dossier est ignoré par Git.
 
-## ⚙️ Arborescence cible
+## 📚 Exercice 1 : une configuration écrite n'est pas une configuration lue
 
-```text
-labs/ecrire-code/handlers/
-├── README.md           ← ce fichier
-├── playbook.yml        ← À CRÉER — votre play avec handlers
-└── challenge/
-    ├── README.md       ← challenge final (déjà présent)
-    └── tests/
-        └── test_*.py   ← (déjà présent — pytest+testinfra)
-```
+Créez `essai/playbook.yml`. Le play vise `webservers`, avec `become: true` et
+une variable `salle: projection` dans `vars:`. Écrivez quatre tâches :
 
-## 📚 Exercice 1 — Squelette du play
-
-Créez `labs/ecrire-code/handlers/playbook.yml` :
-
-```yaml
----
-- name: Configurer nginx avec restart-on-config-change
-  hosts: webservers
-  become: true
-
-  tasks:
-    # Tâches qui notifient le handler
-
-  handlers:
-    # Handler qui reload nginx
-```
-
-🔍 **Observation** : `handlers:` est une **section sœur** de `tasks:` (au même niveau, pas dedans). Les handlers ne s'exécutent jamais d'eux-mêmes — il faut une tâche qui les `notify:`.
-
-## 📚 Exercice 2 — Premier handler simple (notify)
-
-Dans `tasks:`, ajoutez 3 tâches :
-
-1. **Installer nginx** : `ansible.builtin.dnf` avec `name: nginx`, `state: present`.
-2. **Démarrer + activer nginx** : `ansible.builtin.systemd` avec `name: nginx`, `state: started`, `enabled: true`.
-3. **Modifier `nginx.conf`** : `ansible.builtin.lineinfile` avec :
+1. **Installer nginx** : `ansible.builtin.dnf`, `name: nginx`,
+   `state: present` ;
+2. **Démarrer nginx** : `ansible.builtin.systemd_service`, `name: nginx`,
+   `state: started`, `enabled: true` ;
+3. **Ouvrir http** : `ansible.posix.firewalld`, `service: http`,
+   `permanent: true`, `immediate: true`, `state: enabled` ;
+4. **Annoncer la salle** : `ansible.builtin.lineinfile` avec :
    - `path: /etc/nginx/nginx.conf`
-   - `regexp: '^\s*server_tokens\s+'`
-   - `line: '    server_tokens off;'`
-   - `insertafter: '^http\s*\{'` (la directive vit dans le bloc `http`)
-   - **`notify: Reload nginx`** ← la magie
+   - `regexp: '^\s*add_header\s+X-Cinema\s+'`
+   - `line: '    add_header X-Cinema "{{ salle }}";'`
+   - `insertafter: '^http\s*\{'`, pour que la ligne arrive dans le bloc
+     `http`.
 
-Dans `handlers:`, ajoutez :
-
-```yaml
-- name: Reload nginx
-  ansible.builtin.systemd:
-    name: nginx
-    state: reloaded
-```
-
-🔍 **Observation à anticiper** : la tâche **(3)** notifie le handler `Reload nginx`. Le nom du `notify:` doit correspondre **exactement** au `name:` du handler : sensible à la casse, espaces compris.
-
-## 📚 Exercice 3 — Lancer et observer
-
-Depuis la racine :
+Lancez le playbook, puis lisez le fichier et les en-têtes servis par web1 :
 
 ```bash
-ansible-playbook labs/ecrire-code/handlers/playbook.yml
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml
+ansible webservers -b -a "grep -n X-Cinema /etc/nginx/nginx.conf"
+curl -sI http://web1.lab/
 ```
 
-🔍 **Observation** — sortie console attendue (extrait) :
+**Avant de lire la réponse de `curl`**, dites si l'en-tête `X-Cinema` y sera.
+
+<details><summary>Ce que vous devez lire</summary>
+
+La ligne est dans le fichier des deux serveurs :
 
 ```text
-TASK [Modifier nginx.conf] *************************
-changed: [web1.lab]                ← la tâche est "changed"
-changed: [web2.lab]
+web1.lab | CHANGED | rc=0 >>
+18:    add_header X-Cinema "projection";
+```
 
-RUNNING HANDLER [Reload nginx] *********************   ← le handler tourne !
+Mais la réponse de nginx ne porte pas l'en-tête :
+
+```text
+HTTP/1.1 200 OK
+Server: nginx/1.20.1
+...
+```
+
+nginx lit sa configuration au démarrage ou quand on lui demande de la
+relire. Ici, il tournait déjà quand la ligne a été écrite. Le numéro de
+version de `Server:` dépend du paquet installé sur votre serveur.
+
+</details>
+
+## 📚 Exercice 2 : un handler relit nginx
+
+**À vous** : ajoutez `notify: Relire nginx` à la tâche **Annoncer la salle**.
+Puis ajoutez au play une section `handlers:`, au même niveau que `tasks:`,
+avec un handler nommé `Relire nginx`. Il utilise
+`ansible.builtin.systemd_service` avec `name: nginx` et `state: reloaded`.
+
+Le nom écrit dans `notify:` doit être exactement celui du handler,
+majuscules et espaces compris.
+
+Lancez avec une autre valeur de salle, puis relisez les en-têtes :
+
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=accueil
+curl -sI http://web1.lab/
+```
+
+<details><summary>Ce que vous devez lire</summary>
+
+```text
+TASK [Annoncer la salle] *******************************************************
 changed: [web1.lab]
 changed: [web2.lab]
 
-PLAY RECAP *****************************************
-web1.lab    : ok=4    changed=2  ...
+RUNNING HANDLER [Relire nginx] *************************************************
+changed: [web1.lab]
+changed: [web2.lab]
+
+PLAY RECAP *********************************************************************
+web1.lab                   : ok=5    changed=2    unreachable=0    failed=0  ...
 ```
 
-Le handler `Reload nginx` s'est exécuté **après** toutes les tâches du play. C'est le **comportement par défaut** : les handlers sont mis en file d'attente et **vidés à la fin de leur section**.
+`curl` montre maintenant `X-Cinema: accueil`. Le handler est parti après
+toutes les tâches du play : c'est le moment par défaut.
 
-## 📚 Exercice 4 — Vérifier que le handler **ne se redéclenche pas**
+</details>
 
-Relancez **immédiatement** la même commande :
+## 📚 Exercice 3 : rien ne change, rien ne part
+
+**Avant de lancer**, prédisez le bilan d'un second passage avec la même
+valeur. Puis lancez :
 
 ```bash
-ansible-playbook labs/ecrire-code/handlers/playbook.yml
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=accueil
 ```
 
-🔍 **Observation** : cette fois, **pas de bandeau `RUNNING HANDLER`**. Le `PLAY RECAP` affiche `changed=0`. Pourquoi ?
+<details><summary>Ce que vous devez lire</summary>
 
-- La tâche **(3)** est `ok` (la ligne est déjà conforme).
-- **Pas de `changed` → pas de notification → pas de handler.**
-
-C'est exactement ce qu'on veut : on **ne reload nginx que si la config a vraiment changé**. Vous venez de voir le pattern restart-on-config-change appliqué.
-
-## 📚 Exercice 5 — Vérifier l'effet du reload
-
-```bash
-curl -s -I http://web1.lab | grep -i ^Server:
+```text
+web1.lab                   : ok=4    changed=0    unreachable=0    failed=0  ...
 ```
 
-🔍 **Observation** : le header `Server:` doit afficher `nginx` (sans version) : preuve que `server_tokens off;` est appliqué **et** que nginx a bien été rechargé. Avant le handler, vous auriez vu `nginx/1.26.x` (la version par défaut).
+Aucune ligne `RUNNING HANDLER`. La ligne était déjà la bonne, la tâche a
+répondu `ok`, donc elle n'a prévenu personne.
 
-> 💡 **Équivalence Apache** : là où Apache demande deux directives (`ServerTokens Prod` pour l'en-tête, `ServerSignature Off` pour les pages d'erreur), nginx n'en a qu'une. `server_tokens off;` masque la version **des deux côtés** à la fois.
+</details>
 
-## 📚 Exercice 6 — Notifier **plusieurs handlers** depuis une tâche
+## 📚 Exercice 4 : prévenir deux handlers
 
-`notify:` accepte une **liste**. Modifiez la tâche **(3)** pour notifier deux handlers, et ajoutez le second :
+`notify:` accepte une liste. **À vous** : faites prévenir par la tâche
+**Annoncer la salle** les deux handlers `Relire nginx` et
+`Noter le changement`. Écrivez ce second handler :
 
 ```yaml
-- name: Modifier nginx.conf (server_tokens)
+- name: Noter le changement
   ansible.builtin.lineinfile:
-    path: /etc/nginx/nginx.conf
-    regexp: '^\s*server_tokens\s+'
-    line: '    server_tokens off;'
-    insertafter: '^http\s*\{'
-  notify:
-    - Reload nginx
-    - Notifier journal local
-```
-
-Dans `handlers:`, ajoutez le second :
-
-```yaml
-- name: Notifier journal local
-  ansible.builtin.lineinfile:
-    path: /tmp/handler-journal.txt
-    line: "Config nginx modifiée le {{ ansible_date_time.iso8601 }}"
+    path: /tmp/cours-handlers.txt
+    line: "salle {{ salle }} le {{ now() }}"
     create: true
     mode: "0644"
 ```
 
-> ⚠️ **Avant de relancer**, modifiez la valeur du `line:` (par ex. `server_tokens on;`) pour forcer un `changed`, sinon les handlers ne se déclencheront pas. Puis relancez avec la valeur d'origine pour rétablir l'état.
+`now()` donne l'heure du poste au moment du passage. Lancez avec
+`-e salle=balcon`, puis lisez le journal :
 
-🔍 **Observation** : quand la tâche change, **les deux handlers tournent**, dans l'ordre où ils sont déclarés dans `handlers:` (pas dans l'ordre du `notify:`).
-
-## 📚 Exercice 7 — Découpler avec `listen:` (topic)
-
-`listen:` permet d'écouter un **topic abstrait** au lieu d'un nom de handler précis. Pratique pour ajouter un handler sans toucher aux tâches existantes.
-
-Refactorisez l'exercice 6 :
-
-```yaml
-tasks:
-  - name: Modifier nginx.conf (server_tokens)
-    ansible.builtin.lineinfile:
-      path: /etc/nginx/nginx.conf
-      regexp: '^\s*server_tokens\s+'
-      line: '    server_tokens off;'
-      insertafter: '^http\s*\{'
-    notify: nginx-config-changed       # un topic, pas un nom
-
-handlers:
-  - name: Reload nginx
-    listen: nginx-config-changed       # ce handler écoute le topic
-    ansible.builtin.systemd:
-      name: nginx
-      state: reloaded
-
-  - name: Notifier journal local
-    listen: nginx-config-changed       # celui-ci aussi
-    ansible.builtin.lineinfile:
-      path: /tmp/handler-journal.txt
-      line: "Config nginx modifiée le {{ ansible_date_time.iso8601 }}"
-      create: true
-      mode: "0644"
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=balcon
+ansible webservers -a "cat /tmp/cours-handlers.txt"
 ```
 
-🔍 **Observation** : la tâche notifie **un seul nom** (`nginx-config-changed`), mais **deux handlers** se déclenchent parce qu'ils écoutent ce topic. Si demain vous ajoutez un troisième handler sur le même topic, **aucune tâche à modifier**. C'est le découplage.
+Les deux handlers tournent, dans l'ordre où ils sont écrits dans
+`handlers:`, pas dans l'ordre de la liste `notify:`.
 
-## 📚 Exercice 8 — Forcer l'exécution immédiate avec `meta: flush_handlers`
+> ⚠️ N'utilisez pas `ansible_date_time` pour dater un journal dans ce dépôt.
+> Les facts y sont gardés en cache deux heures (`ansible.cfg`), et la valeur
+> lue peut être celle d'un passage bien plus ancien. Sur nos machines, un
+> journal écrit à 11 h 25 portait ainsi 07:31 UTC.
 
-Par défaut, les handlers tournent **à la fin de la section** (`tasks` ici). Mais parfois, vous voulez les forcer **avant** une tâche suivante — typiquement, valider la nouvelle config dans le même play.
+## 📚 Exercice 5 : `listen:`, un nom pour plusieurs handlers
 
-Ajoutez `meta: flush_handlers` **juste après** la tâche `(3)`, puis un smoke test :
+Remplacez la liste de `notify:` par un seul nom, `salle changee`. Ajoutez
+`listen: salle changee` aux deux handlers. Lancez avec `-e salle=loge` :
 
-```yaml
-tasks:
-  - name: Modifier nginx.conf (server_tokens)
-    ansible.builtin.lineinfile:
-      path: /etc/nginx/nginx.conf
-      regexp: '^\s*server_tokens\s+'
-      line: '    server_tokens off;'
-      insertafter: '^http\s*\{'
-    notify: Reload nginx
-
-  - name: Forcer le reload immédiat
-    ansible.builtin.meta: flush_handlers
-
-  - name: Smoke test après reload
-    ansible.builtin.uri:
-      url: http://localhost
-      status_code: 200
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=loge
 ```
 
-🔍 **Observation** : sans `flush_handlers`, le `uri:` testerait nginx **avant** le reload, donc avec l'ancienne config. Avec `flush_handlers`, l'ordre devient : modif → reload → test. C'est le pattern qu'on retrouve sur les déploiements de configs critiques (sshd, postgresql).
+La tâche ne nomme plus aucun handler, et les deux tournent. Un troisième
+handler qui écoute `salle changee` partirait aussi, sans toucher à la tâche.
 
-## 📚 Exercice 9 — Combiner `validate:` + handler (filet de sécurité)
+## 📚 Exercice 6 : deux tâches, une seule relecture
 
-Le module `lineinfile` (et `template`) accepte un argument `validate:` qui exécute une commande sur le fichier **avant** de l'écrire en place. Si la commande échoue, le fichier original n'est **pas** remplacé — et le handler n'est **pas** notifié (puisque `changed=false`).
+Revenez à `notify: Relire nginx` sur **Annoncer la salle**, et gardez le seul
+handler `Relire nginx`. **À vous** : ajoutez une tâche **Annoncer le film**,
+copie de la précédente, qui pose `add_header X-Film "{{ film }}";` et prévient
+aussi `Relire nginx`.
 
-```yaml
-- name: Modifier nginx.conf avec validation syntaxique
-  ansible.builtin.lineinfile:
-    path: /etc/nginx/nginx.conf
-    regexp: '^\s*server_tokens\s+'
-    line: '    server_tokens off;'
-    insertafter: '^http\s*\{'
-    validate: nginx -t -c %s              # %s = chemin du fichier temporaire
-  notify: Reload nginx
+**Avant de lancer**, prédisez combien de fois le handler va tourner quand les
+deux lignes changent. Puis lancez :
+
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=mezzanine -e film=metropolis
 ```
 
-🔍 **Observation** : si vous mettez volontairement `line: '    server_tokens Garbage;'` (invalide), `nginx -t` échoue, le fichier d'origine reste intact, **et** le handler n'est pas déclenché. C'est le **filet de sécurité** qui empêche d'appliquer une config invalide en production.
+<details><summary>Ce que vous devez lire</summary>
 
-> 💡 **Note pratique** : `nginx.conf` se valide vraiment, parce qu'il est autonome : ses `include` (`mime.types`, `conf.d/*.conf`) sont des chemins **absolus**, que nginx résout depuis le fichier temporaire `%s`. Sur `httpd.conf`, `validate:` échouait précisément parce que le fichier référence des inclusions introuvables dans ce contexte. Essayez la commande à la main, c'est le contrat que teste Ansible :
->
-> ```bash
-> sudo nginx -t -c /etc/nginx/nginx.conf   # rend 0 si OK, 1 si la config est cassée
-> ```
+Les deux tâches sont `changed`, et il n'y a qu'**une** ligne
+`RUNNING HANDLER [Relire nginx]`. Un handler prévenu plusieurs fois ne part
+qu'une fois.
+
+</details>
+
+## 📚 Exercice 7 : lire la réponse dans le même play
+
+Retirez la tâche **Annoncer le film**. Après **Annoncer la salle**, ajoutez
+deux tâches qui lisent l'en-tête servi par nginx sur chaque serveur :
+
+```yaml
+- name: Lire la salle annoncee
+  ansible.builtin.uri:
+    url: http://localhost/
+  register: reponse
+
+- name: Afficher la salle annoncee
+  ansible.builtin.debug:
+    msg: "{{ reponse.x_cinema | default('aucun en-tete') }}"
+```
+
+`uri` range chaque en-tête de la réponse dans le résultat, en minuscules,
+avec `_` à la place de `-` : `X-Cinema` devient `x_cinema`.
+
+Lancez avec `-e salle=sans-flush`. **Avant de lire le résultat**, dites
+quelle salle la tâche `debug` va afficher.
+
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=sans-flush
+```
+
+<details><summary>Ce que vous devez lire</summary>
+
+```text
+TASK [Afficher la salle annoncee] **********************************************
+ok: [web1.lab] => {
+    "msg": "mezzanine"
+}
+```
+
+`debug` affiche la salle **précédente**. Le handler n'est parti qu'après
+toutes les tâches, donc après la lecture.
+
+</details>
+
+Ajoutez maintenant, entre **Annoncer la salle** et **Lire la salle
+annoncee**, une tâche qui fait partir les handlers en attente :
+
+```yaml
+- name: Relire maintenant
+  ansible.builtin.meta: flush_handlers
+```
+
+Relancez avec `-e salle=avec-flush`. La ligne `RUNNING HANDLER` arrive
+avant la lecture, et `debug` affiche `avec-flush`.
+
+> 💡 La commande de relecture rend la main avant que nginx ait fini de
+> charger sa nouvelle configuration. Une requête envoyée dans les
+> millisecondes qui suivent peut recevoir l'ancienne réponse. Sur nos
+> machines, la nouvelle est servie au bout de 200 ms environ.
+
+## 📚 Exercice 8 : la tâche qui échoue après la notification
+
+Retirez **Relire maintenant** et les deux tâches de lecture. Après
+**Annoncer la salle**, ajoutez une tâche qui pose une page de programme :
+
+```yaml
+- name: Poser le programme
+  ansible.builtin.copy:
+    src: programme.txt
+    dest: /usr/share/nginx/html/programme.txt
+    mode: "0644"
+```
+
+Ne créez **pas** encore `essai/programme.txt`. Lancez avec
+`-e salle=panne`, puis lisez les en-têtes :
+
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=panne
+curl -sI http://web1.lab/
+```
+
+La tâche **Poser le programme** échoue (`Could not find or access
+'programme.txt'`). Aucun handler ne part, et `curl` montre toujours
+l'ancienne salle.
+
+Créez maintenant le fichier, avec le texte de votre choix, puis relancez :
+
+```bash
+echo "programme du soir" > labs/ecrire-code/handlers/essai/programme.txt
+ansible-playbook labs/ecrire-code/handlers/essai/playbook.yml -e salle=panne
+curl -sI http://web1.lab/
+```
+
+**Diagnostiquez** : le passage est vert, la ligne `panne` est dans le
+fichier, et pourtant `curl` ne la montre pas.
+
+<details><summary>L'explication</summary>
+
+Au premier passage, **Annoncer la salle** a écrit la ligne et prévenu le
+handler. Le play s'est arrêté sur l'erreur suivante, et le handler en attente
+n'est jamais parti. Au second passage, la ligne était déjà là : la tâche a
+répondu `ok` et n'a prévenu personne. La notification est perdue.
+
+Relisez nginx à la main, puis vérifiez l'en-tête :
+
+```bash
+ansible webservers -b -m ansible.builtin.systemd_service -a "name=nginx state=reloaded"
+curl -sI http://web1.lab/
+```
+
+`force_handlers: true`, écrit au niveau du play **avant** le passage en
+échec, fait partir les handlers déjà prévenus malgré l'erreur. Ajouté après
+coup, il ne rattrape rien : la notification a été perdue avec le passage qui
+a échoué.
+
+</details>
+
+## 📚 Exercice 9 : `validate:` refuse une ligne fausse
+
+Créez `essai/validate.yml`, un play sur `webservers` avec `become: true`. Il
+contient la tâche **Annoncer la salle**, avec une ligne fausse et un
+contrôle :
+
+```yaml
+line: '    add_header X-Cinema;'
+validate: /usr/sbin/nginx -t -c %s
+```
+
+Elle prévient le handler `Relire nginx`, que vous déclarez dans le même play.
+Lancez, puis relisez le fichier :
+
+```bash
+ansible-playbook labs/ecrire-code/handlers/essai/validate.yml
+ansible webservers -b -a "grep -n X-Cinema /etc/nginx/nginx.conf"
+```
+
+<details><summary>Ce que vous devez lire</summary>
+
+```text
+[ERROR]: Task failed: Module failed: failed to validate: rc:1 error:nginx: [emerg] invalid number of arguments in "add_header" directive in /root/.ansible/tmp/.../tmpkutuuf7g:19
+```
+
+Le fichier en place garde la ligne `add_header X-Cinema "panne";`, et le
+handler n'est pas parti. Le chemin cité est celui du fichier temporaire.
+
+</details>
+
+🔍 **Observation** : `nginx -t` contrôle la syntaxe. Un réglage accepté mais
+faux, un mauvais port ou une mauvaise valeur, passe le contrôle quand même.
+
+## 🧹 Nettoyage
+
+Retirez les en-têtes du cours, relisez nginx, puis retirez les fichiers
+posés et le dossier de travail. nginx reste installé.
+
+```bash
+ansible webservers -b -m ansible.builtin.lineinfile -a "path=/etc/nginx/nginx.conf regexp=X-Cinema state=absent"
+ansible webservers -b -m ansible.builtin.lineinfile -a "path=/etc/nginx/nginx.conf regexp=X-Film state=absent"
+ansible webservers -b -m ansible.builtin.systemd_service -a "name=nginx state=reloaded"
+ansible webservers -b -m ansible.builtin.file -a "path=/tmp/cours-handlers.txt state=absent"
+ansible webservers -b -m ansible.builtin.file -a "path=/usr/share/nginx/html/programme.txt state=absent"
+rm -r labs/ecrire-code/handlers/essai
+```
 
 ## 🔍 Observations à noter
 
-- Un handler s'exécute **uniquement si** une tâche le notifie **et** est en `changed`. Pas de `changed` → pas de handler.
-- Les handlers sont **dédupliqués** : si 5 tâches notifient le même handler, il ne tourne qu'**une fois**.
-- **`listen:`** = topic abstrait. Permet de découpler tâches et handlers.
-- **`meta: flush_handlers`** = vide la file d'attente immédiatement. À utiliser quand l'ordre `tâche → reload → test` doit être strict dans le même play.
-- **`validate:`** est le filet de sécurité avant écriture. Combiné avec un handler, vous ne reload **jamais** un service sur une config cassée.
-- Un handler **rappelé en échec** stoppe le play comme une tâche normale. Gardez les handlers simples (un reload, un log), pas de logique complexe dedans.
+- Un handler ne part que si une tâche le prévient **et** rapporte `changed`.
+- Par défaut, les handlers partent à la fin de la section de tâches, une
+  seule fois chacun, dans l'ordre de `handlers:`.
+- `listen:` donne un nom commun à plusieurs handlers.
+- `meta: flush_handlers` les fait partir tout de suite, avant une tâche qui
+  dépend de la nouvelle configuration.
+- Si une tâche échoue après une notification, le handler ne part pas, et le
+  passage suivant ne le rattrape pas. On relit le service à la main.
+- `validate:` empêche d'écrire un fichier dont la syntaxe est fausse. Il ne
+  dit pas si le réglage est le bon.
 
 ## 🤔 Questions de réflexion
 
-1. Vous avez un play qui modifie 5 fichiers de config nginx (vhosts, main, modules, etc.). Vous voulez **un seul reload** à la fin. Combien de handlers déclarez-vous ? Combien de notifications ?
+1. Un play modifie cinq fichiers de configuration de nginx. Vous voulez une
+   seule relecture à la fin. Combien de handlers déclarez-vous, et combien de
+   tâches le préviennent ?
 
-2. Vous voulez relancer **immédiatement** un service après modification d'une config, mais avant la tâche suivante. Quel mot-clé utiliser, et pourquoi pas un `state: restarted` direct ?
+   <details><summary>Réponse</summary>
 
-3. Comment garantir qu'un handler **n'applique jamais** une config invalide ? Cite les **deux** mécanismes complémentaires.
+   Un seul handler, prévenu par les cinq tâches. Il ne part qu'une fois.
+
+   </details>
+
+2. Pourquoi pas une tâche `state: reloaded` à la fin du play, à la place du
+   handler ?
+
+   <details><summary>Réponse</summary>
+
+   Elle relirait nginx à chaque passage et rapporterait `changed` à chaque
+   fois, même quand rien n'a changé. Le bilan ne dirait plus si la
+   configuration a bougé.
+
+   </details>
+
+3. Quels sont les deux gestes qui évitent d'envoyer à nginx une
+   configuration cassée, puis de croire qu'elle est appliquée ?
+
+   <details><summary>Réponse</summary>
+
+   `validate:` sur la tâche qui écrit le fichier, pour refuser une syntaxe
+   fausse. Puis une lecture de la réponse réelle, avec `uri` après
+   `meta: flush_handlers`, pour vérifier que le réglage est servi.
+
+   </details>
 
 ## 🚀 Challenge final
 
-Le challenge ([`challenge/README.md`](challenge/README.md)) consolide les exercices 6-8 sur `db1.lab` : deux handlers, une tâche, et `meta: flush_handlers` pour valider la config dans le même play. Tests automatisés via `pytest+testinfra` :
-
-```bash
-pytest -v labs/ecrire-code/handlers/challenge/tests/
-```
+Voir [`challenge/README.fr.md`](challenge/README.fr.md).
 
 ## 💡 Pour aller plus loin
 
-- **`force_handlers: true`** au niveau play : exécute les handlers en attente **même si une tâche échoue** ensuite. Pratique pour ne pas laisser un service avec une config moitié-modifiée.
-- **Handlers dans un rôle** : les handlers d'un rôle vivent dans `roles/<role>/handlers/main.yml` — accessibles par `notify:` depuis n'importe quelle tâche du rôle, et même depuis l'extérieur.
-- **Variables dans `notify:`** : `notify: "{{ service_handler_name }}"` — permet de paramétrer le handler à appeler. Utile pour des rôles génériques (notifier `Reload nginx` ou `Reload apache` selon une variable).
-- **Pattern saga** : `pre_tasks` (snapshot DB) → `tasks` (modif config) → `meta: flush_handlers` (reload) → `post_tasks` (smoke test) → handler `Restaurer snapshot` notifié uniquement en cas d'erreur. Voir lab 23 (block/rescue/always).
+- **Handlers d'un rôle** : ils vivent dans `roles/<rôle>/handlers/main.yml`
+  et se préviennent par leur nom depuis les tâches du rôle.
+- **`notify:` avec une variable** : `notify: "{{ handler_du_service }}"`
+  laisse un rôle choisir le handler à prévenir.
 
 ## 🔍 Linter avec `ansible-lint`
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Avant de lancer `dsoxlab check`, passez votre solution au linter :
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/ecrire-code/handlers/lab.yml
-
-# Lint de votre solution challenge
 ansible-lint labs/ecrire-code/handlers/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
-ansible-lint --profile production labs/ecrire-code/handlers/challenge/solution.yml
 ```
-
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
