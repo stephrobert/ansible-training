@@ -26,27 +26,23 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-The `webserver` role is shipped complete in `roles/`. The Molecule scenario,
-however, is shipped as a **skeleton**: `molecule/default/{molecule.yml,
-converge.yml, verify.yml}` contain `???` and empty lists.
-Complete the three files to obtain a working scenario.
+The `webserver` role is shipped complete in `roles/`. It installs nginx,
+writes its configuration and opens the port in firewalld. The Molecule
+scenario is shipped in `molecule/default/`, with two files to write:
 
-`create.yml`, `destroy.yml` and `prepare.yml` are **provided**: they are the
-test harness, not the exercise. They still deserve a read, because they
-explain the least intuitive point of Molecule v6+: the `default` driver
-is **delegated**, it talks neither to Podman nor to Docker. These playbooks
-are the ones that actually bring up the instance by calling `containers.podman`. Without
-them, Molecule would skip the `create` step without flinching and the `converge`
-would go knocking at the door of a machine that does not exist.
+- `converge.yml` and `verify.yml` have a play whose `tasks` list is empty:
+  completing them is up to you;
+- `molecule.yml`, `create.yml`, `destroy.yml` and `prepare.yml` are
+  provided. They are the test bench, not the exercise. `prepare.yml`
+  installs and starts firewalld, which the role needs and the image lacks.
 
-Expected state (this is what pytest checks):
+Your scenario must:
 
 | File | Expectation |
 | --- | --- |
-| `molecule.yml` | valid `driver`, at least 1 platform, `verifier` declared |
-| `converge.yml` | applies the `webserver` role with `become: true` |
-| `verify.yml` | at least 2 `ansible.builtin.assert` tasks that prove the state (nginx package, nginx.conf) |
-| Everything | `molecule syntax` passes (pytest actually runs it) |
+| `converge.yml` | apply the `webserver` role with `become: true` |
+| `verify.yml` | at least two `ansible.builtin.assert` tasks that prove the state: the nginx package is installed, and `/etc/nginx/nginx.conf` exists |
+| everything | pass `molecule test` end to end, idempotence included |
 
 ### 🧩 Stuck?
 
@@ -57,24 +53,25 @@ dsoxlab hint molecule-introduction
 Hints are progressive and **cost points**: the first one points you in the
 right direction, the last one unblocks you.
 
-### 📓 Command log
-
-When your scenario is ready, record in `challenge/solution.sh` the
-Molecule commands you ran. This log must exist for
-pytest to run:
-
-```bash
-chmod +x challenge/solution.sh
-```
-
 ### 🧪 Validation
 
+From `labs/molecule/introduction/`, first run the full cycle:
+
 ```bash
-pytest -v labs/molecule/introduction/challenge/tests/
+molecule test
 ```
 
-The test loads your three YAML files, checks their semantics, then
-actually runs `molecule syntax`.
+Then have the lab checked:
+
+```bash
+dsoxlab check molecule-introduction
+```
+
+The check reads your files without creating an instance. It checks that
+`converge.yml` applies `webserver` with `become: true`, that `verify.yml`
+holds at least two assertions, one of which is about nginx and a package, a
+service or a file, then it runs `molecule syntax`. `molecule test` is what
+proves the role really works in the instance.
 
 ### 🧹 Reset
 
@@ -84,6 +81,8 @@ dsoxlab clean molecule-introduction
 
 ### 💡 Going further
 
-- Lab 63: enrich the config (prepare.yml, requirements.yml, test_sequence).
-- Lab 64: full TDD cycle on a new role.
-- Lab 65: multi-distro (RHEL + Debian + Ubuntu).
+- The molecule/installation-config lab enriches the scenario: `prepare.yml`,
+  dependencies, test sequence.
+- The molecule/tdd-cycle lab develops a role by writing the tests first.
+- The molecule/scenarios-multi-distro lab tests a role on several
+  distributions.
