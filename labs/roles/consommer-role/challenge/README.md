@@ -1,12 +1,13 @@
-# The role that ran when it was told not to
+# The role that loaded when it was told not to
 
 ## The situation
 
-A colleague guarded the `webserver` role with a `when:` and a feature flag, and
-the role deployed anyway on a host that was supposed to stay untouched. The
-condition was there, in plain sight, and it was ignored. The bug is not in the
-`when:`, it is in the way the role was called: two of the three ways to invoke a
-role resolve at parse time, and only one of them evaluates conditions at runtime.
+A colleague guarded the `webserver` role with a `when:` and a feature flag set
+to off. None of the role's tasks ran. Yet its default variables showed up in the
+play, and the playbook refused to start on a control node where the role was not
+installed. The bug is not in the `when:`, it is in the way the role was called:
+two of the three forms load the role when the playbook is read, whatever the
+condition. Only one decides at run time whether to load it.
 
 Your mission, from the project directory, against **db1.lab**:
 
@@ -147,8 +148,8 @@ not executed.
 > - **`ANSIBLE_ROLES_PATH`**: the role lives in `labs/roles/consommer-role/roles`,
 >   not next to `solution.yml`. Export
 >   `ANSIBLE_ROLES_PATH=labs/roles/consommer-role/roles` before running
->   (pytest does it for you).
-> - **`tasks_from: stamp.yml`**: without it, `import_role`/`include_role`
+>   (`dsoxlab check` does it for you).
+> - **`tasks_from: stamp`** (the file name, without `.yml`): without it, `import_role`/`include_role`
 >   replay `main.yml` and reinstall nginx in each play.
 > - **`when:` on an `import_role`** is copied onto **each task** of the
 >   role: nothing runs, but the role is already loaded. On an
@@ -167,7 +168,7 @@ ANSIBLE_ROLES_PATH=labs/roles/consommer-role/roles \
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/roles/consommer-role/challenge/tests/
+dsoxlab check roles-consommer-role
 ```
 
 ### 🧹 Reset
