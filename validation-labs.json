@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 07:03:50",
+  "genere_le": "2026-12-27 07:08:30",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -1433,10 +1433,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 97.7,
+      "duree_s": 103.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-27"
     },
     "rhce-mock-ex294": {
       "id": "rhce-mock-ex294",
