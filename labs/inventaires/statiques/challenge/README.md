@@ -9,7 +9,7 @@ you that file: **you write it**. The very first task of the RHCE mock exam is
 from it. An inventory that is missing, or that puts the wrong host in the wrong
 group, makes every later task target the wrong machines.
 
-You are on **control-node.lab**, facing three managed nodes: two web servers
+You work from your workstation, facing three managed nodes: two web servers
 (**web1.lab**, **web2.lab**) and one database server (**db1.lab**). No
 inventory exists.
 
@@ -120,7 +120,7 @@ ansible-inventory -i inventory/hosts.yml --host db1.lab
 ### 🧪 Validation
 
 ```bash
-pytest -v challenge/tests/
+dsoxlab check inventaires-statiques
 ```
 
 The tests query the inventory **resolved by Ansible** (`ansible-inventory

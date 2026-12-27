@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 07:08:30",
+  "genere_le": "2026-12-27 07:11:35",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.12",
   "labs": {
@@ -984,10 +984,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 29.8,
+      "duree_s": 27.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-26"
+      "date": "2026-12-27"
     },
     "modules-diagnostic-assert-fail": {
       "id": "modules-diagnostic-assert-fail",

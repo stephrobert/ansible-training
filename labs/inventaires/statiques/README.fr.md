@@ -26,8 +26,11 @@ Un inventaire statique est un fichier, YAML ou INI, qui déclare :
 3. des **variables de groupe**, qui valent pour chaque hôte du groupe et
    descendent du parent vers les hôtes de ses enfants.
 
-Les adresses des VMs changent à chaque provisionnement : l'inventaire n'en
-contient aucune. La connexion passe par le `ssh_config` généré par dsoxlab,
+L'inventaire ne contient aucune adresse IP. dsoxlab donne à chaque VM une
+adresse fixe, calculée d'après sa place dans la liste des machines du
+catalogue : elle ne change pas quand la VM est recréée, mais elle change si
+cette liste change. L'adresse appartient donc à l'infrastructure, pas à votre
+inventaire, qui ne connaît que les noms. La connexion passe par le `ssh_config` généré par dsoxlab,
 donné à Ansible par `ansible_ssh_common_args`, avec le compte de service
 **`ansible`**. Ce bloc de connexion est le même dans les exercices et dans le
 challenge.
