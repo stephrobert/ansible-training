@@ -70,10 +70,19 @@ the same VM and the same disk, it is the one that resets the disk.
     device: /dev/vdb
     number: 2
     state: present
+    label: gpt
     part_start: "50%"
     part_end: "100%"
     name: "lvm"
 ```
+
+Keep `label: gpt` on **every** task of the module, not only on the first one.
+Without it, the module defaults to `msdos`. Since the disk is GPT, it creates a
+new empty `msdos` table: the partition from exercise 1 is gone, and the task
+still reports `changed` with no error.
+
+**Check**: `parted -s /dev/vdb print` still shows `Partition Table: gpt`, with
+partitions `1` (`data`) and `2` (`lvm`).
 
 ## 📚 Exercise 3 — Inspect without modifying
 
