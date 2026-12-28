@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-27 18:29:30",
+  "genere_le": "2026-12-28 10:05:49",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1236,10 +1236,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 29.8,
+      "duree_s": 41.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "modules-rhel-selinux": {
       "id": "modules-rhel-selinux",
