@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-28 21:45:16",
+  "genere_le": "2026-12-28 22:15:46",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -80,7 +80,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 31.9,
+      "duree_s": 31.7,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
@@ -597,7 +597,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 7.4,
+      "duree_s": 9.5,
       "traces": [
         "retiré : labs/galaxy/ansible-galaxy-cli/challenge/build/collections/acme/tools/README.md",
         "retiré : labs/galaxy/ansible-galaxy-cli/challenge/build/collections/acme/tools/galaxy.yml",
@@ -628,7 +628,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 4.3,
+      "duree_s": 4.9,
       "traces": [
         "retiré : labs/galaxy/auditer-role-existant/challenge/audit.yml"
       ],
@@ -1368,7 +1368,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 34.0,
+      "duree_s": 34.6,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
@@ -1380,7 +1380,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 81.8,
+      "duree_s": 82.2,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
@@ -1562,7 +1562,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 6.3,
+      "duree_s": 6.1,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
@@ -1574,7 +1574,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 147.8,
+      "duree_s": 143.0,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
