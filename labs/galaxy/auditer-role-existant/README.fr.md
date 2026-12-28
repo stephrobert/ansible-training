@@ -34,8 +34,9 @@ arbitraire** qui tournera root sur vos machines.
 ## 🔧 Préparation
 
 Le rôle d'exemple, `geerlingguy.docker`, s'installe depuis son dépôt Git, au
-commit de sa version 8.0.1, jamais depuis Galaxy : le serveur public a été
-compromis en décembre 2026.
+commit de sa version 8.0.1, jamais depuis Galaxy : le serveur public a subi
+un incident de sécurité en décembre 2026, et rien ne garantit le contenu qu'il
+sert.
 
 ```bash
 ansible-galaxy role install \

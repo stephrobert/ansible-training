@@ -1,7 +1,8 @@
 # ansible-galaxy : fiche de commandes
 
 Toutes ces commandes travaillent sur le disque, sans serveur Galaxy. Le serveur
-public a été compromis en décembre 2026 : n'installez rien par son nom.
+public a subi un incident de sécurité en décembre 2026, et rien ne garantit le
+contenu qu'il sert : n'installez rien par son nom.
 
 ## Créer
 

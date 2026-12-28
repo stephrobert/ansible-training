@@ -6,7 +6,8 @@
 # les modules de cette collection. Sans elle, le create meurt sur
 # « couldn't resolve module containers.podman.podman_container ».
 #
-# Sources Git seulement, jamais Galaxy (compromis en décembre 2026) : chaque
+# Sources Git seulement, jamais Galaxy (incident de sécurité en décembre 2026,
+# rien ne garantit le contenu qu'il sert) : chaque
 # collection est épinglée sur le commit exact de sa version, ce qui garde
 # aussi le test vert d'un jour à l'autre. molecule.yml passe `no-deps: true`,
 # donc les dépendances s'écrivent ici à la main.

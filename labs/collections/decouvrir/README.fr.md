@@ -26,8 +26,8 @@ module appelé par son nom court.
 
 Ce lab explore des collections **déjà installées** : où elles sont, ce
 qu'elles déclarent, comment elles sont rangées, et comment retrouver un module.
-Il n'installe rien depuis Galaxy : le serveur public a été compromis en
-décembre 2026
+Il n'installe rien depuis Galaxy : le serveur public a subi un incident de
+sécurité en décembre 2026, et rien ne garantit le contenu qu'il sert
 ([le billet](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)).
 
 ## 🎯 Objectifs

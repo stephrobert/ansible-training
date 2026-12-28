@@ -25,7 +25,8 @@ called by its short name.
 
 This lab explores collections that are **already installed**: where they are,
 what they declare, how they are laid out, and how to find a module. It installs
-nothing from Galaxy: the public server was compromised in December 2026
+nothing from Galaxy: the public server suffered a security incident in
+December 2026, and nothing guarantees the content it serves
 ([the post](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)).
 
 ## 🎯 Objectives

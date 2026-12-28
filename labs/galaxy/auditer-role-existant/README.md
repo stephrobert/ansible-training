@@ -34,8 +34,9 @@ By the end of this lab, you will know how to:
 ## 🔧 Preparation
 
 The example role, `geerlingguy.docker`, is installed from its Git repository,
-at the commit of its 8.0.1 release, never from Galaxy: the public server was
-compromised in December 2026.
+at the commit of its 8.0.1 release, never from Galaxy: the public server suffered
+a security incident in December 2026, and nothing guarantees the content it
+serves.
 
 ```bash
 ansible-galaxy role install \
