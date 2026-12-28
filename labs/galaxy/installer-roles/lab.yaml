@@ -1,7 +1,7 @@
 ---
 id: galaxy-installer-roles
-title: "Install roles and collections from Galaxy or Git"
-description: "Write a requirements.yml mixing Galaxy roles, Git sources and collections, pin every version and vendor a role into the project for reproducible installs."
+title: "Install roles and collections from Git, by commit"
+description: "Write a requirements.yml with roles and collections pulled from Git, pin each one to a commit, choose role names and install with --no-deps, never from Galaxy."
 section: galaxy
 level: l2
 difficulty: intermediate

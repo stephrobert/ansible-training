@@ -1,4 +1,4 @@
 ---
 id: galaxy-installer-roles
-title: "Installer rôles et collections depuis Galaxy ou Git"
-description: "Écrire un requirements.yml mêlant rôles Galaxy, sources Git et collections, épingler chaque version et vendoriser un rôle pour un projet reproductible."
+title: "Installer rôles et collections depuis Git, au commit"
+description: "Écrire un requirements.yml avec des rôles et des collections tirés de Git, épingler chacun sur un commit, choisir le nom des rôles et installer avec --no-deps, jamais depuis Galaxy."
