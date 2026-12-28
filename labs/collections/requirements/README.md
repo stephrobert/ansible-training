@@ -53,15 +53,22 @@ mixes your collections with the ones in your home.
 
 ## 📚 Exercise 1: where `ansible-galaxy` looks by default
 
-```bash
-ansible-config dump | grep GALAXY_SERVER
-```
+`ansible-config dump` prints every setting. Save its output to a file, then
+search it for the server lines:
 
-Output:
+```bash
+ansible-config dump > config.txt
+grep GALAXY_SERVER config.txt
+```
 
 ```text
 GALAXY_SERVER(default) = https://galaxy.ansible.com
+GALAXY_SERVER_LIST(default) = None
+GALAXY_SERVER_TIMEOUT(default) = 60
+GALAXY_SERVERS:
 ```
+
+`(default)` marks a value nobody has changed.
 
 An entry without `type` therefore goes to public Galaxy:
 
@@ -74,6 +81,15 @@ collections:
 **Your turn.** Without running any install, answer: does a `3.3.0` version
 declared this way guarantee you will get the same files a month from now? Who
 decides what is inside the archive you download?
+
+<details><summary>Answer</summary>
+
+No. The `3.3.0` number names whatever the server serves under that name, and
+the server decides what is inside the archive. Nothing in the file pins the
+files you get. A commit, on the other hand, names a precise content: that is
+what the rest of the lab is about.
+
+</details>
 
 ## 📚 Exercise 2: find the commit of a version
 
@@ -148,6 +164,41 @@ reinstalled? Look at the `Cloning into` and `was installed successfully` lines.
 Yes: a Git source is cloned and reinstalled on every run. `ansible-galaxy` does
 not compare the requested commit with what is already on disk. In a playbook,
 you will need a `creates:` so the task does not redo the work.
+
+</details>
+
+**Your turn.** Write `installer.yml`, a playbook that runs this install only
+when the collection is not there yet:
+
+```yaml
+---
+- name: Install the project's collections
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Install from requirements.yml
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install -r requirements.yml -p collections --no-deps
+        creates: collections/ansible_collections/community/crypto
+```
+
+Delete `collections/`, then run it twice in a row with
+`ansible-playbook -i localhost, -c local installer.yml`. What does the
+`PLAY RECAP` line say each time?
+
+<details><summary>Answer</summary>
+
+```text
+localhost                  : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+```text
+localhost                  : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+On the second run, the folder named by `creates:` exists: the command is not
+run, and the task changes nothing. The trade-off: changing the commit in
+`requirements.yml` reinstalls nothing as long as that folder exists.
 
 </details>
 
@@ -238,7 +289,8 @@ moves to its own Git repository and is pinned by commit, like the others.
 ## 📚 Exercise 6: where Ansible looks for collections
 
 ```bash
-ansible-doc -t module community.crypto.openssh_keypair | head -3
+ansible-doc -t module community.crypto.openssh_keypair > doc.txt
+head -3 doc.txt
 ```
 
 The first line gives the module's path: it is under

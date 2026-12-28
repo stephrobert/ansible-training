@@ -57,6 +57,15 @@ server gives it for version `2.8.0`.
 archive? What do you check on your side before running it on your servers with
 `become: true`?
 
+<details><summary>Answer</summary>
+
+The Galaxy server decides, and for the same version it can serve a different
+archive from one day to the next: nothing in the file pins its content. On your
+side, you can only check what you have pinned. Hence the rest of the lab: a Git
+source, at a commit, that you read before installing it.
+
+</details>
+
 ## 📚 Exercise 2: find the commit of a version
 
 geerlingguy's roles live in repositories named `ansible-role-<name>`.
@@ -220,6 +229,17 @@ nothing gets installed unless it is written in `requirements.yml`.
 
 **Your turn.** Why do you still need to read each role's `meta/main.yml` before
 installing with `--no-deps`?
+
+<details><summary>Answer</summary>
+
+`--no-deps` does not install the dependencies, but the role still needs them to
+work. A declared dependency that is missing makes the playbook fail
+before its first task, with exit code 1:
+`[ERROR]: The role 'acme.base' was not found in: …`.
+So you spot it in `meta/main.yml`, audit it, then add it yourself to
+`requirements.yml`, from Git, at a commit.
+
+</details>
 
 ## 📚 Exercise 7: one file, two lists
 

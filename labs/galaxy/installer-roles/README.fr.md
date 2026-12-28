@@ -57,6 +57,15 @@ serveur lui donne pour la version `2.8.0`.
 vérifiez-vous, de votre côté, avant de l'exécuter sur vos serveurs avec
 `become: true` ?
 
+<details><summary>Réponse</summary>
+
+Le serveur Galaxy décide, et pour une même version il peut servir une archive
+différente d'un jour à l'autre : rien dans le fichier ne fixe son contenu. De
+votre côté, vous ne pouvez contrôler que ce que vous avez épinglé. D'où la
+suite du lab : une source Git, au commit, que vous lisez avant de l'installer.
+
+</details>
+
 ## 📚 Exercice 2 : trouver le commit d'une version
 
 Les rôles de geerlingguy vivent dans des dépôts nommés `ansible-role-<nom>`.
@@ -220,6 +229,16 @@ empêche : rien n'est installé qui ne soit écrit dans `requirements.yml`.
 
 **À vous.** Pourquoi faut-il quand même lire `meta/main.yml` de chaque rôle
 avant d'installer avec `--no-deps` ?
+
+<details><summary>Réponse</summary>
+
+`--no-deps` n'installe pas les dépendances, mais le rôle en a toujours besoin
+pour fonctionner. Une dépendance déclarée et absente fait échouer le playbook
+avant sa première tâche, avec le code 1 :
+`[ERROR]: The role 'acme.base' was not found in: …`. Il faut donc la repérer dans `meta/main.yml`, l'auditer, puis
+l'ajouter vous-même à `requirements.yml`, depuis Git, au commit.
+
+</details>
 
 ## 📚 Exercice 7 : un fichier, deux listes
 
