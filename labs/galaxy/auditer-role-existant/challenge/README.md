@@ -2,7 +2,7 @@
 
 ## The situation
 
-A developer wants a Galaxy role added to the project by Friday. It has plenty of
+A developer wants a third-party role added to the project by Friday. It has plenty of
 stars, so the discussion is treated as settled. It is not. That role is arbitrary
 code that will run with **`become: true`** on every production server you own,
 and nobody in the room has opened it. Stars measure popularity, not whether the
@@ -88,5 +88,5 @@ dsoxlab clean galaxy-auditer-role-existant
 - Run `ansible-lint --profile production vendor/thirdparty_backup/`:
   how many of your findings does it catch on its own? Which ones
   escape it (the secret, the http URL)?
-- Audit a real Galaxy role with the same grid and compare.
+- Audit a real role, pulled from its Git repository, with the same grid and compare.
 - Turn the grid into a PR template for your internal reviews.

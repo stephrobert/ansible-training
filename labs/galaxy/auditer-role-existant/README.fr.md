@@ -7,7 +7,7 @@
 
 🔗 [**Auditer un rôle Ansible tiers**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/auditer-role-existant/)
 
-Avant d'adopter un rôle Galaxy ou GitHub dans votre projet (et donc de
+Avant d'adopter un rôle tiers dans votre projet (et donc de
 **l'exécuter avec `become: true`** sur vos serveurs production), passez-le
 au crible d'une **checklist d'audit**. Les rôles tiers sont du **code
 arbitraire** qui tournera root sur vos machines.
@@ -33,11 +33,20 @@ arbitraire** qui tournera root sur vos machines.
 
 ## 🔧 Préparation
 
+Le rôle d'exemple, `geerlingguy.docker`, s'installe depuis son dépôt Git, au
+commit de sa version 8.0.1, jamais depuis Galaxy : le serveur public a été
+compromis en décembre 2026.
+
 ```bash
-# Pour les exemples : installer un rôle Galaxy célèbre
-ansible-galaxy role install geerlingguy.docker
-ls ~/.ansible/roles/geerlingguy.docker/
+ansible-galaxy role install \
+  git+https://github.com/geerlingguy/ansible-role-docker.git,5daab495728fb2b6fa35613039bd26b4034cf414,geerlingguy.docker \
+  -p ~/audit-roles --no-deps
+ls ~/audit-roles/geerlingguy.docker/
 ```
+
+`--no-deps` n'installe aucune dépendance : celles du rôle se lisent dans
+`meta/main.yml` (ici `dependencies: []`) et s'auditent une par une. À la fin du
+lab : `rm -rf ~/audit-roles`.
 
 ## ⚙️ Arborescence
 
@@ -68,10 +77,10 @@ La checklist couvre **6 sections** :
 ## 📚 Exercice 2 — Audit pratique de `geerlingguy.docker`
 
 ```bash
-cd ~/.ansible/roles/geerlingguy.docker/
+cd ~/audit-roles/geerlingguy.docker/
 
-# Vérifier date dernier commit
-git log -1 --format="%cd" 2>/dev/null || stat -c '%y' meta/main.yml
+# Date du dernier commit : le rôle installé n'a pas de dossier .git,
+# elle se lit sur la page du dépôt (onglet Commits) ou dans un clone.
 
 # Vérifier FQCN (chercher les non-FQCN)
 grep -rE "^\s*-\s*(dnf|apt|copy|template|file|service):" tasks/
@@ -83,8 +92,8 @@ ls meta/argument_specs.yml 2>/dev/null
 ls molecule/default/molecule.yml 2>/dev/null
 ```
 
-🔍 **Observation** : `geerlingguy.docker` est un rôle de **référence
-Galaxy** — il devrait passer la plupart des checkpoints.
+🔍 **Observation** : `geerlingguy.docker` est un rôle **très
+utilisé** — il devrait passer la plupart des checkpoints.
 
 ## 📚 Exercice 3 — Détecter les red flags classiques
 
