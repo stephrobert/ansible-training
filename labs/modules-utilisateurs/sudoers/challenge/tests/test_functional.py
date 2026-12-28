@@ -71,11 +71,11 @@ def test_alice_full_sudo(host):
     )
     assert "NOPASSWD" not in content, message(
         en="alice's rule carries NOPASSWD, which the mission does not ask for. "
-           "That is nopassword: false, the module's default, and it is the "
-           "whole difference with the ops-team rule.",
+           "Write nopassword: false explicitly: the module's default is "
+           "true. It is the whole difference with the ops-team rule.",
         fr="La règle d'alice porte NOPASSWD, que la mission ne demande pas. "
-           "C'est nopassword: false, le défaut du module, et c'est toute la "
-           "différence avec la règle d'ops-team.",
+           "Écrivez nopassword: false explicitement : le défaut du module "
+           "est true. C'est toute la différence avec la règle d'ops-team.",
     )
 
 
