@@ -13,7 +13,7 @@ passage. Une suite verte incapable d'échouer n'est qu'une décoration.
 Votre mission, depuis le répertoire du projet :
 
 1. Préconditionner l'instance avant l'application du rôle, pour que le test
-   parte de l'état d'un vrai serveur, et déclarer les dépendances Galaxy du
+   parte de l'état d'un vrai serveur, et déclarer les collections dont dépend le
    scénario au lieu de compter sur ce qui traîne déjà installé.
 2. Donner à chaque instance ses propres variables, pour que le scénario cesse de
    supposer que toutes les plateformes se ressemblent.
@@ -41,8 +41,8 @@ est à écrire :
 | Élément | Attente |
 | --- | --- |
 | `molecule/default/prepare.yml` | à créer : installer et démarrer firewalld, dont le rôle a besoin, et installer `iproute`, qui fournit `ss` à `verify.yml`. L'image n'a ni l'un ni l'autre |
-| `molecule/default/requirements.yml` | à créer : les collections dont le scénario dépend, `ansible.posix` pour le rôle et `containers.podman` pour `create.yml`, chacune avec une contrainte de version |
-| `molecule.yml` : `dependency` | `options.requirements-file` pointe vers votre `requirements.yml` |
+| `molecule/default/requirements.yml` | à créer : les collections dont le scénario dépend, `ansible.posix` pour le rôle et `containers.podman` pour `create.yml`, chacune depuis son dépôt Git (`type: git`) et épinglée sur un commit complet |
+| `molecule.yml` : `dependency` | `options.requirements-file` pointe vers votre `requirements.yml`, et `options.no-deps` vaut `true` |
 | `molecule.yml` : `host_vars` | `webserver_listen_port: 8080` pour l'instance `instance-alma10` |
 | `molecule.yml` : `test_sequence` | une séquence sous `scenario:` qui contient au moins `prepare`, `converge`, `idempotence` et `verify` |
 | `molecule.yml` : callbacks | `callbacks_enabled` avec `profile_tasks` et `timer`, et un `result_format` |
@@ -72,8 +72,8 @@ Puis faites valider le lab :
 dsoxlab check molecule-installation-config
 ```
 
-La validation lit vos fichiers sans créer d'instance : `requirements.yml` avec
-des versions, `prepare.yml` non vide, `requirements-file`, le port 8080 dans
+La validation lit vos fichiers sans créer d'instance : `requirements.yml` en
+Git sur des commits, `no-deps`, `prepare.yml` non vide, `requirements-file`, le port 8080 dans
 `host_vars`, la séquence et les callbacks. Elle lance ensuite
 `molecule syntax`. C'est `molecule test` qui prouve que le scénario
 fonctionne vraiment.

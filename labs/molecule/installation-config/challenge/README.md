@@ -13,7 +13,7 @@ A green suite that cannot fail is decoration.
 Your mission, from the project directory:
 
 1. Pre-condition the instance before the role runs, so the test starts from the
-   state a real host would be in, and declare the Galaxy dependencies the
+   state a real host would be in, and declare the collections the
    scenario needs instead of relying on what happens to be installed.
 2. Give each instance its own variables, so the scenario stops assuming every
    platform is identical.
@@ -40,8 +40,8 @@ is yours to write:
 | Item | Expectation |
 | --- | --- |
 | `molecule/default/prepare.yml` | to create: install and start firewalld, which the role needs, and install `iproute`, which gives `verify.yml` the `ss` command. The image has neither |
-| `molecule/default/requirements.yml` | to create: the collections the scenario depends on, `ansible.posix` for the role and `containers.podman` for `create.yml`, each with a version constraint |
-| `molecule.yml`: `dependency` | `options.requirements-file` points to your `requirements.yml` |
+| `molecule/default/requirements.yml` | to create: the collections the scenario depends on, `ansible.posix` for the role and `containers.podman` for `create.yml`, each from its Git repository (`type: git`) and pinned to a full commit |
+| `molecule.yml`: `dependency` | `options.requirements-file` points to your `requirements.yml`, and `options.no-deps` is `true` |
 | `molecule.yml`: `host_vars` | `webserver_listen_port: 8080` for the `instance-alma10` instance |
 | `molecule.yml`: `test_sequence` | a sequence under `scenario:` that holds at least `prepare`, `converge`, `idempotence` and `verify` |
 | `molecule.yml`: callbacks | `callbacks_enabled` with `profile_tasks` and `timer`, and a `result_format` |
@@ -72,7 +72,7 @@ dsoxlab check molecule-installation-config
 ```
 
 The check reads your files without creating an instance: `requirements.yml`
-with versions, a non-empty `prepare.yml`, `requirements-file`, port 8080 in
+in Git on commits, `no-deps`, a non-empty `prepare.yml`, `requirements-file`, port 8080 in
 `host_vars`, the sequence and the callbacks. It then runs
 `molecule syntax`. `molecule test` is what proves the scenario really works.
 
