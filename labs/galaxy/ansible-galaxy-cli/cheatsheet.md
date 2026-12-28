@@ -1,76 +1,48 @@
-# ansible-galaxy CLI — cheatsheet 2026
+# ansible-galaxy : fiche de commandes
 
-Commandes essentielles à connaître pour le RHCE EX294 et au quotidien.
+Toutes ces commandes travaillent sur le disque, sans serveur Galaxy. Le serveur
+public a été compromis en décembre 2026 : n'installez rien par son nom.
 
-## Initialisation
+## Créer
 
 ```bash
-# Créer un rôle vide avec la structure standard
-ansible-galaxy role init nginx
+# Squelette d'un rôle, dans roles/
+ansible-galaxy role init nginx --init-path roles
 
-# Créer dans un dossier spécifique
-ansible-galaxy role init --init-path roles/ nginx
-
-# Créer une collection
-ansible-galaxy collection init stephrobert.networking
+# Squelette d'une collection, dans collections/<namespace>/<nom>/
+ansible-galaxy collection init monorg.outils --init-path collections
 ```
 
-## Recherche
+## Construire
 
 ```bash
-# Rechercher un rôle sur Galaxy
-ansible-galaxy search nginx --author geerlingguy
-
-# Info détaillée d'un rôle
-ansible-galaxy info geerlingguy.nginx
+# Archive <namespace>-<nom>-<version>.tar.gz dans dist/
+ansible-galaxy collection build collections/monorg/outils --output-path dist
 ```
 
-## Installation
+## Installer sans serveur
 
 ```bash
-# Rôle depuis Galaxy
-ansible-galaxy role install geerlingguy.nginx
+# Une collection depuis son archive
+ansible-galaxy collection install dist/monorg-outils-1.0.0.tar.gz -p installees --no-deps
 
-# Rôle depuis Git (avec branche/tag)
-ansible-galaxy role install git+https://github.com/geerlingguy/ansible-role-nginx.git,master
-
-# Depuis requirements.yml
-ansible-galaxy role install -r requirements.yml
-ansible-galaxy collection install -r requirements.yml
+# Rôles et collections depuis Git, au commit (voir collections/requirements
+# et galaxy/installer-roles)
+ansible-galaxy role install -r requirements.yml -p roles --no-deps
+ansible-galaxy collection install -r requirements.yml -p collections --no-deps
 ```
 
-## Listing
+## Lister et retirer
 
 ```bash
-# Lister tous les rôles installés
 ansible-galaxy role list
-
-# Lister les collections installées
-ansible-galaxy collection list
-
-# Filtrer par namespace
-ansible-galaxy collection list community.general
+ansible-galaxy collection list -p installees
+ansible-galaxy role remove nginx
 ```
 
-## Suppression
+## Vérifier
 
 ```bash
-ansible-galaxy role remove geerlingguy.nginx
-```
-
-## Publication
-
-```bash
-# Build une collection (génère .tar.gz)
-ansible-galaxy collection build
-
-# Publier sur Galaxy avec un token API
-ansible-galaxy collection publish stephrobert-networking-1.0.0.tar.gz --api-key=$GALAXY_TOKEN
-```
-
-## Vérification
-
-```bash
-# Vérifier l'intégrité d'une collection installée vs Galaxy
-ansible-galaxy collection verify community.general
+# Les fichiers installés correspondent-ils à leur manifeste ?
+ansible-galaxy collection verify --offline monorg.outils -p installees
 ```

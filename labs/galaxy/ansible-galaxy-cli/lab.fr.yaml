@@ -1,4 +1,4 @@
 ---
 id: galaxy-ansible-galaxy-cli
-title: "CLI ansible-galaxy : init, install, list, build, publish"
-description: "Initialiser un rôle et une collection, installer depuis Galaxy ou Git, lister l'existant, builder un tarball et publier avec un token API."
+title: "CLI ansible-galaxy : init, build, install, list, sans Galaxy"
+description: "Initialiser un rôle et une collection, construire l'archive de la collection, l'installer depuis cette archive avec --no-deps, la lister et la vérifier hors ligne, sans parler à aucun serveur Galaxy."

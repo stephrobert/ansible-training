@@ -445,7 +445,7 @@ GitHub Actions and GitLab CI pipelines for roles and collections.
 
 The ansible-galaxy CLI, requirements.yml, auditing third-party roles, versioning and publishing.
 
-- [`galaxy-ansible-galaxy-cli`](./labs/galaxy/ansible-galaxy-cli/): ansible-galaxy CLI: init, install, list, build, publish
+- [`galaxy-ansible-galaxy-cli`](./labs/galaxy/ansible-galaxy-cli/): ansible-galaxy CLI: init, build, install, list, without Galaxy
 - [`galaxy-installer-roles`](./labs/galaxy/installer-roles/): Install roles and collections from Git, by commit
 - [`galaxy-auditer-role-existant`](./labs/galaxy/auditer-role-existant/): Audit a Galaxy role before adopting it
 - [`galaxy-versionner-publier`](./labs/galaxy/versionner-publier/): Version and publish a role: semver, Git tags, Galaxy

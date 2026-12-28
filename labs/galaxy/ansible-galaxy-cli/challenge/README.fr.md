@@ -12,10 +12,10 @@ peut plus être « demande sur le chat ».
 Votre mission, depuis le répertoire du projet :
 
 1. Produire la référence de l'équipe pour la CLI : **générer** un rôle et une
-   collection, **installer** depuis Galaxy et depuis Git, **lister** ce qui est
-   réellement présent en local.
-2. Couvrir le chemin de publication de bout en bout : **builder** le tarball, le
-   **publier** avec un token API, et **vérifier** l'intégrité de ce qui redescend.
+   collection, **construire** l'archive de la collection, l'**installer**
+   depuis cette archive et **lister** ce qui est réellement présent en local.
+2. Ne parler à aucun serveur Galaxy : le serveur public a été compromis en
+   décembre 2026, et tout ce chemin se fait sur le disque.
 3. Pour chaque commande, préciser où elle écrit : c'est là qu'est le piège, rôles
    et collections n'atterrissent pas au même endroit.
 4. Confronter votre référence au binaire réel plutôt qu'à vos souvenirs.
@@ -27,7 +27,7 @@ https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ans
 
 ### ✅ Mission
 
-Fini la lecture de cheatsheet : vous écrivez un script
+Fini la lecture de fiche : vous écrivez un script
 `challenge/solution.sh` qui **exécute** les commandes `ansible-galaxy`,
 et pytest **lance votre script** puis vérifie les effets sur le disque.
 Tout se passe hors ligne (scaffolding, build et install depuis une archive
@@ -79,8 +79,8 @@ dsoxlab clean galaxy-ansible-galaxy-cli
 
 ### 💡 Pour aller plus loin
 
-- `ansible-galaxy collection verify` : comparer une collection installée à
-  sa source Galaxy (nécessite le réseau).
+- `ansible-galaxy collection verify --offline` : contrôler que les fichiers
+  installés correspondent à leur manifeste.
 - `ANSIBLE_COLLECTIONS_PATH` : faire pointer Ansible vers votre dossier
   d'installation custom.
 - `ansible-galaxy collection list --format json` : sortie parsable en CI.
