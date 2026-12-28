@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-28 10:05:49",
+  "genere_le": "2026-12-28 21:14:46",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -80,10 +80,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 30.5,
+      "duree_s": 31.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "collections-migration-role": {
       "id": "collections-migration-role",
@@ -120,11 +120,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "8/8",
-      "duree_s": 34.8,
+      "tests": "10/10",
+      "duree_s": 43.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "decouvrir-configuration-ansible": {
       "id": "decouvrir-configuration-ansible",
@@ -597,7 +597,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 7.6,
+      "duree_s": 7.4,
       "traces": [
         "retiré : labs/galaxy/ansible-galaxy-cli/challenge/build/collections/acme/tools/README.md",
         "retiré : labs/galaxy/ansible-galaxy-cli/challenge/build/collections/acme/tools/galaxy.yml",
@@ -619,7 +619,7 @@
         "retiré : labs/galaxy/ansible-galaxy-cli/challenge/build/roles/demo_web/vars/main.yml"
       ],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "galaxy-auditer-role-existant": {
       "id": "galaxy-auditer-role-existant",
@@ -628,12 +628,12 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 4.5,
+      "duree_s": 4.3,
       "traces": [
         "retiré : labs/galaxy/auditer-role-existant/challenge/audit.yml"
       ],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "galaxy-installer-roles": {
       "id": "galaxy-installer-roles",
@@ -641,10 +641,9 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "7/7",
-      "duree_s": 15.1,
+      "tests": "8/8",
+      "duree_s": 10.5,
       "traces": [
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible.posix-1.6.2.info/GALAXY.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.ansible-lint",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/README.md",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/azure-pipelines.yml",
@@ -658,7 +657,7 @@
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/templates/coverage.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/templates/matrix.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/templates/test.yml",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.github/BOTMETA.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.github/workflows/certification.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.gitignore",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/CHANGELOG.rst",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/COPYING",
@@ -683,7 +682,6 @@
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/callback/jsonl.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/callback/profile_roles.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/callback/profile_tasks.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/callback/skippy.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/callback/timer.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/module_utils/__init__.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/plugins/module_utils/_respawn.py",
@@ -725,6 +723,11 @@
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/files/existing_authorized_keys",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/meta/main.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_mode.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_path.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_permissions.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_symlink.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_symlink_cleanup.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/check_symlink_setup.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/comments.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/main.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/authorized_key/tasks/multiple_keys.yml",
@@ -775,28 +778,21 @@
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/sysctl/files/sysctl.conf",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/sysctl/meta/main.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/integration/targets/sysctl/tasks/main.yml",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.14.txt",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.15.txt",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.16.txt",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.17.txt",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.18.txt",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.19.txt",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.20.txt",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.21.txt",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/sanity/ignore-2.22.txt",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/__init__.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/compat/__init__.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/compat/builtins.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/compat/mock.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/compat/unittest.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/__init__.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/loader.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/path.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/procenv.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/vault_helper.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/mock/yaml_helper.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/modules/__init__.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/modules/conftest.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/modules/system/__init__.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/modules/system/test_mount.py",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/modules/utils.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/plugins/__init__.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/plugins/action/__init__.py",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/tests/unit/plugins/action/fixtures/__init__.py",
@@ -920,14 +916,15 @@
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/templates/clock.j2",
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/templates/ntp.conf.j2",
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Archlinux.yml",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Debian-12.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Debian-11.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Debian.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/FreeBSD.yml",
         "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/RedHat.yml",
-        "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Suse.yml"
+        "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Suse.yml",
+        "retiré : labs/galaxy/installer-roles/challenge/deps/roles/geerlingguy.ntp/vars/Ubuntu-24.04.yml"
       ],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "galaxy-versionner-publier": {
       "id": "galaxy-versionner-publier",
@@ -1371,10 +1368,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 63.2,
+      "duree_s": 34.0,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-28"
     },
     "molecule-tdd-cycle": {
       "id": "molecule-tdd-cycle",
@@ -1383,10 +1380,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 69.3,
+      "duree_s": 81.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     "pratiques-ansible-pull-gitops": {
       "id": "pratiques-ansible-pull-gitops",
@@ -1565,10 +1562,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 11.4,
+      "duree_s": 6.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     "tests-tox-multiversion": {
       "id": "tests-tox-multiversion",
@@ -1577,10 +1574,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 129.8,
+      "duree_s": 147.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     "troubleshooting-debugger": {
       "id": "troubleshooting-debugger",
