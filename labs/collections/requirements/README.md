@@ -20,7 +20,8 @@ each collection, it says **where it comes from** (the `type` field) and **which
 exact version** to install (the `version` field).
 
 Without `type`, `ansible-galaxy` downloads the collection from the public Galaxy
-server. This lab never uses it: Galaxy was compromised in December 2026
+server. This lab never uses it: Galaxy suffered a security incident in December
+2026, and nothing guarantees the content it serves
 ([the post](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)).
 Here, every collection comes from its publisher's Git repository, pinned to a
 **commit**. A commit names one exact content: change a single file and its

@@ -6,7 +6,8 @@ challenge/deps/. Les tests contrôlent le manifeste ET l'état du disque après
 installation ; ils n'ont pas besoin du réseau (c'est l'installation, faite par
 l'apprenant, qui en a besoin).
 
-Galaxy a été compromis en décembre 2026 : aucune entrée ne doit en venir.
+Galaxy a subi un incident de sécurité en décembre 2026, et rien ne garantit le
+contenu qu'il sert : aucune entrée ne doit en venir.
 """
 
 import json

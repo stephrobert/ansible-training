@@ -1,5 +1,6 @@
 """Tests du challenge requirements.yml : sources multiples, aucune depuis Galaxy."""
 
+import json
 import re
 from pathlib import Path
 
@@ -100,7 +101,8 @@ def _nature(entry):
 def test_aucune_collection_ne_vient_de_galaxy():
     """Aucune entrée ne part sur Galaxy, le serveur public par défaut.
 
-    Galaxy a été compromis en décembre 2026 : un FQCN nu (`community.general`)
+    Galaxy a subi un incident de sécurité en décembre 2026, et rien ne garantit
+    le contenu qu'il sert : un FQCN nu (`community.general`)
     ou une entrée sans `type:` est résolu sur galaxy.ansible.com. Le projet ne
     tire ses collections que de sources qu'il désigne lui-même.
     """
@@ -150,24 +152,69 @@ def test_every_git_source_is_pinned_to_a_commit():
     )
 
 
+def _commandes_d_installation(noeud):
+    """Les commandes `collection install` du playbook, chacune sur une ligne.
+
+    Une commande s'écrit en une chaîne (`cmd:`, `ansible.builtin.command: ...`)
+    ou en liste d'arguments (`argv:`). Une liste de chaînes est donc lue aussi
+    comme une seule commande : sinon une tâche juste, écrite avec `argv:`, serait
+    refusée, aucun de ses éléments ne contenant à lui seul « collection install ».
+    """
+    trouvees = []
+
+    def parcourir(n):
+        if isinstance(n, str):
+            trouvees.append(" ".join(n.split()))
+        elif isinstance(n, dict):
+            for valeur in n.values():
+                parcourir(valeur)
+        elif isinstance(n, list):
+            if n and all(isinstance(v, str) for v in n):
+                trouvees.append(" ".join(" ".join(v.split()) for v in n))
+            for valeur in n:
+                parcourir(valeur)
+
+    parcourir(noeud)
+    vues = [c for c in trouvees if "collection install" in c]
+    # Une liste argv produit la commande entière ; ses morceaux isolés, eux,
+    # ne contiennent jamais « collection install » : pas de doublon.
+    return vues
+
+
+def _dependances_manquantes(racine):
+    """Pour chaque collection installée sous `racine`, ses dépendances absentes.
+
+    Rend une liste de « collection -> dépendance ». Avec `--no-deps`,
+    ansible-galaxy n'installe aucune dépendance : celles que déclare le
+    MANIFEST.json de chaque collection doivent figurer dans requirements.yml.
+    """
+    installees = {
+        f"{ns.name}.{col.name}": col
+        for ns in racine.iterdir()
+        if ns.is_dir()
+        for col in ns.iterdir()
+        if col.is_dir()
+    }
+    manquantes = []
+    for nom, dossier in sorted(installees.items()):
+        manifeste = dossier / "MANIFEST.json"
+        if not manifeste.is_file():
+            continue
+        infos = json.loads(manifeste.read_text(encoding="utf-8")).get("collection_info", {})
+        for dependance in sorted((infos.get("dependencies") or {}).keys()):
+            if dependance not in installees:
+                manquantes.append(f"{nom} -> {dependance}")
+    return manquantes
+
+
 def test_install_runs_with_no_deps():
     """L'installation passe `--no-deps`.
 
     Sans lui, ansible-galaxy résout les dépendances d'une collection Git sur
     Galaxy, et le manifeste tout en Git ne protège plus de rien.
     """
-    def chaines(noeud):
-        if isinstance(noeud, str):
-            yield " ".join(noeud.split())
-        elif isinstance(noeud, dict):
-            for valeur in noeud.values():
-                yield from chaines(valeur)
-        elif isinstance(noeud, list):
-            for valeur in noeud:
-                yield from chaines(valeur)
-
     playbook = yaml.safe_load(lab_solution_text(__file__)) or []
-    lignes = [c for c in chaines(playbook) if "collection install" in c]
+    lignes = _commandes_d_installation(playbook)
     assert lignes and all("--no-deps" in ligne for ligne in lignes), message(
         en="solution.yml must install the collections with "
         "`ansible-galaxy collection install ... --no-deps`. Lines seen: "
@@ -223,6 +270,31 @@ def test_les_collections_sont_reellement_installees():
         fr=f"{len(installees)} collection(s) installée(s) dans {racine} "
         f"({', '.join(installees) or 'aucune'}), alors que l'énoncé en demande "
         "au moins 3, depuis au moins 2 natures de source (Git et une autre).",
+    )
+
+
+def test_les_dependances_declarees_sont_installees():
+    """Point 3 de l'énoncé : déclarer soi-même les dépendances.
+
+    `--no-deps` empêche ansible-galaxy d'aller chercher les dépendances sur
+    Galaxy, mais il ne les installe pas non plus. Une collection installée dont
+    une dépendance manque échouera au premier module qui s'en sert.
+    """
+    playbook, _ = lab_playbook(__file__)
+    racine = Path(playbook).parent.parent / "local_collections" / "ansible_collections"
+    assert racine.is_dir(), message(
+        en=f"{racine} does not exist: the collections were not installed.",
+        fr=f"{racine} est introuvable : les collections n'ont pas été installées.",
+    )
+    manquantes = _dependances_manquantes(racine)
+    assert not manquantes, message(
+        en="These collections declare a dependency that is not installed: "
+        f"{', '.join(manquantes)}. With --no-deps, every dependency listed in "
+        "a collection's MANIFEST.json must be declared in requirements.yml.",
+        fr="Ces collections déclarent une dépendance qui n'est pas installée : "
+        f"{', '.join(manquantes)}. Avec --no-deps, chaque dépendance écrite dans "
+        "le MANIFEST.json d'une collection doit être déclarée dans "
+        "requirements.yml.",
     )
 
 

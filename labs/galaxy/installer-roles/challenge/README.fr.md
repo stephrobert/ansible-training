@@ -4,7 +4,8 @@
 
 Le déploiement marchait en juillet et échoue aujourd'hui, sur le même commit.
 Rien n'a bougé dans le dépôt : les rôles sont installés par leur seul nom, donc
-téléchargés sur Galaxy, et ce serveur a servi des contenus compromis. Votre
+téléchargés sur Galaxy, qui a subi un incident de sécurité : rien ne garantit
+le contenu qu'il sert. Votre
 poste, le runner de CI et le collègue arrivé la semaine dernière n'exécutent pas
 forcément le même code.
 
