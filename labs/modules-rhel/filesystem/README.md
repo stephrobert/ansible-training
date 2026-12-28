@@ -2,8 +2,7 @@
 
 > ⚠️ **Destructive lab.** Operates on a **real disk**. Always on a **throwaway VM**.
 >
-> 💡 **Self-contained lab.** Prerequisite: `ansible-galaxy collection install
-> community.general ansible.posix`. The lab's `setup.yaml` partitions the
+> 💡 **Self-contained lab.** Prerequisite: `ansible-galaxy collection install -r requirements.yml --no-deps` (from the repository root). The lab's `setup.yaml` partitions the
 > secondary disk **`/dev/vdb`** of **db1.lab** into 2: `/dev/vdb1` (1 GiB)
 > and `/dev/vdb2` (the rest). Both are well above the **300 MiB**
 > that xfs requires.

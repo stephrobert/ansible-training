@@ -22,7 +22,7 @@ manage sudo rights idempotently, far safer than a `lineinfile:` on
 `/etc/sudoers` (a malformed file locks `sudo` for **all users**).
 
 This module belongs to the **`community.general`** collection: on Ansible Core
-2.20, you need `ansible-galaxy collection install community.general`.
+2.20, you need `ansible-galaxy collection install -r requirements.yml --no-deps` (from the repository root).
 
 Main options: **`name:`** (name of the file in `/etc/sudoers.d/`), **`user:`** or
 **`group:`**, **`commands:`**, **`nopassword: true`**, **`state:`**, **`runas:`**,
@@ -47,7 +47,7 @@ By the end of this lab, you will know how to:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install community.general
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -m 2>/dev/null; useradd bob -m 2>/dev/null; groupadd ops-team 2>/dev/null; true"
 ```

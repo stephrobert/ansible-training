@@ -1,4 +1,4 @@
-"""Tests pytest+testinfra pour le challenge lab 94 — requirements.yml multi-sources."""
+"""Tests du challenge requirements.yml : sources multiples, aucune depuis Galaxy."""
 
 import re
 from pathlib import Path
@@ -16,7 +16,6 @@ from conftest import (
 
 TARGET_HOST = "db1.lab"
 RESULT_FILE = "/tmp/lab94-collections.txt"
-FQCN_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def _requirements_collections():
@@ -79,63 +78,103 @@ def test_file_lists_at_least_three_collections(host):
     )
 
 
-def test_requirements_mixes_galaxy_and_git_sources():
-    """Le requirements.yml agrège bien une source Galaxy ET une source Git.
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 
-    Le fichier preuve sur l'hôte compte des collections, mais trois collections
-    Galaxy sans dépôt Git y passeraient — c'est l'anti-pattern même que le lab
-    combat. On exige donc, dans le requirements.yml, au moins une source Galaxy
-    (FQCN nu `namespace.name`) ET au moins une source Git (`type: git`,
-    `git+...` ou URL en `.git`).
+
+def _nature(entry):
+    """git, url, dir, file, ou galaxy : d'où ansible-galaxy tirerait l'entrée."""
+    if isinstance(entry, str):
+        name, typ = entry, ""
+    else:
+        name = str(entry.get("name", ""))
+        typ = str(entry.get("type", "")).lower()
+    if typ == "git" or name.startswith("git+") or name.endswith(".git"):
+        return "git"
+    if typ in ("url", "dir", "file", "subdirs"):
+        return typ
+    if name.startswith(("http://", "https://")):
+        return "url"
+    return "galaxy"
+
+
+def test_aucune_collection_ne_vient_de_galaxy():
+    """Aucune entrée ne part sur Galaxy, le serveur public par défaut.
+
+    Galaxy a été compromis en décembre 2026 : un FQCN nu (`community.general`)
+    ou une entrée sans `type:` est résolu sur galaxy.ansible.com. Le projet ne
+    tire ses collections que de sources qu'il désigne lui-même.
     """
     collections = _requirements_collections()
-    galaxy, git = [], []
-    for entry in collections:
-        if isinstance(entry, str):
-            name, typ = entry, ""
-        else:
-            name = str(entry.get("name", ""))
-            typ = str(entry.get("type", "")).lower()
-        if typ == "git" or name.startswith("git+") or name.endswith(".git"):
-            git.append(name)
-        elif "://" not in name and FQCN_RE.match(name):
-            galaxy.append(name)
-    assert galaxy, message(
-        en="requirements.yml must declare at least one Galaxy source (a bare "
-        f"namespace.name FQCN). Collections seen: {collections}",
-        fr="requirements.yml doit déclarer au moins une source Galaxy "
-        f"(FQCN nu namespace.name). Collections vues : {collections}",
-    )
-    assert git, message(
-        en="requirements.yml must declare at least one Git source (type: git, "
-        f"git+... or a .git URL) IN ADDITION to Galaxy. Collections seen: {collections}",
-        fr="requirements.yml doit déclarer au moins une source Git (type: git, "
-        f"git+... ou URL .git) EN PLUS de Galaxy. Collections vues : {collections}",
+    galaxy = [e for e in collections if _nature(e) == "galaxy"]
+    assert collections and not galaxy, message(
+        en="requirements.yml must not install anything from Galaxy: give each "
+        "collection its Git repository (type: git) or a local source "
+        f"(type: dir, file or url). Galaxy entries seen: {galaxy or collections}",
+        fr="requirements.yml ne doit rien installer depuis Galaxy : donnez à "
+        "chaque collection son dépôt Git (type: git) ou une source locale "
+        f"(type: dir, file ou url). Entrées Galaxy vues : {galaxy or collections}",
     )
 
 
-def test_requirements_pins_a_strict_version():
-    """Au moins un épinglage STRICT de version (semver `X.Y.Z` ou tag Git).
+def test_requirements_mixes_git_and_another_source():
+    """Au moins une source Git ET une source d'une autre nature."""
+    natures = {_nature(e) for e in _requirements_collections()} - {"galaxy"}
+    assert "git" in natures and len(natures) >= 2, message(
+        en="requirements.yml must combine a Git source (type: git) with another "
+        f"kind (type: dir, file or url). Kinds seen: {sorted(natures)}",
+        fr="requirements.yml doit combiner une source Git (type: git) et une "
+        f"autre nature (type: dir, file ou url). Natures vues : {sorted(natures)}",
+    )
 
-    Sans version, un `major` amont casse le build : le lab impose le pinning.
-    Strict = aucune plage (`>=`, `<`, `*`, `,`), une valeur figée.
+
+def test_every_git_source_is_pinned_to_a_commit():
+    """Chaque source Git est épinglée sur un commit complet.
+
+    Une branche bouge, et une étiquette peut être déplacée par qui contrôle le
+    dépôt amont. Seul l'identifiant complet d'un commit (40 caractères
+    hexadécimaux) désigne toujours le même code.
     """
-    collections = _requirements_collections()
-    pinned = []
-    for entry in collections:
-        if not isinstance(entry, dict):
-            continue
-        version = entry.get("version")
-        if version is None:
-            continue
-        version = str(version).strip()
-        if version and not any(op in version for op in (">", "<", "*", ",", " ")):
-            pinned.append((entry.get("name"), version))
-    assert pinned, message(
-        en="requirements.yml must pin at least one strict version "
-        f'(version: "X.Y.Z" or a Git tag). Collections seen: {collections}' ,
-        fr="requirements.yml doit épingler au moins une version stricte "
-        f'(version: "X.Y.Z" ou tag Git). Collections vues : {collections}',
+    mouvantes = [
+        (e.get("name") if isinstance(e, dict) else e,
+         e.get("version") if isinstance(e, dict) else None)
+        for e in _requirements_collections()
+        if _nature(e) == "git"
+        and not (isinstance(e, dict) and COMMIT_RE.match(str(e.get("version", ""))))
+    ]
+    assert not mouvantes, message(
+        en="Each Git source must be pinned to a full commit ID (40 hex "
+        f"characters), not a branch or a tag. Not pinned: {mouvantes}",
+        fr="Chaque source Git doit être épinglée sur l'identifiant complet d'un "
+        "commit (40 caractères hexadécimaux), pas sur une branche ni une "
+        f"étiquette. Non épinglées : {mouvantes}",
+    )
+
+
+def test_install_runs_with_no_deps():
+    """L'installation passe `--no-deps`.
+
+    Sans lui, ansible-galaxy résout les dépendances d'une collection Git sur
+    Galaxy, et le manifeste tout en Git ne protège plus de rien.
+    """
+    def chaines(noeud):
+        if isinstance(noeud, str):
+            yield " ".join(noeud.split())
+        elif isinstance(noeud, dict):
+            for valeur in noeud.values():
+                yield from chaines(valeur)
+        elif isinstance(noeud, list):
+            for valeur in noeud:
+                yield from chaines(valeur)
+
+    playbook = yaml.safe_load(lab_solution_text(__file__)) or []
+    lignes = [c for c in chaines(playbook) if "collection install" in c]
+    assert lignes and all("--no-deps" in ligne for ligne in lignes), message(
+        en="solution.yml must install the collections with "
+        "`ansible-galaxy collection install ... --no-deps`. Lines seen: "
+        f"{lignes or 'none'}",
+        fr="solution.yml doit installer les collections avec "
+        "`ansible-galaxy collection install ... --no-deps`. Lignes vues : "
+        f"{lignes or 'aucune'}",
     )
 
 
@@ -161,11 +200,11 @@ def test_les_collections_sont_reellement_installees():
         en=f"{racine} does not exist: the collections were not installed. The "
         "file dropped on db1 is not enough, the brief asks you to install "
         "them with `ansible-galaxy collection install -r requirements.yml "
-        "-p <...>/local_collections`.",
+        "-p <...>/local_collections --no-deps`.",
         fr=f"{racine} est introuvable : les collections n'ont pas été installées. "
         "Le fichier déposé sur db1 ne suffit pas, l'énoncé demande de les "
         "installer avec `ansible-galaxy collection install -r requirements.yml "
-        "-p <...>/local_collections`.",
+        "-p <...>/local_collections --no-deps`.",
     )
 
     # Une collection installée, c'est <namespace>/<nom>/ : on compte les feuilles.
@@ -180,10 +219,10 @@ def test_les_collections_sont_reellement_installees():
     assert len(installees) >= 3, message(
         en=f"{len(installees)} collection(s) installed in {racine} "
         f"({', '.join(installees) or 'none'}), while the brief asks for at "
-        "least 3, from 3 different sources.",
+        "least 3, from at least 2 kinds of source (Git and another one).",
         fr=f"{len(installees)} collection(s) installée(s) dans {racine} "
         f"({', '.join(installees) or 'aucune'}), alors que l'énoncé en demande "
-        "au moins 3, depuis 3 sources différentes.",
+        "au moins 3, depuis au moins 2 natures de source (Git et une autre).",
     )
 
 

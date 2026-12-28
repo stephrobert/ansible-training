@@ -49,7 +49,7 @@ Sur RHCE 2026, ces 4 modules forment le **pipeline storage complet**.
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install community.general ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 
 # Vérifier le disque secondaire dédié aux labs de stockage

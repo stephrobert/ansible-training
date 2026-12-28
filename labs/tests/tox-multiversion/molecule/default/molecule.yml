@@ -12,6 +12,8 @@ dependency:
     # Sans cette option, Molecule cherche collections.yml et avertit
     # « Missing collections requirements file ».
     requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/requirements.yml
+    # Les dépendances sont écrites dans requirements.yml : rien sur Galaxy.
+    no-deps: true
 
 driver:
   # « default » = driver DÉLÉGUÉ : create.yml et destroy.yml montent les

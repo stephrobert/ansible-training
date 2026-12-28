@@ -28,7 +28,7 @@ Trois modules Ansible le gèrent :
   (avec `restorecon` pour appliquer).
 
 Ces modules sont dans **`ansible.posix`** et **`community.general`** —
-`ansible-galaxy collection install ansible.posix community.general`.
+`ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 
 ## 🎯 Objectifs
 
@@ -44,7 +44,7 @@ Ces modules sont dans **`ansible.posix`** et **`community.general`** —
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix community.general
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 
 # Installer les outils Python SELinux (necessaires aux modules)

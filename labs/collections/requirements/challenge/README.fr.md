@@ -2,44 +2,47 @@
 
 ## La situation
 
-L'équipe sécurité passe au crible tous les dépôts d'automatisation après qu'un
-paquet compromis a frappé un autre service. La question posée au vôtre est
-courte : pour chaque collection installée, d'où vient-elle, en quelle version
-exacte, et comment savez-vous que les octets reçus sont ceux que le publieur a
-signés ? La réponse honnête : certaines viennent de Galaxy public, une autre est
-clonée depuis une branche Git qui bouge, et personne n'a jamais rien vérifié.
+L'équipe sécurité passe au crible tous les dépôts d'automatisation : le serveur
+Galaxy public a servi des collections compromises. La question posée au vôtre
+est courte : pour chaque collection installée, d'où vient-elle, et quel contenu
+exact avez-vous reçu ? Aujourd'hui, certaines viennent de Galaxy, et une autre
+est clonée depuis une branche Git qui bouge.
 
 Votre mission, depuis **control-node.lab** :
 
-1. Déclarer dans un manifeste unique toutes les collections du projet, couvrant
-   plusieurs **natures de source** : Galaxy public, un dépôt Git, et au moins une
-   autre, chacune avec son type explicite.
-2. **Épingler strictement** : une version exacte ou un tag Git immuable. Une
-   branche mouvante n'est pas une dépendance, c'est une promesse qu'un autre peut
-   rompre.
-3. Les installer dans un **chemin local au projet** plutôt que dans le home de
-   l'utilisateur, pour un environnement reproductible et jetable, et prouver sur
-   **db1.lab** ce qui a réellement été installé.
-4. Vérifier l'intégrité de ce qui est descendu, et savoir tirer depuis plusieurs
-   serveurs Galaxy le jour où l'entreprise place un hub privé devant le public.
+1. Déclarer dans un seul manifeste toutes les collections du projet, **sans
+   aucune source Galaxy** : des dépôts Git, plus au moins une autre nature de
+   source (`dir`, `file` ou `url`), chacune avec son `type` explicite.
+2. **Épingler chaque source Git sur un commit complet** (40 caractères
+   hexadécimaux). Un tag peut être déplacé, une branche bouge : seul le commit
+   désigne un contenu fixe.
+3. Installer avec **`--no-deps`**, pour qu'aucune dépendance ne soit cherchée
+   sur Galaxy, et déclarer vous-même les dépendances des collections choisies.
+4. Les installer dans un **chemin local au projet** plutôt que dans le home, et
+   prouver sur **db1.lab** ce qui a réellement été installé.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/collections/requirements-yml/
 
-## 🎯 Challenge — `requirements.yml` multi-sources
+## 🎯 Challenge : `requirements.yml` sans Galaxy
 
 ### ✅ Objectif
 
-Écrire un **`requirements.yml`** qui combine **3 sources** différentes, l'installer dans `local_collections/`, et déposer la liste des collections installées sur `db1.lab`.
+Écrire `labs/collections/requirements/challenge/requirements.yml` et
+`challenge/solution.yml`. Le playbook installe les collections dans
+`labs/collections/requirements/local_collections/`, puis dépose la liste des
+collections installées sur `db1.lab`.
 
 | Élément | Valeur attendue |
 | --- | --- |
 | Hôte cible | `db1.lab` |
 | Fichier produit | `/tmp/lab94-collections.txt` |
 | Permissions | `0644`, owner `root` |
-| Nombre de collections installées | **≥ 3** |
-| Sources requises | Galaxy + Git + (URL **ou** dir) |
-| Pinning | **Strict** (semver `version: "X.Y.Z"` ou tag Git) |
+| Collections installées | **au moins 3** |
+| Sources | `type: git` + une autre (`dir`, `file` ou `url`), **aucune** Galaxy |
+| Épinglage | `version:` = commit complet pour chaque source Git |
+| Installation | `ansible-galaxy collection install ... --no-deps` |
+| Second passage | aucun changement |
 
 ### 🧩 Bloqué ?
 
@@ -62,11 +65,15 @@ ansible-playbook labs/collections/requirements/challenge/solution.yml
 pytest -v labs/collections/requirements/challenge/tests/
 ```
 
-Le test pytest valide :
+Les tests vérifient :
 
-- `/tmp/lab94-collections.txt` existe avec mode `0644` et owner `root`.
-- Au moins 3 collections listées dans le fichier.
-- Au moins une collection avec un FQCN (point dans le namespace).
+- le fichier sur `db1.lab`, son mode, son propriétaire, et au moins 3 collections
+  au format `namespace.nom` ;
+- qu'aucune entrée de `requirements.yml` ne vient de Galaxy, qu'il y a une
+  source Git et une autre nature de source, et que chaque source Git est
+  épinglée sur un commit ;
+- que l'installation passe `--no-deps` et a bien rempli `local_collections/` ;
+- qu'un second passage du playbook ne change rien.
 
 ### 🧹 Reset
 
@@ -76,6 +83,6 @@ dsoxlab clean collections-requirements
 
 ### 💡 Pour aller plus loin
 
-- **Signatures GPG** : ajouter `signatures:` à une collection + `--keyring` au lancement.
-- **Renovate** : configurer un bot pour bumper auto `version: "X.Y.Z"` à chaque release upstream.
-- **`ansible-lint --profile production`** : zéro warning attendu.
+- **Renovate** sait suivre des dépendances Git et proposer le nouveau commit à
+  chaque version publiée.
+- **`ansible-lint --profile production`** : zéro avertissement attendu.

@@ -41,7 +41,7 @@ de montage), **`src:`** (device ou source), **`fstype:`** (`xfs`, `ext4`, `nfs`)
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 
 # Nettoyer un eventuel lab precedent

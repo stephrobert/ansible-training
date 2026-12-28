@@ -486,7 +486,7 @@ Discovery, requirements, authoring, CI tests, migrating from a role.
 
 - [`collections-decouvrir`](./labs/collections/decouvrir/): Explore Ansible collections: FQCN and structure
 - [`collections-navigator`](./labs/collections/navigator/): Automation content navigator: discover a module in a collection and use it
-- [`collections-requirements`](./labs/collections/requirements/): requirements.yml: multi-source install with GPG signatures
+- [`collections-requirements`](./labs/collections/requirements/): requirements.yml: collections from Git, pinned by commit
 - [`collections-creer-custom`](./labs/collections/creer-custom/): Build your own collection with a custom Python module
 - [`collections-ci-tests`](./labs/collections/ci-tests/): CI matrix for a collection: ansible-core x Python
 - [`collections-migration-role`](./labs/collections/migration-role/): Migrate a standalone role to a collection

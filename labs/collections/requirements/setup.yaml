@@ -19,5 +19,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Declare four sources in a requirements.yml, pin every version, check integrity with collection verify and target several Galaxy servers
+          Declare collections in a requirements.yml without any Galaxy source, pin every Git source to a commit and install with --no-deps
       run_once: true

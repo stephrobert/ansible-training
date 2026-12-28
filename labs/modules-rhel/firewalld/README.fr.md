@@ -21,8 +21,7 @@ AlmaLinux, RockyLinux. C'est le module n°1 RHCE 2026 pour ouvrir/fermer des
 **ports**, autoriser des **services** prédéfinis (http, https, ssh), gérer les
 **zones** (`public`, `internal`, `dmz`).
 
-Module de la collection **`ansible.posix`** (pas builtin) — `ansible-galaxy
-collection install ansible.posix`.
+Module de la collection **`ansible.posix`** (pas builtin) — `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 
 Options critiques : **`service:`** (nom de service prédéfini) ou **`port:`**
 (format `8080/tcp`), **`state:`** (`enabled` / `disabled`), **`permanent: true`**
@@ -43,7 +42,7 @@ Options critiques : **`service:`** (nom de service prédéfini) ou **`port:`**
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible web1.lab -m ping
 ansible web1.lab -b -m systemd_service -a "name=firewalld state=started enabled=true"
 ansible web1.lab -b -m shell -a "firewall-cmd --remove-port=8080/tcp 2>/dev/null; firewall-cmd --remove-port=8443/tcp 2>/dev/null; firewall-cmd --remove-service=https 2>/dev/null; firewall-cmd --runtime-to-permanent; true"

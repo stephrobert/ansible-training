@@ -4,8 +4,7 @@
 > une **VM jetable** ou un **disque vierge**. Une mauvaise unité = données
 > perdues.
 >
-> 💡 **Lab autonome.** Pré-requis : `ansible-galaxy collection install
-> community.general`. Le disque secondaire **`/dev/vdb`** (5 GiB) de
+> 💡 **Lab autonome.** Pré-requis : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt). Le disque secondaire **`/dev/vdb`** (5 GiB) de
 > **db1.lab** est provisionné par l'infra du lab.
 
 ## 🧠 Rappel

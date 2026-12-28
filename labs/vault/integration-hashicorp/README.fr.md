@@ -2,7 +2,7 @@
 
 > 💡 **Pré-requis** :
 > - Podman ou Docker installé.
-> - Collection `community.hashi_vault` : `ansible-galaxy collection install community.hashi_vault`.
+> - Collection `community.hashi_vault` : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 > - Le module Python `hvac` : `pip install hvac` (ou `pipx inject ansible hvac`).
 
 ## 🧠 Rappel
@@ -41,7 +41,7 @@ cd $ANSIBLE_TRAINING/labs/vault/integration-hashicorp/
 
 # hvac et la collection sont déclarés par le dépôt : rien à installer à la main
 mise install                       # hvac voyage avec ansible-core (mise.toml)
-ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml
+ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
 
 # Démarrer Vault : c'est dsoxlab qui s'en charge
 dsoxlab run vault-integration-hashicorp

@@ -236,7 +236,7 @@ autres viennent des collections, que vous installez à l'exercice suivant.
 
 ## 📚 Exercice 5 : les collections du dépôt
 
-Une collection est un paquet de modules publié sur Ansible Galaxy, avec son
+Une collection est un paquet de modules publié dans un dépôt Git, avec son
 propre numéro de version. Listez celles que vous avez :
 
 ```bash
@@ -256,48 +256,53 @@ grep name: requirements.yml
 ```
 
 ```text
-  - name: ansible.posix
-  - name: community.general
-  - name: ansible.utils
-  - name: ansible.netcommon
-  - name: fedora.linux_system_roles
-  - name: community.libvirt
-  - name: containers.podman
-  - name: community.hashi_vault
-  - name: anatomicjc.passbolt
+  - name: https://github.com/ansible-collections/ansible.posix.git
+  - name: https://github.com/ansible-collections/community.general.git
+  - name: https://github.com/ansible-collections/ansible.utils.git
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+  - name: https://github.com/ansible-collections/community.libvirt.git
+  - name: https://github.com/containers/ansible-podman-collections.git
+  - name: https://github.com/ansible-collections/community.hashi_vault.git
+  - name: https://github.com/passbolt/lab-passbolt-ansible-collection.git
 ```
 
-Installez-les toutes d'un coup. Comptez environ une minute, le temps de les
+Chaque collection est désignée par son dépôt Git, et non par son nom sur
+Ansible Galaxy, le site public de partage des collections. Ouvrez le fichier :
+chaque entrée porte aussi un `version:`, l'identifiant exact d'un commit. Le
+dépôt installe donc toujours le code qui a servi à valider les labs.
+
+Installez-les toutes d'un coup. Comptez moins d'une minute, le temps de les
 télécharger :
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
+
+`--no-deps` empêche `ansible-galaxy` d'aller chercher sur Galaxy les
+dépendances de ces collections. Le fichier les déclare lui-même : par exemple
+`ansible.netcommon` a besoin d'`ansible.utils`, qui figure dans la liste.
 
 Relancez `ansible-galaxy collection list` et **comptez** les lignes du tableau :
 
 ```text
 # /home/<vous>/.ansible/collections/ansible_collections
-Collection                               Version
----------------------------------------- -------
-anatomicjc.passbolt                      0.0.15
-ansible.netcommon                        8.8.1
-ansible.posix                            2.2.2
-ansible.utils                            6.1.1
-community.general                        14.1.0
-community.hashi_vault                    7.1.0
-community.library_inventory_filtering_v1 1.1.5
-community.libvirt                        2.4.0
-containers.podman                        1.21.2
-fedora.linux_system_roles                3.0.0
+Collection            Version
+--------------------- -------
+anatomicjc.passbolt   0.0.15
+ansible.netcommon     8.5.0
+ansible.posix         2.2.2
+ansible.utils         6.0.2
+community.general     11.4.7
+community.hashi_vault 7.1.0
+community.libvirt     2.2.0
+containers.podman     1.19.2
 ```
 
-Dix collections pour neuf déclarées. `community.library_inventory_filtering_v1`
-n'est pas dans `requirements.yml` : `community.libvirt` en dépend, et
-`ansible-galaxy` l'a installée avec elle.
+Huit collections déclarées, huit installées : rien n'a été ajouté sans que le
+fichier le dise.
 
 Recomptez les modules avec la commande de l'exercice 4. Avec `ansible-core`
-2.21.7 et ces dix collections, le compte passe de 71 à 755.
+2.21.7 et ces huit collections, le compte passe de 71 à 745.
 
 Une collection précise se vérifie en donnant son nom :
 

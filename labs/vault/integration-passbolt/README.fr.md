@@ -2,7 +2,7 @@
 
 > 💡 **Pré-requis** :
 > - Podman installé.
-> - Collection `anatomicjc.passbolt` : `ansible-galaxy collection install anatomicjc.passbolt`.
+> - Collection `anatomicjc.passbolt` : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 > - Module Python `py-passbolt` : `pip install py-passbolt` (ou `pipx inject ansible py-passbolt`).
 > - GnuPG (`gpg`) pour générer la clé OpenPGP utilisateur.
 
@@ -43,8 +43,7 @@
 cd $ANSIBLE_TRAINING/labs/vault/integration-passbolt/
 
 # Installer la collection Passbolt
-ansible-galaxy collection install anatomicjc.passbolt
-
+ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
 # py-passbolt voyage avec ansible-core (mise.toml), rien à injecter
 mise install
 

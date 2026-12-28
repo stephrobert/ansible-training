@@ -41,7 +41,7 @@ By the end of this lab, you will know how to:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 
 # Clean up any previous lab

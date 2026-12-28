@@ -484,7 +484,7 @@ Découverte, requirements, création, CI tests, migration depuis un rôle.
 
 - [`collections-decouvrir`](./labs/collections/decouvrir/) : Explorer les collections Ansible : FQCN et structure
 - [`collections-navigator`](./labs/collections/navigator/) : Automation content navigator : découvrir un module dans une collection et l'utiliser
-- [`collections-requirements`](./labs/collections/requirements/) : requirements.yml multi-sources et signatures GPG
+- [`collections-requirements`](./labs/collections/requirements/) : requirements.yml : des collections depuis Git, épinglées par commit
 - [`collections-creer-custom`](./labs/collections/creer-custom/) : Construire sa propre collection avec un module Python custom
 - [`collections-ci-tests`](./labs/collections/ci-tests/) : Matrice CI pour une collection : ansible-core x Python
 - [`collections-migration-role`](./labs/collections/migration-role/) : Migrer un rôle standalone vers une collection

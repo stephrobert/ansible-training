@@ -62,7 +62,7 @@ Puis, via l'interface (`https://localhost:8443`, certificat self-signed) :
 Enfin, côté shell :
 
 ```bash
-ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml
+ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
 mise install   # py-passbolt voyage avec ansible-core
 export PASSBOLT_PASSPHRASE='<votre passphrase>'
 ```

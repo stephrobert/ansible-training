@@ -2,43 +2,46 @@
 
 ## The situation
 
-The security team is sweeping every automation repository after a compromised
-package hit another department. The question they ask yours is short: for each
-collection you install, where does it come from, which exact version, and how do
-you know the bytes you received are the bytes the publisher signed? Right now the
-honest answer is that some come from public Galaxy, one is cloned from a Git
-branch that moves, and nobody has ever verified anything.
+The security team is sweeping every automation repository: the public Galaxy
+server has served compromised collections. The question they ask yours is
+short: for each collection you install, where does it come from, and which exact
+content did you receive? Right now, some come from Galaxy, and another one is
+cloned from a Git branch that moves.
 
 Your mission, from **control-node.lab**:
 
-1. Declare every collection the project needs in one manifest, spanning several
-   **kinds of source**: public Galaxy, a Git repository, and at least one more,
-   each with its type made explicit.
-2. **Pin strictly**: an exact version or an immutable Git tag. A moving branch is
-   not a dependency, it is a promise someone else can break.
-3. Install them into a **project-local path** rather than the user's home, so the
-   environment is reproducible and disposable, and prove on **db1.lab** what was
-   really installed.
-4. Verify the integrity of what came down, and be ready to pull from more than one
-   Galaxy server when the company puts a private hub in front of the public one.
+1. Declare every collection the project needs in one manifest, **with no Galaxy
+   source at all**: Git repositories, plus at least one other kind of source
+   (`dir`, `file` or `url`), each with an explicit `type`.
+2. **Pin every Git source to a full commit** (40 hexadecimal characters). A tag
+   can be moved and a branch moves: only a commit names a fixed content.
+3. Install with **`--no-deps`**, so no dependency is looked up on Galaxy, and
+   declare the dependencies of the collections you chose yourself.
+4. Install them into a **project-local path** rather than the user's home, and
+   prove on **db1.lab** what was really installed.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/collections/requirements-yml/ (in French)
 
-## 🎯 Challenge — Multi-source `requirements.yml`
+## 🎯 Challenge: a `requirements.yml` without Galaxy
 
 ### ✅ Objective
 
-Write a **`requirements.yml`** that combines **3 different sources**, install it into `local_collections/`, and deposit the list of installed collections on `db1.lab`.
+Write `labs/collections/requirements/challenge/requirements.yml` and
+`challenge/solution.yml`. The playbook installs the collections into
+`labs/collections/requirements/local_collections/`, then drops the list of
+installed collections on `db1.lab`.
 
 | Element | Expected value |
 | --- | --- |
 | Target host | `db1.lab` |
 | Produced file | `/tmp/lab94-collections.txt` |
 | Permissions | `0644`, owner `root` |
-| Number of installed collections | **≥ 3** |
-| Required sources | Galaxy + Git + (URL **or** dir) |
-| Pinning | **Strict** (semver `version: "X.Y.Z"` or Git tag) |
+| Installed collections | **at least 3** |
+| Sources | `type: git` + another one (`dir`, `file` or `url`), **no** Galaxy |
+| Pinning | `version:` = full commit for every Git source |
+| Install | `ansible-galaxy collection install ... --no-deps` |
+| Second run | no change |
 
 ### 🧩 Stuck?
 
@@ -61,11 +64,14 @@ ansible-playbook labs/collections/requirements/challenge/solution.yml
 pytest -v labs/collections/requirements/challenge/tests/
 ```
 
-The pytest test validates:
+The tests check:
 
-- `/tmp/lab94-collections.txt` exists with mode `0644` and owner `root`.
-- At least 3 collections listed in the file.
-- At least one collection with an FQCN (dot in the namespace).
+- the file on `db1.lab`, its mode, its owner, and at least 3 collections in
+  `namespace.name` form;
+- that no `requirements.yml` entry comes from Galaxy, that there is a Git source
+  and another kind of source, and that every Git source is pinned to a commit;
+- that the install passes `--no-deps` and actually filled `local_collections/`;
+- that a second run of the playbook changes nothing.
 
 ### 🧹 Reset
 
@@ -75,6 +81,6 @@ dsoxlab clean collections-requirements
 
 ### 💡 Going further
 
-- **GPG signatures**: add `signatures:` to a collection + `--keyring` at launch.
-- **Renovate**: configure a bot to auto-bump `version: "X.Y.Z"` on each upstream release.
+- **Renovate** can track Git dependencies and propose the new commit for each
+  published version.
 - **`ansible-lint --profile production`**: zero warning expected.

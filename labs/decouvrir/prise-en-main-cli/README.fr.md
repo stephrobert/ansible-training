@@ -253,8 +253,8 @@ configuration.
 
 ## 📚 Exercice 5 : `ansible-galaxy`, les collections installées
 
-Le fichier `requirements.yml` du dépôt demande au moins la version 10.0.0 de
-la collection `community.general`. **Vérifiez** la version installée :
+Le fichier `requirements.yml` du dépôt épingle la version 11.4.7 de la
+collection `community.general`. **Vérifiez** la version installée :
 
 ```bash
 ansible-galaxy collection list community.general
@@ -269,9 +269,9 @@ Collection        Version
 community.general 11.4.7
 ```
 
-Votre version peut être plus récente. Elle doit être au moins 10.0.0. Si la
-collection manque, `ansible-galaxy collection install -r requirements.yml`
-installe tout ce que le dépôt demande.
+Si la collection manque, ou si une autre version s'affiche, la commande
+`ansible-galaxy collection install -r requirements.yml --no-deps`, lancée
+depuis la racine du dépôt, installe exactement ce que le dépôt demande.
 
 ## 📚 Exercice 6 : chiffrer avec un fichier de mot de passe
 

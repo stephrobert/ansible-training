@@ -1,4 +1,4 @@
 ---
 id: collections-requirements
-title: "requirements.yml multi-sources et signatures GPG"
-description: "Déclarer quatre sources dans un requirements.yml, épingler chaque version, vérifier l'intégrité et cibler plusieurs serveurs Galaxy."
+title: "requirements.yml : des collections depuis Git, épinglées par commit"
+description: "Déclarer des collections dans un requirements.yml sans aucune source Galaxy, épingler chaque source Git sur un commit et installer avec --no-deps."

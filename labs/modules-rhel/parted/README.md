@@ -4,8 +4,7 @@
 > a **throwaway VM** or a **blank disk**. A wrong unit = lost
 > data.
 >
-> 💡 **Self-contained lab.** Prerequisite: `ansible-galaxy collection install
-> community.general`. The secondary disk **`/dev/vdb`** (5 GiB) of
+> 💡 **Self-contained lab.** Prerequisite: `ansible-galaxy collection install -r requirements.yml --no-deps` (from the repository root). The secondary disk **`/dev/vdb`** (5 GiB) of
 > **db1.lab** is provisioned by the lab infra.
 
 ## 🧠 Recap
