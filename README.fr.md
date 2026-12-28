@@ -88,7 +88,8 @@ mise install                   # ansible-core 2.21.7, ansible-lint 26.11.1, mole
 echo 'eval "$(mise activate bash)"' >> ~/.bashrc
 
 # Les collections Ansible du catalogue
-mise exec -- ansible-galaxy collection install -r requirements.yml
+# --no-deps : rien n'est cherché sur Galaxy, les dépendances sont dans le fichier
+mise exec -- ansible-galaxy collection install -r requirements.yml --no-deps
 
 # La clé SSH que dsoxlab pose sur les VMs
 dsoxlab instructor bootstrap

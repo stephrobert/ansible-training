@@ -4,7 +4,7 @@
 > Ce lab tourne sur votre poste, sans les VM du dépôt. Il demande Podman,
 > Molecule et la collection `containers.podman`. Molecule vient de
 > `mise install`, la collection de
-> `ansible-galaxy collection install -r requirements.yml`, lancés à la racine
+> `ansible-galaxy collection install -r requirements.yml --no-deps`, lancés à la racine
 > du dépôt comme l'indique le [README racine](../../../README.fr.md#installation).
 > Podman s'installe avec le gestionnaire de paquets de votre distribution.
 

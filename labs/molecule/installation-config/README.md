@@ -127,33 +127,59 @@ The bench depends on the `containers.podman` collection: it is what creates
 the container in `create.yml`. A fresh workstation without it cannot run
 the scenario.
 
+Without `type`, a `requirements.yml` entry is downloaded from the public
+Galaxy server. This lab does not use it: Galaxy suffered a security incident in
+December 2026, and nothing guarantees the content it serves. The collection
+therefore comes from its Git repository, pinned to a commit: a tag can be
+moved, a commit always points to the same content.
+
+`git ls-remote` gives the commit of a version:
+
+```bash
+git ls-remote https://github.com/containers/ansible-podman-collections.git refs/tags/1.19.2
+```
+
+```text
+044272fc9dac84209c3252faaed4219f6bf51184	refs/tags/1.19.2
+```
+
 **Your turn.** Write `molecule/default/requirements.yml` with a
-`collections` key that declares `containers.podman` with
-`version: ">=1.16.0,<2.0.0"`. The version constraint keeps a version 2 from
-changing how `create.yml` behaves without notice. Run:
+`collections` key that declares `containers.podman` 1.19.2: `name:` the
+repository URL (`https://github.com/containers/ansible-podman-collections.git`),
+`type: git`, and `version:` the commit above. Run:
 
 ```bash
 molecule dependency
 ```
 
 ```text
+HEAD is now at 044272f Release 1.19.2 version
 Starting galaxy collection install process
-Nothing to do. All requested collections are already installed. If you want to reinstall them, consider using `--force`.
+Process install dependency map
+Starting collection install process
+containers.podman:1.19.2 was installed successfully
 INFO     [default > dependency] Dependency completed successfully.
 WARNING  [default > dependency] Missing collections requirements file: collections.yml
 ```
 
-Molecule found your file, but it also looks for a `collections.yml`. By
-default, the `dependency` step reads two files: `requirements.yml` and
-`collections.yml`. To have it read a single file, declare it in
-`molecule.yml`:
+Molecule cloned the repository at the requested commit and installed the
+collection. But it also looks for a `collections.yml`. By default, the
+`dependency` step reads two files: `requirements.yml` and `collections.yml`.
+To have it read a single file, declare it in `molecule.yml`, with `no-deps`:
 
 ```yaml
 dependency:
   name: galaxy
   options:
     requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/requirements.yml
+    no-deps: true
 ```
+
+`no-deps: true` makes Molecule pass `--no-deps` to `ansible-galaxy`. Without
+it, the dependencies of a Git collection would be looked up on Galaxy.
+`containers.podman` has none, but `ansible.posix`, `ansible.netcommon` and
+others declare some: with `--no-deps`, nothing gets installed that is not
+written in `requirements.yml`.
 
 Run `molecule dependency` again: the warning is gone, and the step ends in
 `Executed: Successful`.
@@ -299,6 +325,8 @@ rm -r essai
   install stays in the role.
 - Without `requirements-file`, the `dependency` step reads
   `requirements.yml` and also looks for `collections.yml`.
+- `no-deps: true` in `molecule.yml` becomes `--no-deps` for
+  `ansible-galaxy`: dependencies are written in `requirements.yml`.
 - A `host_vars` key that matches no platform is ignored without a message.
 - The default `molecule test` sequence already includes `idempotence`.
 

@@ -8,6 +8,7 @@ acceptée par l'outil.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -41,11 +42,42 @@ def test_requirements_yml_written():
     )
     for c in collections:
         assert isinstance(c, dict) and "version" in c, message(
-            en="Every collection must carry a version constraint (so the scenario "
-            "stays reproducible)",
-            fr="Chaque collection doit porter une contrainte de version "
+            en="Every collection must carry a version (so the scenario stays "
+            "reproducible)",
+            fr="Chaque collection doit porter une version "
             "(reproductibilité du scénario)",
         )
+
+
+def test_requirements_yml_git_pinned_to_a_commit():
+    """Aucune collection ne vient de Galaxy : Git seulement, sur un commit.
+
+    Galaxy a subi un incident de sécurité en décembre 2026, et rien ne garantit
+    le contenu qu'il sert. Une entrée sans `type: git` part sur Galaxy ; un tag
+    ou une branche peut bouger, seul un commit complet désigne un contenu fixe.
+    """
+    _garde_molecule_syntax_passes()
+    f = MOLECULE_DIR / "requirements.yml"
+    data = yaml.safe_load(f.read_text()) if f.exists() else {}
+    collections = (data or {}).get("collections") or []
+    fautives = [
+        str(c.get("name") if isinstance(c, dict) else c)
+        for c in collections
+        if not (
+            isinstance(c, dict)
+            and c.get("type") == "git"
+            and str(c.get("name", "")).startswith("https://")
+            and re.fullmatch(r"[0-9a-f]{40}", str(c.get("version", "")))
+        )
+    ]
+    assert collections and not fautives, message(
+        en="Every collection must come from its Git repository: `name:` the "
+        "https URL of the repository, `type: git`, `version:` a full commit "
+        f"(40 hex characters). Not compliant: {', '.join(fautives) or 'none declared'}",
+        fr="Chaque collection doit venir de son dépôt Git : `name:` l'URL https "
+        "du dépôt, `type: git`, `version:` un commit complet (40 caractères "
+        f"hexadécimaux). Non conformes : {', '.join(fautives) or 'aucune déclarée'}",
+    )
 
 
 def test_prepare_yml_written():
@@ -78,6 +110,24 @@ def test_dependency_uses_requirements_file():
         "(options.requirements-file)",
         fr="dependency galaxy doit pointer votre requirements.yml "
         "(options.requirements-file)",
+    )
+
+
+
+def test_dependency_passes_no_deps():
+    """`no-deps: true` : Molecule passe alors --no-deps à ansible-galaxy.
+
+    Sans lui, ansible-galaxy cherche sur Galaxy les dépendances d'une
+    collection Git. Mesuré avec Molecule 26.12.0 : l'option devient
+    `--no-deps` sur `ansible-galaxy install` et `collection install`.
+    """
+    _garde_molecule_syntax_passes()
+    options = _molecule_config().get("dependency", {}).get("options", {}) or {}
+    assert options.get("no-deps") is True, message(
+        en="dependency galaxy must pass `no-deps: true` in its options, so no "
+        "dependency is looked up on Galaxy",
+        fr="dependency galaxy doit passer `no-deps: true` dans ses options, pour "
+        "qu'aucune dépendance ne soit cherchée sur Galaxy",
     )
 
 

@@ -4,7 +4,7 @@
 > This lab runs on your workstation, without the repository VMs. It needs
 > Podman, Molecule and the `containers.podman` collection. Molecule comes
 > from `mise install`, the collection from
-> `ansible-galaxy collection install -r requirements.yml`, both run at the
+> `ansible-galaxy collection install -r requirements.yml --no-deps`, both run at the
 > repository root as the [root README](../../../README.md#installation)
 > explains. Install Podman with your distribution's package manager.
 
