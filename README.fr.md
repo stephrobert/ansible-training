@@ -445,7 +445,7 @@ ansible-galaxy CLI, requirements.yml, audit de rôles tiers, versioning et publi
 
 - [`galaxy-ansible-galaxy-cli`](./labs/galaxy/ansible-galaxy-cli/) : CLI ansible-galaxy : init, build, install, list, sans Galaxy
 - [`galaxy-installer-roles`](./labs/galaxy/installer-roles/) : Installer rôles et collections depuis Git, au commit
-- [`galaxy-auditer-role-existant`](./labs/galaxy/auditer-role-existant/) : Auditer un rôle Galaxy avant de l'adopter
+- [`galaxy-auditer-role-existant`](./labs/galaxy/auditer-role-existant/) : Auditer un rôle tiers avant de l'adopter
 - [`galaxy-versionner-publier`](./labs/galaxy/versionner-publier/) : Versionner et publier un rôle : semver, tags Git, Galaxy
 
 ### Ansible Vault

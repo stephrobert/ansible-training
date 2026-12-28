@@ -2,7 +2,7 @@
 
 ## La situation
 
-Un développeur veut faire entrer un rôle Galaxy dans le projet avant vendredi. Il
+Un développeur veut faire entrer un rôle tiers dans le projet avant vendredi. Il
 a beaucoup d'étoiles, donc la discussion est considérée comme close. Elle ne
 l'est pas. Ce rôle est du code arbitraire qui s'exécutera avec **`become: true`**
 sur tous vos serveurs de production, et personne dans la pièce ne l'a ouvert. Les
@@ -90,5 +90,5 @@ dsoxlab clean galaxy-auditer-role-existant
 - Passez `ansible-lint --profile production vendor/thirdparty_backup/` :
   combien de vos findings retrouve-t-il tout seul ? Lesquels lui
   échappent (le secret, l'URL http) ?
-- Auditez un rôle réel de Galaxy avec la même grille et comparez.
+- Auditez un rôle réel, tiré de son dépôt Git, avec la même grille et comparez.
 - Transformez la grille en PR template pour vos revues internes.

@@ -7,7 +7,7 @@
 
 🔗 [**Auditing a third-party Ansible role**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/auditer-role-existant/) (in French)
 
-Before adopting a Galaxy or GitHub role in your project (and therefore
+Before adopting a third-party role in your project (and therefore
 **running it with `become: true`** on your production servers), put it
 through an **audit checklist**. Third-party roles are **arbitrary
 code** that will run as root on your machines.
@@ -33,11 +33,20 @@ By the end of this lab, you will know how to:
 
 ## 🔧 Preparation
 
+The example role, `geerlingguy.docker`, is installed from its Git repository,
+at the commit of its 8.0.1 release, never from Galaxy: the public server was
+compromised in December 2026.
+
 ```bash
-# For the examples: install a famous Galaxy role
-ansible-galaxy role install geerlingguy.docker
-ls ~/.ansible/roles/geerlingguy.docker/
+ansible-galaxy role install \
+  git+https://github.com/geerlingguy/ansible-role-docker.git,5daab495728fb2b6fa35613039bd26b4034cf414,geerlingguy.docker \
+  -p ~/audit-roles --no-deps
+ls ~/audit-roles/geerlingguy.docker/
 ```
+
+`--no-deps` installs no dependency: the role's dependencies are read in
+`meta/main.yml` (here `dependencies: []`) and audited one by one. At the end of
+the lab: `rm -rf ~/audit-roles`.
 
 ## ⚙️ Directory tree
 
@@ -68,10 +77,10 @@ The checklist covers **6 sections**:
 ## 📚 Exercise 2 — Practical audit of `geerlingguy.docker`
 
 ```bash
-cd ~/.ansible/roles/geerlingguy.docker/
+cd ~/audit-roles/geerlingguy.docker/
 
-# Check last commit date
-git log -1 --format="%cd" 2>/dev/null || stat -c '%y' meta/main.yml
+# Last commit date: the installed role has no .git folder,
+# read it on the repository page (Commits tab) or in a clone.
 
 # Check FQCN (find the non-FQCN ones)
 grep -rE "^\s*-\s*(dnf|apt|copy|template|file|service):" tasks/
@@ -83,7 +92,7 @@ ls meta/argument_specs.yml 2>/dev/null
 ls molecule/default/molecule.yml 2>/dev/null
 ```
 
-🔍 **Observation**: `geerlingguy.docker` is a **Galaxy reference role**:
+🔍 **Observation**: `geerlingguy.docker` is a **widely used role**:
 it should pass most of the checkpoints.
 
 ## 📚 Exercise 3 — Detect the classic red flags

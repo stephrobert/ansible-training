@@ -1,6 +1,6 @@
 ---
 id: galaxy-auditer-role-existant
-title: "Audit a Galaxy role before adopting it"
+title: "Audit a third-party role before adopting it"
 description: "Score a third-party role on six axes (maintainer, quality, security, tests), spot the anti-patterns and decide: adopt, fork or reject."
 section: galaxy
 level: l3
