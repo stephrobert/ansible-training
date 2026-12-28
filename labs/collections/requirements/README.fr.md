@@ -53,15 +53,22 @@ du home.
 
 ## 📚 Exercice 1 : où `ansible-galaxy` va chercher par défaut
 
-```bash
-ansible-config dump | grep GALAXY_SERVER
-```
+`ansible-config dump` affiche tous les réglages. Rangez sa sortie dans un
+fichier, puis cherchez-y les lignes du serveur :
 
-Sortie :
+```bash
+ansible-config dump > config.txt
+grep GALAXY_SERVER config.txt
+```
 
 ```text
 GALAXY_SERVER(default) = https://galaxy.ansible.com
+GALAXY_SERVER_LIST(default) = None
+GALAXY_SERVER_TIMEOUT(default) = 60
+GALAXY_SERVERS:
 ```
+
+`(default)` signale une valeur que personne n'a changée.
 
 Une entrée sans `type` part donc sur Galaxy public :
 
@@ -74,6 +81,15 @@ collections:
 **À vous.** Sans lancer d'installation, répondez : une version `3.3.0` déclarée
 de cette façon garantit-elle que vous recevrez les mêmes fichiers dans un mois ?
 Qui décide du contenu de l'archive servie ?
+
+<details><summary>Réponse</summary>
+
+Non. Le numéro `3.3.0` désigne ce que le serveur sert sous ce nom, et c'est le
+serveur qui décide du contenu de l'archive. Rien dans le fichier ne fixe les
+fichiers reçus. Un commit, lui, désigne un contenu précis : c'est l'objet de la
+suite.
+
+</details>
 
 ## 📚 Exercice 2 : trouver le commit d'une version
 
@@ -151,6 +167,41 @@ Oui : une source Git est clonée et réinstallée à chaque passage. `ansible-ga
 ne compare pas le commit demandé à ce qui est déjà sur le disque. Dans un
 playbook, il faudra donc un `creates:` pour que la tâche ne refasse pas le
 travail.
+
+</details>
+
+**À vous.** Écrivez `installer.yml`, un playbook qui lance cette installation
+seulement si la collection n'est pas encore là :
+
+```yaml
+---
+- name: Installer les collections du projet
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Installer depuis requirements.yml
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install -r requirements.yml -p collections --no-deps
+        creates: collections/ansible_collections/community/crypto
+```
+
+Supprimez `collections/`, puis lancez-le deux fois de suite avec
+`ansible-playbook -i localhost, -c local installer.yml`. Que dit la ligne
+`PLAY RECAP` à chaque passage ?
+
+<details><summary>Réponse</summary>
+
+```text
+localhost                  : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+```text
+localhost                  : ok=1    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+```
+
+Au second passage, le dossier nommé par `creates:` existe : la commande n'est
+pas lancée, et la tâche ne change rien. Contrepartie : changer le commit dans
+`requirements.yml` ne réinstalle rien tant que ce dossier existe.
 
 </details>
 
@@ -243,7 +294,8 @@ commit, comme les autres.
 ## 📚 Exercice 6 : où Ansible cherche les collections
 
 ```bash
-ansible-doc -t module community.crypto.openssh_keypair | head -3
+ansible-doc -t module community.crypto.openssh_keypair > doc.txt
+head -3 doc.txt
 ```
 
 La première ligne donne le chemin du module : il est sous

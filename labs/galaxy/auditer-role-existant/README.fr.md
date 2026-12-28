@@ -74,6 +74,17 @@ La checklist couvre **6 sections** :
 | ✅ Idempotence | changed=0 au 2e run, changed_when justifié |
 | ✅ Maintenabilité | Commentaires, defaults, structure |
 
+**À vous.** Ouvrez `AUDIT_CHECKLIST.md`. Combien de points compte-t-elle ?
+Lesquels se vérifient sans lire une ligne du code du rôle ?
+
+<details><summary>Réponse</summary>
+
+30 points. Cinq se vérifient sur la page du dépôt, sans ouvrir le code :
+l'auteur, la date du dernier commit, les issues récentes, le CHANGELOG et la
+CI active.
+
+</details>
+
 ## 📚 Exercice 2 — Audit pratique de `geerlingguy.docker`
 
 ```bash
@@ -97,19 +108,51 @@ utilisé** — il devrait passer la plupart des checkpoints.
 
 ## 📚 Exercice 3 — Détecter les red flags classiques
 
+Restez dans `~/audit-roles/geerlingguy.docker/`. Chaque recherche vise un
+anti-pattern de la section Sécurité ou Qualité :
+
 ```bash
-# Anti-pattern 1 : secrets en dur
-grep -rE "(password|api_key|secret).*=.*[a-zA-Z0-9]{8,}" roles/
-
-# Anti-pattern 2 : URLs HTTP non sécurisées
-grep -rE "http://" roles/
-
-# Anti-pattern 3 : downloads sans checksum
-grep -B2 -A5 "get_url:" roles/ | grep -v "checksum:"
-
-# Anti-pattern 4 : command/shell sans creates/removes
-grep -rB2 -A5 "command:\|shell:" roles/ | grep -v "creates:\|removes:\|changed_when:"
+grep -rnE "(password|api_key|secret|token)" defaults/ tasks/ vars/
+grep -rn "http://" defaults/ tasks/ vars/
 ```
+
+Les deux commandes ne trouvent rien et rendent le code 1 : ni secret en dur,
+ni URL en clair.
+
+```bash
+grep -rn -A6 "get_url:" tasks/
+```
+
+```text
+tasks/setup-RedHat.yml:14:  get_url:
+tasks/setup-RedHat.yml-15-    url: "{{ docker_yum_repo_url }}"
+tasks/setup-RedHat.yml-16-    dest: "/etc/yum.repos.d/docker-{{ docker_edition }}.repo"
+tasks/setup-RedHat.yml-17-    owner: root
+tasks/setup-RedHat.yml-18-    group: root
+tasks/setup-RedHat.yml-19-    mode: 0644
+tasks/setup-RedHat.yml-20-  when: docker_add_repo | bool
+--
+tasks/docker-compose.yml:24:  get_url:
+tasks/docker-compose.yml-25-    url: "{{ docker_compose_url }}"
+tasks/docker-compose.yml-26-    dest: "{{ docker_compose_path }}"
+tasks/docker-compose.yml-27-    mode: 0755
+```
+
+**À vous.** Lisez ces deux tâches avec la checklist. Quels points ne passent
+pas ? Faites ensuite la même lecture avec
+`grep -rn -A4 -E "(command|shell):" tasks/`.
+
+<details><summary>Réponse</summary>
+
+- Aucun des deux `get_url` ne porte de `checksum:` : le fichier téléchargé
+  n'est pas vérifié. Le second installe un binaire exécutable (`mode: 0755`).
+- Le module s'écrit `get_url`, pas `ansible.builtin.get_url` : pas de FQCN.
+  La recherche de l'exercice 2 ne l'avait pas vu, elle ne cherchait que six
+  modules.
+- Les deux `command:` trouvés portent `changed_when: false` : ce sont des
+  lectures (`zypper refresh`, `docker-compose --version`), le point passe.
+
+</details>
 
 ## 📚 Exercice 4 — Score d'audit
 
@@ -135,6 +178,17 @@ la checklist :
 - [ ] `README.md` présent ?
 
 Calculez son score sur 10.
+
+<details><summary>Réponse</summary>
+
+Trois points sur cinq : `meta/main.yml` est complet (auteur, licence,
+`min_ansible_version`, plateformes EL 9 et 10, `dependencies: []`), les tâches
+sont toutes en FQCN, et `defaults/main.yml` regroupe ses variables sous des
+commentaires. Manquent `meta/argument_specs.yml` et le `README.md`. Rapporté
+sur 10, cela fait 6 : la zone « risqué ». Pour un rôle interne, les deux
+manques se comblent en quelques lignes.
+
+</details>
 
 ## 🔍 Observations à noter
 
