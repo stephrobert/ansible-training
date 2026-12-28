@@ -1,7 +1,7 @@
 ---
 id: collections-decouvrir
 title: "Explore Ansible collections: FQCN and structure"
-description: "List and inspect installed collections, read a galaxy.yml, walk the plugins/roles/playbooks layout and track down a module by its FQCN."
+description: "List and inspect installed collections, read their MANIFEST.json and meta/runtime.yml, walk the plugins/ layout and track down a module by its FQCN."
 section: collections
 level: l3
 difficulty: advanced
