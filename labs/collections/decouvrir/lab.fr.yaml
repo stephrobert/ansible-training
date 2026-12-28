@@ -1,4 +1,4 @@
 ---
 id: collections-decouvrir
 title: "Explorer les collections Ansible : FQCN et structure"
-description: "Lister et inspecter les collections installées, lire un galaxy.yml, parcourir la structure plugins/roles/playbooks et retrouver un module par son FQCN."
+description: "Lister et inspecter les collections installées, lire leur MANIFEST.json et leur meta/runtime.yml, parcourir la structure plugins/ et retrouver un module par son FQCN."
