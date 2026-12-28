@@ -70,10 +70,19 @@ la même VM et le même disque, c'est lui qui reprend le disque à zéro.
     device: /dev/vdb
     number: 2
     state: present
+    label: gpt
     part_start: "50%"
     part_end: "100%"
     name: "lvm"
 ```
+
+Gardez `label: gpt` sur **chaque** tâche du module, pas seulement sur la
+première. Sans lui, le module prend `msdos` par défaut. Comme le disque est en
+GPT, il recrée une table `msdos` vide : la partition de l'exercice 1 disparaît,
+et la tâche affiche quand même `changed` sans erreur.
+
+**Vérifier** : `parted -s /dev/vdb print` montre toujours `Partition Table: gpt`,
+avec les partitions `1` (`data`) et `2` (`lvm`).
 
 ## 📚 Exercice 3 — Inspecter sans modifier
 
