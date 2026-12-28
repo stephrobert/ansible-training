@@ -19,7 +19,8 @@
 `community.general.sudoers:` generates files in `/etc/sudoers.d/` with
 **automatic validation** via `visudo -cf`. It is the **reference module** to
 manage sudo rights idempotently, far safer than a `lineinfile:` on
-`/etc/sudoers` (a malformed file locks `sudo` for **all users**).
+`/etc/sudoers` (a malformed line prints an error on every `sudo` call, and the
+rule it carried no longer applies).
 
 This module belongs to the **`community.general`** collection: on Ansible Core
 2.20, you need `ansible-galaxy collection install -r requirements.yml --no-deps` (from the repository root).
@@ -28,9 +29,10 @@ Main options: **`name:`** (name of the file in `/etc/sudoers.d/`), **`user:`** o
 **`group:`**, **`commands:`**, **`nopassword: true`**, **`state:`**, **`runas:`**,
 **`validation:`** (by default `detect` which calls `visudo -cf`).
 
-> ⚠️ **Important about `nopassword:`**: since `community.general` 11.0, the
-> default is **`true`** (sudo without password)! To require a password,
-> **explicitly** set `nopassword: false`. A classic surprise on recent versions.
+> ⚠️ **Important about `nopassword:`**: the default is **`true`** (sudo
+> without password), and has been since the module was created. To require a
+> password, set `nopassword: false` **explicitly**. Without that line, the rule
+> carries `NOPASSWD:`.
 
 ## 🎯 Objectives
 
@@ -63,14 +65,17 @@ ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -
 
 🔍 **Risks**:
 
-- If the line is **malformed** (typo, non-standard sudoers syntax),
+- If the line is **malformed** (typo, syntax sudo does not know),
   `/etc/sudoers` becomes **invalid**.
-- `sudo` then refuses to work, **no one** can elevate their rights.
-- On a production server, you are **locked out**: impossible to revert without
-  physical console or IPMI access.
+- `sudo` ignores the faulty line and prints the syntax error on **every** call,
+  for every user. The other rules still apply.
+- If the mistake is on the `root` line, or on the line of the account that
+  administers the machine, that account **loses** `sudo`. You then need another
+  root access (console, `su`) to repair it.
 
-**With the `sudoers:` module**, the **`visudo -cf %s` validation** is **automatic
-and mandatory**, an invalid file is **never** dropped.
+**With the `sudoers:` module**, the `visudo -cf` validation runs **by default**:
+an invalid file is not dropped. Exercise 8 shows what happens when you turn it
+off.
 
 ## 📚 Exercise 2 — Creating a simple rule
 
@@ -87,6 +92,7 @@ Create `lab.yml`:
         name: lab-rhce-alice
         user: alice
         commands: ALL
+        nopassword: false
         state: present
 ```
 
@@ -100,14 +106,18 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoe
 🔍 **Observation**: a file `/etc/sudoers.d/lab-rhce-alice` is created:
 
 ```text
-alice ALL=(ALL) ALL
+alice ALL= ALL
 ```
+
+Without the `nopassword: false` line, the file would contain
+`alice ALL=NOPASSWD: ALL`: the module's default is `true`.
 
 The module has:
 
 - **Validated** the syntax via `visudo -cf` before the drop.
-- **Set the right permissions**: `0440` (read for `root` only + `root` group).
-  If you try `chmod 0644`, sudo **refuses** the file.
+- **Set the right permissions**: `0440` (read only, for `root` and the `root`
+  group). With `0644`, `visudo -c` reports `bad permissions, should be mode
+  0440`. With `0666`, sudo refuses the file: `is world writable`.
 
 ## 📚 Exercise 3 — Sudo without password (`nopassword: true`)
 
@@ -130,7 +140,7 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoe
 🔍 **Observation**:
 
 ```text
-bob ALL=(ALL) NOPASSWD:ALL
+bob ALL=NOPASSWD: ALL
 ```
 
 **`NOPASSWD:`** = sudo without a password prompt.
@@ -165,7 +175,7 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoe
 ```
 
 ```text
-alice ALL=(ALL) NOPASSWD:/usr/bin/systemctl restart chronyd, /usr/bin/systemctl status chronyd
+alice ALL=NOPASSWD: /usr/bin/systemctl restart chronyd, /usr/bin/systemctl status chronyd
 ```
 
 🔍 **Observation**: alice can **only** run these 2 specific commands via sudo.
@@ -192,7 +202,7 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoe
 ```
 
 ```text
-%ops-team ALL=(ALL) ALL
+%ops-team ALL= ALL
 ```
 
 🔍 **Observation**: the **`%`** prefix designates a group in sudoers syntax. All
@@ -224,7 +234,7 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoe
 ```
 
 ```text
-alice ALL=(deploy) NOPASSWD:/opt/myapp/bin/deploy.sh
+alice ALL=(deploy)NOPASSWD: /opt/myapp/bin/deploy.sh
 ```
 
 🔍 **Observation**: `(deploy)` requires that the command be run **as `deploy`**,
@@ -261,11 +271,29 @@ filename). The other `/etc/sudoers.d/*` files are not affected.
 ```
 
 🔍 **Observation**: with `validation: absent`, the module **does not validate**
-the syntax. The file is dropped as is. If the syntax is invalid, sudo **breaks
-globally** (refuses to read `/etc/sudoers.d/*`).
+the syntax. The file is dropped as is, and the task is `changed`, with no error.
+Then run `sudo visudo -c` on db1.lab:
 
-**Absolute rule**: **never disable `validation:`**. The validation is free (a few
-ms) and prevents critical incidents.
+```text
+/etc/sudoers.d/lab-rhce-broken:1:29: syntax error
+alice ALL=NOPASSWD: INVALID SYNTAX !@#$
+                            ^~~~~~
+```
+
+What `sudo` does with this file:
+
+- the faulty rule is **ignored**;
+- the other rules, those of `/etc/sudoers` and of the other files in
+  `/etc/sudoers.d/`, **still apply**;
+- the syntax error is printed on **every** `sudo` call, whoever the user;
+- `sudo` is not blocked for everyone. But the rule you wanted does not exist,
+  and nothing tells you so at deployment time.
+
+Remove the file before going on, with `state: absent` as in exercise 7.
+
+**Rule**: **do not disable `validation:`**. The validation costs a few
+milliseconds, and it makes the task fail instead of dropping a rule that will
+not apply.
 
 ## 🔍 Observations to note
 
