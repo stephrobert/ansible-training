@@ -12,8 +12,8 @@ subcommands: `ansible-galaxy role …` and `ansible-galaxy collection …`. Some
 work on the disk (create, build, install an archive, list). Others talk to a
 Galaxy server (install by name, search, publish).
 
-This lab only uses the first kind. The public Galaxy server was compromised in
-December 2026
+This lab only uses the first kind. The public Galaxy server suffered a security
+incident in December 2026, and nothing guarantees the content it serves
 ([the post](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)):
 nothing is downloaded from it.
 

@@ -13,8 +13,8 @@ Certaines travaillent sur le disque (créer, construire, installer une archive,
 lister). D'autres parlent à un serveur Galaxy (installer par nom, chercher,
 publier).
 
-Ce lab n'utilise que les premières. Le serveur Galaxy public a été compromis en
-décembre 2026
+Ce lab n'utilise que les premières. Le serveur Galaxy public a subi un incident
+de sécurité en décembre 2026, et rien ne garantit le contenu qu'il sert
 ([le billet](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)) :
 rien n'y est téléchargé.
 

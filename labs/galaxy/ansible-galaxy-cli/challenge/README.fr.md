@@ -14,8 +14,9 @@ Votre mission, depuis le répertoire du projet :
 1. Produire la référence de l'équipe pour la CLI : **générer** un rôle et une
    collection, **construire** l'archive de la collection, l'**installer**
    depuis cette archive et **lister** ce qui est réellement présent en local.
-2. Ne parler à aucun serveur Galaxy : le serveur public a été compromis en
-   décembre 2026, et tout ce chemin se fait sur le disque.
+2. Ne parler à aucun serveur Galaxy : le serveur public a subi un incident de
+   sécurité en décembre 2026, rien ne garantit le contenu qu'il sert, et tout ce
+   chemin se fait sur le disque.
 3. Pour chaque commande, préciser où elle écrit : c'est là qu'est le piège, rôles
    et collections n'atterrissent pas au même endroit.
 4. Confronter votre référence au binaire réel plutôt qu'à vos souvenirs.

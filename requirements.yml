@@ -1,8 +1,9 @@
 ---
 # Collections Ansible nécessaires aux labs de la formation.
 #
-# Sources Git seulement, jamais Galaxy : galaxy.ansible.com a été compromis en
-# décembre 2026, et une collection s'exécute sur le nœud de contrôle avec les
+# Sources Git seulement, jamais Galaxy : galaxy.ansible.com a subi un incident
+# de sécurité en décembre 2026, rien ne garantit le contenu qu'il sert, et une
+# collection s'exécute sur le nœud de contrôle avec les
 # droits du compte. Chaque collection est épinglée sur le commit exact de sa
 # version (en commentaire), celle sur laquelle les labs ont été validés.
 #
