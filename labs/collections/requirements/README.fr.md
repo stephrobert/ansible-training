@@ -1,4 +1,4 @@
-# Lab 94 — `requirements.yml` complet (Galaxy + Git + signatures GPG)
+# `requirements.yml` : des collections depuis Git, épinglées par commit
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
@@ -15,236 +15,300 @@
 
 🔗 [**`requirements.yml` complet**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/collections/requirements-yml/)
 
-Un projet Ansible mature **versionne ses dépendances** dans un fichier **`requirements.yml`** unique. Il liste les **collections** et **rôles** utilisés, leur **source** (Galaxy, Git, URL tarball, chemin local), leur **version pinnée** (semver strict), et optionnellement leurs **signatures GPG** pour vérification d'intégrité.
+Un projet Ansible déclare ses collections dans un fichier `requirements.yml`.
+Pour chaque collection, il dit **d'où elle vient** (le champ `type`) et **quelle
+version exacte** installer (le champ `version`).
 
-**Pourquoi c'est critique en 2026** :
-- Les **builds reproductibles** d'Execution Environments dépendent de `requirements.yml`.
-- Le **scan supply-chain** (Trivy, cosign, signatures) cible ce fichier.
-- Un projet sans pinning **dérive** au fil des jours et casse en prod sans avertissement.
+Sans `type`, `ansible-galaxy` télécharge la collection sur le serveur Galaxy
+public. Ce lab ne l'utilise jamais : Galaxy a été compromis en décembre 2026
+([le billet](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)).
+Chaque collection vient ici du dépôt Git de son éditeur, épinglée sur un
+**commit**. Un commit désigne un contenu précis : si un seul fichier change, son
+identifiant change aussi. Un tag, lui, peut être déplacé sur un autre commit.
 
 ## 🎯 Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. Écrire un **`requirements.yml`** avec **4 sources** différentes (Galaxy, Git, URL, chemin local).
-2. **Pinner** strictement chaque version (semver `version: "X.Y.Z"`).
-3. Installer toutes les collections avec **`ansible-galaxy collection install -r`**.
-4. Vérifier l'intégrité avec **`ansible-galaxy collection verify`**.
-5. Comprendre les **signatures GPG** détachées (`signatures:` dans `requirements.yml`).
-6. Configurer **`ansible.cfg [galaxy]`** pour cibler **plusieurs serveurs** (Galaxy + Hub privé).
+1. Trouver le commit qui correspond à une version publiée.
+2. Déclarer une collection en `type: git`, épinglée sur ce commit.
+3. Installer avec `--no-deps` et déclarer vous-même les dépendances.
+4. Ajouter une collection en cours de développement avec `type: dir`.
+5. Installer les collections dans le projet et dire à Ansible où les chercher.
 
 ## 🔧 Préparation
 
-```bash
-cd $ANSIBLE_TRAINING
-ansible all -m ansible.builtin.ping
-ansible-galaxy --version
-mkdir -p labs/collections/requirements/local_collections
-rm -rf labs/collections/requirements/.collections-cache
-```
-
-## ⚙️ Arborescence cible
-
-```text
-labs/collections/requirements/
-├── README.md                       ← ce fichier (tuto guidé)
-└── challenge/
-    ├── README.md                   ← consigne challenge avec squelette
-    └── tests/
-        └── test_requirements.py
-```
-
-L'apprenant écrit lui-même `requirements.yml`, `lab.yml`, et `challenge/solution.yml`.
-
-## 📚 Exercice 1 — Source Galaxy avec pinning strict
-
-Créer `requirements.yml` :
-
-```yaml
----
-collections:
-  # Source Galaxy par défaut (galaxy.ansible.com)
-  - name: ansible.posix
-    version: "2.0.0"
-
-  - name: community.general
-    version: "10.5.0"
-
-  - name: kubernetes.core
-    version: "5.1.1"
-```
+Les exercices se font dans un dossier de travail, sur votre poste :
 
 ```bash
-ansible-galaxy collection install \
-  -r labs/collections/requirements/requirements.yml \
-  -p labs/collections/requirements/local_collections \
-  --force
+mkdir -p ~/demo-requirements && cd ~/demo-requirements
+export ANSIBLE_COLLECTIONS_PATH=$PWD/collections
 ```
 
-🔍 **Observation** : **`-p`** force l'installation dans un chemin **local au projet** (pas dans `~/.ansible/`). Permet **l'isolation** entre projets et la **reproductibilité** (le chemin est versionné).
+La variable `ANSIBLE_COLLECTIONS_PATH` dit à Ansible de chercher les
+collections dans `collections/`, et nulle part ailleurs. Sans elle,
+`ansible-galaxy` avertit que le dossier d'installation n'est pas dans ses
+chemins, et `ansible-galaxy collection list` mélange vos collections avec celles
+du home.
 
-## 📚 Exercice 2 — Source Git avec tag, branche ou SHA
-
-Ajouter à `requirements.yml` :
-
-```yaml
-collections:
-  - name: https://github.com/ansible-collections/community.docker.git
-    type: git
-    version: "4.0.0"           # tag Git
-```
-
-Variantes acceptées dans **`version:`** :
-
-| Format | Exemple | Cas d'usage |
-|--------|---------|-------------|
-| Tag | `version: v1.2.3` | Production stable (recommandé) |
-| Branche | `version: main` | Dev rapide (déconseillé en prod) |
-| SHA40 | `version: abc1234...` | Reproductibilité absolue |
-
-🔍 **Observation** : **Git source** est utile pour les collections **non publiées sur Galaxy** (privées d'entreprise, fork interne, contributions en cours). En prod, **toujours** pinner par **tag** ou **SHA**, jamais par branche.
-
-## 📚 Exercice 3 — Source URL tarball
-
-```yaml
-collections:
-  - name: https://example.com/dist/acme-webapp-1.4.2.tar.gz
-    type: url
-```
-
-🔍 **Observation** : utile pour les **distributions internes airgap** où Galaxy n'est pas accessible. Pré-builder le tarball avec `ansible-galaxy collection build`, le poser sur un serveur HTTP local, le pointer ici.
-
-## 📚 Exercice 4 — Source chemin local (dev)
-
-```yaml
-collections:
-  - name: ~/dev/acme.webapp
-    type: dir
-```
-
-🔍 **Observation** : **mode dev** où on travaille sur sa collection en local. Modification immédiatement visible — pas besoin de rebuilder/réinstaller à chaque change. À retirer en prod (chemin absolu non portable).
-
-## 📚 Exercice 5 — Lancer l'installation
+## 📚 Exercice 1 : où `ansible-galaxy` va chercher par défaut
 
 ```bash
-ansible-galaxy collection install \
-  -r labs/collections/requirements/requirements.yml \
-  -p labs/collections/requirements/local_collections \
-  --force
-```
-
-Sortie typique :
-
-```text
-Starting galaxy collection install process
-Process install dependency map
-Starting collection install process
-Downloading https://galaxy.ansible.com/.../ansible-posix-2.0.0.tar.gz to ...
-Installing 'ansible.posix:2.0.0' to '.../local_collections/ansible_collections/ansible/posix'
-Cloning into 'community.docker'...
-...
-ansible.posix:2.0.0 was installed successfully
-community.general:10.5.0 was installed successfully
-community.docker:4.0.0 was installed successfully
-```
-
-🔍 **Observation** : `--force` réinstalle **même si la version est déjà présente**. Utile en dev pour s'assurer qu'on a bien la version pinnée. En CI, **omettre** `--force` (plus rapide).
-
-## 📚 Exercice 6 — `ANSIBLE_COLLECTIONS_PATH`
-
-Une fois installées en local, il faut indiquer à Ansible où chercher :
-
-```bash
-export ANSIBLE_COLLECTIONS_PATH=labs/collections/requirements/local_collections
-ansible-galaxy collection list -p labs/collections/requirements/local_collections
-```
-
-Ou dans `ansible.cfg` :
-
-```ini
-[defaults]
-collections_path = labs/collections/requirements/local_collections
-```
-
-🔍 **Observation** : la variable d'env **`ANSIBLE_COLLECTIONS_PATH`** est un `:` separator (comme `$PATH`). Permet d'enchaîner plusieurs paths (système + projet) avec priorité.
-
-## 📚 Exercice 7 — Vérification d'intégrité (`verify`)
-
-```bash
-ansible-galaxy collection verify \
-  -r labs/collections/requirements/requirements.yml \
-  -p labs/collections/requirements/local_collections
+ansible-config dump | grep GALAXY_SERVER
 ```
 
 Sortie :
 
 ```text
-Verifying 'ansible.posix:2.0.0'.
-Found ansible.posix at /home/.../local_collections/ansible_collections/ansible/posix
-Successfully verified that checksums for 'ansible.posix:2.0.0' match the remote collection
+GALAXY_SERVER(default) = https://galaxy.ansible.com
 ```
 
-🔍 **Observation** : `verify` compare les **checksums** des fichiers locaux avec ceux du serveur. **Détecte une corruption** (disque, modification manuelle) ou une **substitution** (attaque supply-chain). À automatiser en CI.
-
-## 📚 Exercice 8 — Signatures GPG détachées
-
-Pour les collections **certifiées Red Hat** ou les forks privés, on ajoute des signatures :
+Une entrée sans `type` part donc sur Galaxy public :
 
 ```yaml
 collections:
-  - name: community.general
-    version: "10.5.0"
-    signatures:
-      - https://galaxy.ansible.com/api/v3/.../detached_signature.asc
-      - file:///etc/ansible/sigs/community-general-10.5.0.asc
+  - name: community.crypto      # nom seul : téléchargé sur Galaxy
+    version: "3.3.0"
 ```
+
+**À vous.** Sans lancer d'installation, répondez : une version `3.3.0` déclarée
+de cette façon garantit-elle que vous recevrez les mêmes fichiers dans un mois ?
+Qui décide du contenu de l'archive servie ?
+
+## 📚 Exercice 2 : trouver le commit d'une version
+
+Une version publiée correspond à un tag dans le dépôt Git de la collection.
+`git ls-remote` lit les tags sans rien cloner :
 
 ```bash
-ansible-galaxy collection install \
-  -r requirements.yml \
-  --keyring /etc/ansible/trustedkeys.gpg
+git ls-remote https://github.com/ansible-collections/community.crypto.git 'refs/tags/3.3.0*'
 ```
 
-Variables associées :
+```text
+45fd444894397da3773ce68cc0820f87cfa47d13	refs/tags/3.3.0
+15c73c6b721fb577184c44b233bf565a8dd718f1	refs/tags/3.3.0^{}
+```
 
-| Variable | Effet |
-|----------|-------|
-| `GALAXY_REQUIRED_VALID_SIGNATURE_COUNT` | Nombre minimum de signatures valides (`+1`, `+all`) |
-| `GALAXY_DISABLE_GPG_VERIFY` | `1` désactive (debug uniquement) |
-| `--keyring` | Chemin vers le keyring GPG de confiance |
+Le tag `3.3.0` est un tag **annoté** : c'est un objet Git à part, qui pointe sur
+un commit. La ligne `^{}` donne ce commit. C'est elle qu'on retient :
+`15c73c6b…`.
 
-🔍 **Observation** : exige **`ansible-core ≥ 2.13`**. Sans `--keyring`, l'install **échoue** si signatures déclarées. Pattern essentiel pour **airgap signé** (verify offline avec `--offline`).
+**À vous.** Cherchez le commit de la version `8.5.0` d'`ansible.netcommon`. Son
+tag s'appelle `v8.5.0`, avec un `v`. Combien de lignes obtenez-vous, et
+pourquoi ?
+
+<details><summary>Réponse</summary>
+
+Une seule ligne :
+
+```text
+0636cc712d0e970ecf0a1ae3d8100bf00b02a14c	refs/tags/v8.5.0
+```
+
+Ce tag est **léger** : il pointe directement sur le commit, sans objet
+intermédiaire. Il n'y a donc pas de ligne `^{}`.
+
+</details>
+
+## 📚 Exercice 3 : une première collection depuis Git
+
+Créez `requirements.yml` :
+
+```yaml
+---
+collections:
+  # community.crypto 3.3.0
+  - name: https://github.com/ansible-collections/community.crypto.git
+    type: git
+    version: 15c73c6b721fb577184c44b233bf565a8dd718f1
+```
+
+Le champ `version` reçoit le commit complet, en 40 caractères. Le commentaire
+garde la version lisible pour un humain.
+
+```bash
+ansible-galaxy collection install -r requirements.yml -p collections --no-deps
+ansible-galaxy collection list
+```
+
+```text
+# /home/<vous>/demo-requirements/collections/ansible_collections
+Collection       Version
+---------------- -------
+community.crypto 3.3.0
+```
+
+`ansible-galaxy` a cloné le dépôt, s'est placé sur le commit, puis a installé la
+collection dans `collections/ansible_collections/`.
+
+**À vous.** Relancez la même commande `install`. La collection est-elle
+réinstallée ? Regardez les lignes `Cloning into` et `was installed
+successfully`.
+
+<details><summary>Réponse</summary>
+
+Oui : une source Git est clonée et réinstallée à chaque passage. `ansible-galaxy`
+ne compare pas le commit demandé à ce qui est déjà sur le disque. Dans un
+playbook, il faudra donc un `creates:` pour que la tâche ne refasse pas le
+travail.
+
+</details>
+
+## 📚 Exercice 4 : les dépendances, à la main
+
+Ajoutez `ansible.netcommon` à la liste, avec le commit trouvé à l'exercice 2 :
+
+```yaml
+  # ansible.netcommon 8.5.0
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+    type: git
+    version: 0636cc712d0e970ecf0a1ae3d8100bf00b02a14c
+```
+
+Installez avec `--no-deps`, puis lisez les dépendances qu'elle déclare :
+
+```bash
+ansible-galaxy collection install -r requirements.yml -p collections --no-deps
+grep -A2 '"dependencies"' collections/ansible_collections/ansible/netcommon/MANIFEST.json
+```
+
+```text
+  "dependencies": {
+   "ansible.utils": ">=3.0.0"
+  },
+```
+
+`ansible.netcommon` a besoin d'`ansible.utils`. Sans `--no-deps`,
+`ansible-galaxy` irait chercher `ansible.utils` **sur Galaxy**, même si toutes
+les entrées du fichier sont en Git. `--no-deps` l'en empêche : rien n'est
+installé qui ne soit pas écrit dans `requirements.yml`. En échange, c'est à vous
+de déclarer les dépendances.
+
+**À vous.** Trouvez le commit de la version `6.0.2` d'`ansible.utils` (tag
+`v6.0.2`), ajoutez l'entrée, réinstallez, et vérifiez que
+`ansible-galaxy collection list` affiche bien trois collections.
+
+<details><summary>Sortie attendue</summary>
+
+```text
+Collection        Version
+----------------- -------
+ansible.netcommon 8.5.0
+ansible.utils     6.0.2
+community.crypto  3.3.0
+```
+
+</details>
+
+## 📚 Exercice 5 : une collection en cours de développement
+
+Une collection que votre équipe écrit n'est publiée nulle part. On la déclare par
+son dossier, avec `type: dir`. Créez-en une :
+
+```bash
+ansible-galaxy collection init demo.notes --init-path dev
+```
+
+```text
+- Collection demo.notes was created successfully
+```
+
+**À vous.** Ajoutez une entrée `type: dir` qui pointe sur `dev/demo/notes`,
+réinstallez, et vérifiez que `demo.notes 1.0.0` apparaît dans la liste.
+
+<details><summary>Réponse</summary>
+
+```yaml
+  # Collection en cours de développement, sur le disque
+  - name: dev/demo/notes
+    type: dir
+```
+
+L'installation affiche un avertissement :
+
+```text
+[WARNING]: demo.notes:1.0.0 does not have requires_ansible metadata.
+```
+
+Le squelette ne déclare pas les versions d'Ansible qu'il supporte. C'est le
+champ `requires_ansible` de `meta/runtime.yml` qui le dit.
+
+</details>
+
+Une source `type: dir` n'est pas épinglée : elle installe ce qui est sur le
+disque au moment de la commande. Elle sert pendant le développement. Dans un
+projet livré, la collection passe dans son propre dépôt Git et s'épingle par
+commit, comme les autres.
+
+## 📚 Exercice 6 : où Ansible cherche les collections
+
+```bash
+ansible-doc -t module community.crypto.openssh_keypair | head -3
+```
+
+La première ligne donne le chemin du module : il est sous
+`collections/ansible_collections/`, dans votre dossier.
+
+**À vous.** Relancez la même commande avec
+`ANSIBLE_COLLECTIONS_PATH=/nulle-part` devant. Que se passe-t-il ?
+
+<details><summary>Réponse</summary>
+
+```text
+[WARNING]: community.crypto.openssh_keypair was not found
+```
+
+La collection est toujours sur le disque, mais Ansible ne cherche que dans les
+chemins qu'on lui donne. Dans un projet, on écrit ce chemin dans `ansible.cfg` :
+
+```ini
+[defaults]
+collections_path = ./collections
+```
+
+</details>
+
+## 🧹 Nettoyage
+
+```bash
+cd ~ && rm -rf ~/demo-requirements
+unset ANSIBLE_COLLECTIONS_PATH
+```
 
 ## 🔍 Observations à noter
 
-- **`requirements.yml`** centralise toutes les dépendances Ansible.
-- **4 sources** : Galaxy (default), `type: git`, `type: url`, `type: dir`.
-- **Pinning strict** par **tag** ou **SHA** — jamais par branche en prod.
-- **`-p <chemin>`** isole les collections au niveau projet.
-- **`ansible-galaxy collection verify`** détecte les corruptions et les substitutions.
-- **Signatures GPG** via `signatures:` + `--keyring` pour la chaîne supply-chain.
+- Une entrée sans `type` est téléchargée sur Galaxy public.
+- `type: git` + un commit complet dans `version` : le contenu installé est fixé.
+- Pour un tag annoté, le commit est sur la ligne `^{}` de `git ls-remote`.
+- `--no-deps` : rien n'est installé qui ne soit écrit dans `requirements.yml`.
+  Les dépendances se lisent dans `MANIFEST.json` et se déclarent à la main.
+- Une source Git est réinstallée à chaque passage.
+- `type: dir` installe l'état du disque : pour le développement seulement.
+- `-p` installe dans le projet, `ANSIBLE_COLLECTIONS_PATH` ou
+  `collections_path` dit à Ansible où chercher.
 
 ## 🤔 Questions de réflexion
 
-1. Quel est le risque de **`type: git, version: main`** en production ?
-2. Comment mettre à jour **automatiquement** les versions pinnées ? (Indice : Renovate / Dependabot).
-3. À quoi sert **`build_ignore:`** dans `galaxy.yml` ? Quel est l'équivalent côté `requirements.yml` ?
-4. Pourquoi un **registre privé** (Galaxy NG / Automation Hub) est-il préférable à Git pour les forks internes ?
+1. Un tag Git peut être déplacé par le propriétaire du dépôt. Qu'est-ce que
+   l'épinglage par commit protège, et qu'est-ce qu'il ne protège pas ?
+2. Une nouvelle version de `ansible.netcommon` exige `ansible.utils >= 7`.
+   Que se passe-t-il si vous changez seulement le commit de `netcommon` ?
+3. Comment mettre à jour les commits épinglés sans les chercher à la main ?
+   (Indice : Renovate sait suivre des dépendances Git.)
 
 ## 🚀 Challenge final
 
-Voir [`challenge/README.md`](challenge/README.md) — écrire un `requirements.yml` qui combine **3 sources** (Galaxy + Git + URL) avec pinning strict, l'installer via Ansible, et déposer la liste des collections sur `db1.lab`.
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) : écrire un
+`requirements.yml` sans aucune source Galaxy, l'installer depuis un playbook, et
+déposer la liste des collections installées sur `db1.lab`.
 
 ## 💡 Pour aller plus loin
 
-- **Lab 95** : créer **votre propre collection** (init + structure + galaxy.yml).
-- **Lab 96** : pipeline CI matrice ansible-core × Python.
-- **Renovate** pour bumper auto les versions pinnées.
-- **Galaxy NG** : déployer un Automation Hub privé local.
+- Créer votre propre collection (init, structure, `galaxy.yml`).
+- Tester une collection en CI sur plusieurs versions d'ansible-core.
 
 ## 🔍 Linter avec `ansible-lint`
 
 ```bash
-ansible-lint labs/collections/requirements/lab.yml
 ansible-lint --profile production labs/collections/requirements/challenge/solution.yml
 ```

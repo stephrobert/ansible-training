@@ -1,7 +1,7 @@
 ---
 id: collections-requirements
-title: "requirements.yml: multi-source install with GPG signatures"
-description: "Declare four sources in a requirements.yml, pin every version, check integrity with collection verify and target several Galaxy servers."
+title: "requirements.yml: collections from Git, pinned by commit"
+description: "Declare collections in a requirements.yml without any Galaxy source, pin every Git source to a commit and install with --no-deps."
 section: collections
 level: l2
 difficulty: intermediate
@@ -10,7 +10,6 @@ estimated_time: "45m"
 skills:
   - requirements
   - version-pinning
-  - gpg-signatures
   - supply-chain-security
 distros:
   - alma9
