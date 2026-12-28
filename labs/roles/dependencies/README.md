@@ -155,7 +155,7 @@ If `selinux_setup` and `firewall_setup` both depend on `common`,
 **how many times does `common` run**?
 
 **Answer**: **only once**. Ansible deduplicates identical dependencies
-(same name + same vars).
+(same name, same vars and same `when:`).
 
 > ⚠️ **But beware**: if `selinux_setup` calls `common` with
 > `vars: {x: 1}` and `firewall_setup` with `vars: {x: 2}`, then `common`
@@ -167,8 +167,8 @@ If `selinux_setup` and `firewall_setup` both depend on `common`,
 | --- | --- | --- |
 | Declaration location | `meta/main.yml` | `tasks/main.yml` |
 | Evaluation | Static (at parsing) | Dynamic (runtime) |
-| Conditional | No (except via propagated `when:`) | Yes (`when:` at runtime) |
-| Visible in `--list-tasks` | No (not explicitly) | Yes |
+| Conditional | Yes: `when:` on the entry, evaluated on every task of the role (`skipping` if false) | Yes: `when:` on the include, evaluated once |
+| Visible in `--list-tasks` | Yes: the dependency's tasks are listed | No: only the include task is listed |
 | Use case | Structural prerequisite **always** applied | Runtime choice based on a variable |
 
 ## 🔍 Observations to note
@@ -178,7 +178,7 @@ If `selinux_setup` and `firewall_setup` both depend on `common`,
 - The **vars passed to the dependencies** are scoped: they do not pollute
   the parent role.
 - **Automatic deduplication** of identical dependencies (unless
-  vars differ).
+  the vars or the `when:` differ).
 - **Common pattern**: a `common` role (base users, base packages) that
   almost everything else depends on.
 
