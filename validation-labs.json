@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-28 21:14:46",
+  "genere_le": "2026-12-28 21:30:42",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -120,8 +120,8 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "10/10",
-      "duree_s": 43.9,
+      "tests": "11/11",
+      "duree_s": 39.0,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
@@ -642,7 +642,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 10.5,
+      "duree_s": 8.2,
       "traces": [
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.ansible-lint",
         "retiré : labs/galaxy/installer-roles/challenge/deps/collections/ansible_collections/ansible/posix/.azure-pipelines/README.md",
