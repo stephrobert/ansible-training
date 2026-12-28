@@ -1,59 +1,69 @@
 ---
-# Collections Ansible Galaxy nécessaires pour le lab et la formation RHCE.
-# À installer via `ansible-galaxy collection install -r requirements.yml`.
+# Collections Ansible nécessaires aux labs de la formation.
+#
+# Sources Git seulement, jamais Galaxy : galaxy.ansible.com a été compromis en
+# décembre 2026, et une collection s'exécute sur le nœud de contrôle avec les
+# droits du compte. Chaque collection est épinglée sur le commit exact de sa
+# version (en commentaire), celle sur laquelle les labs ont été validés.
+#
+# À installer depuis la racine du dépôt avec :
+#
+#   ansible-galaxy collection install -r requirements.yml --no-deps
+#
+# `--no-deps` est obligatoire : sans lui, ansible-galaxy irait chercher sur
+# Galaxy les dépendances d'une collection Git. Elles sont donc écrites ici à la
+# main, d'après le champ `dependencies` du galaxy.yml de chaque collection.
+#
+# `ansible.builtin` est embarquée dans ansible-core et ne s'installe pas.
 
 collections:
-  # Note : `ansible.builtin` est embarquée dans ansible-core, pas installable
-  # depuis Galaxy. Pour la version, on s'appuie sur la version de ansible-core.
+  # ansible.posix 2.2.2 : modules POSIX étendus (mount, sysctl, firewalld,
+  # selinux…). Sans dépendance.
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e98d9a0756458be1ac710988498000973889075c
 
-  # Modules POSIX étendus (mount, sysctl, firewalld, selinux…)
-  - name: ansible.posix
-    version: ">=2.0.0"
+  # community.general 11.4.7 : modules utilitaires (archives, parsers,
+  # sudoers, lvg, parted…). Sans dépendance dans cette version.
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: 334f8d37087a4149c8e44b377bff6b414d9a0e8c
 
-  # Modules utilitaires (urls, archives, parsers…)
-  - name: community.general
-    version: ">=10.0.0"
+  # ansible.utils 6.0.2 : filtres ipaddr et ipsubnet du lab
+  # ecrire-code/filtres-jinja-avances (blog-roadmap#158). Sans dépendance.
+  - name: https://github.com/ansible-collections/ansible.utils.git
+    type: git
+    version: 7db095d1a58967aa3d0b2656944bee491b8d6bd6
 
-  # Filtres ipaddr et ipsubnet du lab ecrire-code/filtres-jinja-avances. Le
-  # README faisait installer la collection à la main, et ce fichier ne la
-  # déclarait pas (blog-roadmap#158). Mesuré avec la 6.0.2 le 2026-11-14.
-  - name: ansible.utils
-    version: ">=6.0.0"
+  # ansible.netcommon 8.5.0 : modules réseau. Dépend de ansible.utils
+  # (>=3.0.0), déclarée juste au-dessus.
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+    type: git
+    version: 0636cc712d0e970ecf0a1ae3d8100bf00b02a14c
 
-  # Modules réseau Linux (nmcli, ip, route…)
-  - name: ansible.netcommon
-    version: ">=8.0.0"
+  # community.libvirt 2.2.0 : inventaire dynamique KVM et scénarios libvirt.
+  # Sans dépendance.
+  - name: https://github.com/ansible-collections/community.libvirt.git
+    type: git
+    version: 25427a148e5b61b71a97bcb9904ff904d5df9d0d
 
-  # System Roles upstream (équivalent open-source de redhat.rhel_system_roles
-  # qui est certifié et disponible uniquement sur Automation Hub)
-  - name: fedora.linux_system_roles
-    version: ">=1.97.0"
+  # containers.podman 1.19.2 : monte les conteneurs des scénarios Molecule
+  # (create.yml / destroy.yml du driver `default`). Sans dépendance.
+  - name: https://github.com/containers/ansible-podman-collections.git
+    type: git
+    version: 044272fc9dac84209c3252faaed4219f6bf51184
 
-  # Pour les tests Molecule + scénarios libvirt
-  - name: community.libvirt
-    version: ">=2.0.0"
+  # community.hashi_vault 7.1.0 : lookups vault_kv2_get / vault_read du lab
+  # vault/integration-hashicorp. Sans dépendance.
+  - name: https://github.com/ansible-collections/community.hashi_vault.git
+    type: git
+    version: 1b1698a6e065d88663c8cd460bdb1998aca00aeb
 
-  # Pilote les conteneurs des scénarios Molecule (create.yml / destroy.yml du
-  # driver `default`). Les 4 labs de la section molecule en dépendent : sans
-  # elle, molecule saute la création et `converge` tente un SSH vers un hôte
-  # qui n'existe pas.
-  - name: containers.podman
-    version: ">=1.19.0"
+  # anatomicjc.passbolt 0.0.15 : lookup passbolt du lab
+  # vault/integration-passbolt. Le dépôt ne pose pas d'étiquette : ce commit
+  # est celui du « Bump to 0.0.15 » du galaxy.yml. Sans dépendance.
+  - name: https://github.com/passbolt/lab-passbolt-ansible-collection.git
+    type: git
+    version: e16f27efeb94bc8b1e5d2d4b36465e22ab420c74
 
-  # Lookups vault_kv2_get / vault_read du lab vault/integration-hashicorp. Elle
-  # manquait ici alors que le lab l'importe : ses tests ne l'ont jamais signalé
-  # parce qu'ils se skippent quand aucun Vault ne répond, et qu'aucun Vault ne
-  # répondait. Le jour où un serveur a écouté sur 8200, le lab s'est exécuté et
-  # a échoué sur « lookup plugin (community.hashi_vault.vault_kv2_get) not
-  # found ». Un skip conditionnel masque une dépendance absente aussi bien qu'il
-  # masque un service absent.
-  - name: community.hashi_vault
-    version: ">=7.0.0"
-
-  # Lookup passbolt du lab vault/integration-passbolt, même famille : le lab
-  # l'importe, elle était installée sur le poste mais déclarée nulle part.
-  - name: anatomicjc.passbolt
-    version: "0.0.15"
-
-# Roles Galaxy à installer pour les exemples de la formation
 roles: []

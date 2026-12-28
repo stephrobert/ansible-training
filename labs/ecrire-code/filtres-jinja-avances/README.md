@@ -48,7 +48,7 @@ By the end of this lab, you will know how to:
 ```bash
 cd $ANSIBLE_TRAINING
 ansible db1.lab -m ping
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
 
 ## 📚 Exercise 1 — `regex_search`: extract part of a string
@@ -344,7 +344,7 @@ not exist: the filter fails on `unsupported operand type(s) for +:
 `requirements.yml` declares them, hence the command of the preparation:
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
 
 **The collection is not enough.** These filters import a Python library:

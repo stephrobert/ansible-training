@@ -251,7 +251,7 @@ same command. **Find** the login account:
 
 ## 📚 Exercise 5: `ansible-galaxy`, the installed collections
 
-The repository's `requirements.yml` asks for at least version 10.0.0 of the
+The repository's `requirements.yml` pins version 11.4.7 of the
 `community.general` collection. **Check** the installed version:
 
 ```bash
@@ -267,9 +267,9 @@ Collection        Version
 community.general 11.4.7
 ```
 
-Your version may be newer. It must be at least 10.0.0. If the collection is
-missing, `ansible-galaxy collection install -r requirements.yml` installs
-everything the repository asks for.
+If the collection is missing, or another version shows up, the command
+`ansible-galaxy collection install -r requirements.yml --no-deps`, run from the
+repository root, installs exactly what the repository asks for.
 
 ## 📚 Exercise 6: encrypt with a password file
 

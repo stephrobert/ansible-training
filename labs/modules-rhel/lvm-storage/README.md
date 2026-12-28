@@ -49,7 +49,7 @@ By the end of this lab, you will know how to:
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install community.general ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 
 # Check the secondary disk dedicated to the storage labs

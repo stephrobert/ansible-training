@@ -45,7 +45,7 @@ to follow: nothing passes "empty".
 ```bash
 cd labs/vault/integration-hashicorp/
 dsoxlab run vault-integration-hashicorp   # dev Vault on 127.0.0.1:8201, secrets included
-ansible-galaxy collection install community.hashi_vault
+ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
 pipx inject ansible hvac                  # Python Vault client
 ```
 
@@ -96,7 +96,9 @@ token (`lab82-root`).
 >
 > - **Missing collection**: `couldn't resolve module/action
 >   'community.hashi_vault.vault_kv2_get'` means that
->   `ansible-galaxy collection install community.hashi_vault` is missing.
+>   the collection is not installed:
+>   `ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps`
+>   installs it.
 > - **`.secret`**: the lookup returns a dictionary; the key/value
 >   pairs of the KV v2 live under its `secret` key.
 > - **`engine_mount_point`**: in dev mode the KV v2 is mounted on `secret/`.

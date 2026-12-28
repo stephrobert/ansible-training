@@ -1,6 +1,6 @@
 # Lab — Module `yum_repository:` (déclarer un dépôt RPM)
 
-> 💡 **Lab autonome.** Pré-requis : VM RHEL/AlmaLinux/Rocky disponible et `ansible-galaxy collection install ansible.posix`.
+> 💡 **Lab autonome.** Pré-requis : VM RHEL/AlmaLinux/Rocky disponible et `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 
 ## 🧠 Rappel
 

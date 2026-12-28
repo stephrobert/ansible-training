@@ -237,7 +237,7 @@ others come from collections, which you install in the next exercise.
 
 ## 📚 Exercise 5: the repository's collections
 
-A collection is a package of modules published on Ansible Galaxy, with its own
+A collection is a package of modules published in a Git repository, with its own
 version number. List the ones you have:
 
 ```bash
@@ -257,47 +257,52 @@ grep name: requirements.yml
 ```
 
 ```text
-  - name: ansible.posix
-  - name: community.general
-  - name: ansible.utils
-  - name: ansible.netcommon
-  - name: fedora.linux_system_roles
-  - name: community.libvirt
-  - name: containers.podman
-  - name: community.hashi_vault
-  - name: anatomicjc.passbolt
+  - name: https://github.com/ansible-collections/ansible.posix.git
+  - name: https://github.com/ansible-collections/community.general.git
+  - name: https://github.com/ansible-collections/ansible.utils.git
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+  - name: https://github.com/ansible-collections/community.libvirt.git
+  - name: https://github.com/containers/ansible-podman-collections.git
+  - name: https://github.com/ansible-collections/community.hashi_vault.git
+  - name: https://github.com/passbolt/lab-passbolt-ansible-collection.git
 ```
 
-Install them all at once. Allow about a minute to download them:
+Each collection is named by its Git repository, not by its name on Ansible
+Galaxy, the public collection sharing site. Open the file: each entry also
+carries a `version:`, the exact ID of a commit. The repository therefore always
+installs the code the labs were validated with.
+
+Install them all at once. Allow less than a minute to download them:
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
+
+`--no-deps` stops `ansible-galaxy` from fetching these collections'
+dependencies from Galaxy. The file declares them itself: for example
+`ansible.netcommon` needs `ansible.utils`, which is in the list.
 
 Run `ansible-galaxy collection list` again and **count** the table rows:
 
 ```text
 # /home/<you>/.ansible/collections/ansible_collections
-Collection                               Version
----------------------------------------- -------
-anatomicjc.passbolt                      0.0.15
-ansible.netcommon                        8.8.1
-ansible.posix                            2.2.2
-ansible.utils                            6.1.1
-community.general                        14.1.0
-community.hashi_vault                    7.1.0
-community.library_inventory_filtering_v1 1.1.5
-community.libvirt                        2.4.0
-containers.podman                        1.21.2
-fedora.linux_system_roles                3.0.0
+Collection            Version
+--------------------- -------
+anatomicjc.passbolt   0.0.15
+ansible.netcommon     8.5.0
+ansible.posix         2.2.2
+ansible.utils         6.0.2
+community.general     11.4.7
+community.hashi_vault 7.1.0
+community.libvirt     2.2.0
+containers.podman     1.19.2
 ```
 
-Ten collections for nine declared. `community.library_inventory_filtering_v1`
-is not in `requirements.yml`: `community.libvirt` depends on it, and
-`ansible-galaxy` installed it along with it.
+Eight collections declared, eight installed: nothing was added without the
+file saying so.
 
 Count the modules again with the command from exercise 4. With `ansible-core`
-2.21.7 and these ten collections, the count goes from 71 to 755.
+2.21.7 and these eight collections, the count goes from 71 to 745.
 
 A given collection is checked by passing its name:
 

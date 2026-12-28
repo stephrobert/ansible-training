@@ -23,7 +23,7 @@ gérer les droits sudo de manière idempotente — bien plus sûr qu'un
 **tous les utilisateurs**).
 
 Ce module appartient à la collection **`community.general`** — sur Ansible Core
-2.20, il faut `ansible-galaxy collection install community.general`.
+2.20, il faut `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 
 Options principales : **`name:`** (nom du fichier dans `/etc/sudoers.d/`),
 **`user:`** ou **`group:`**, **`commands:`**, **`nopassword: true`**, **`state:`**,
@@ -49,7 +49,7 @@ Options principales : **`name:`** (nom du fichier dans `/etc/sudoers.d/`),
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install community.general
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -m 2>/dev/null; useradd bob -m 2>/dev/null; groupadd ops-team 2>/dev/null; true"
 ```

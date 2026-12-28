@@ -48,7 +48,7 @@ Tous ces filtres s'exécutent sur le **nœud de contrôle**, jamais sur les cibl
 ```bash
 cd $ANSIBLE_TRAINING
 ansible db1.lab -m ping
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
 
 ## 📚 Exercice 1 — `regex_search` : extraire une partie d'un texte
@@ -344,7 +344,7 @@ n'existe pas : le filtre échoue sur `unsupported operand type(s) for +:
 `requirements.yml` du dépôt les déclare, d'où la commande de la préparation :
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml --no-deps
 ```
 
 **La collection ne suffit pas.** Ces filtres importent une bibliothèque

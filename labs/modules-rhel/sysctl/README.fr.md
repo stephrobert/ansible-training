@@ -43,7 +43,7 @@ Module de la collection **`ansible.posix`**. Options critiques : **`name:`**,
 
 ```bash
 cd $ANSIBLE_TRAINING
-ansible-galaxy collection install ansible.posix
+ansible-galaxy collection install -r requirements.yml --no-deps
 ansible db1.lab -m ping
 ansible db1.lab -b -m shell -a "rm -f /etc/sysctl.d/99-rhce-lab.conf; sysctl -p; true"
 ```
