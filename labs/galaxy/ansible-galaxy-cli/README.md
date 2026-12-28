@@ -69,11 +69,11 @@ Which ones can do without it, depending on what you give them?
 <details><summary>Answer</summary>
 
 - Always a server: `role search`, `role info`, `role import`, `role setup`,
-  `role delete`, `collection download` and `collection publish`.
+  `role delete` and `collection publish`.
 - Never: `init`, `build`, `list` and `role remove`.
-- Depends on the argument: `install` (a name goes to the server, a file, a URL
-  or a Git repository does not) and `collection verify` (no server with
-  `--offline`).
+- Depends on the argument: `install` and `collection download` (a name goes
+  to the server, a file, a URL or a Git repository does not), and
+  `collection verify` (no server with `--offline`).
 
 </details>
 
