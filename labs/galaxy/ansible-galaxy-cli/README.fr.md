@@ -70,11 +70,11 @@ d'un serveur Galaxy. Lesquelles peuvent s'en passer selon ce qu'on leur donne ?
 <details><summary>Réponse</summary>
 
 - Toujours un serveur : `role search`, `role info`, `role import`,
-  `role setup`, `role delete`, `collection download` et
-  `collection publish`.
+  `role setup`, `role delete` et `collection publish`.
 - Jamais : `init`, `build`, `list` et `role remove`.
-- Selon l'argument : `install` (un nom part sur le serveur, un fichier, une URL
-  ou un dépôt Git non) et `collection verify` (sans serveur avec `--offline`).
+- Selon l'argument : `install` et `collection download` (un nom part sur le
+  serveur, un fichier, une URL ou un dépôt Git non), et `collection verify`
+  (sans serveur avec `--offline`).
 
 </details>
 
