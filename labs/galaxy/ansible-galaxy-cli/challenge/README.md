@@ -11,11 +11,11 @@ first. Two new joiners start Monday, and the onboarding answer cannot keep being
 
 Your mission, from the project directory:
 
-1. Produce the team's reference for the CLI, covering **scaffolding** a role and
-   a collection, **installing** from Galaxy and from Git, and **listing** what is
-   actually present locally.
-2. Cover the publication path end to end: **build** the tarball, **publish** it
-   with an API token, and **verify** the integrity of what came back down.
+1. Produce the team's reference for the CLI: **scaffold** a role and a
+   collection, **build** the collection archive, **install** it from that
+   archive and **list** what is actually present locally.
+2. Talk to no Galaxy server: the public server was compromised in December
+   2026, and this whole path happens on disk.
 3. For each command, state where it writes, since that is the trap: roles and
    collections do not land in the same place.
 4. Check your reference against the real binary rather than against memory.
@@ -79,8 +79,8 @@ dsoxlab clean galaxy-ansible-galaxy-cli
 
 ### 💡 Going further
 
-- `ansible-galaxy collection verify`: compare an installed collection to
-  its Galaxy source (requires the network).
+- `ansible-galaxy collection verify --offline`: check that the installed
+  files match their manifest.
 - `ANSIBLE_COLLECTIONS_PATH`: point Ansible to your custom
   install folder.
 - `ansible-galaxy collection list --format json`: output parsable in CI.

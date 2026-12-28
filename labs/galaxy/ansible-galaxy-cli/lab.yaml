@@ -1,7 +1,7 @@
 ---
 id: galaxy-ansible-galaxy-cli
-title: "ansible-galaxy CLI: init, install, list, build, publish"
-description: "Init a role and a collection, install from Galaxy or Git, list what is present, build a tarball and publish it with an API token."
+title: "ansible-galaxy CLI: init, build, install, list, without Galaxy"
+description: "Init a role and a collection, build the collection archive, install it from that archive with --no-deps, list and verify it offline, without talking to any Galaxy server."
 section: galaxy
 level: l1
 difficulty: beginner
