@@ -10,6 +10,8 @@ dependency:
   name: galaxy
   options:
     requirements-file: molecule/default/requirements.yml
+    # Les dépendances sont écrites dans requirements.yml : rien sur Galaxy.
+    no-deps: true
 
 driver:
   name: default

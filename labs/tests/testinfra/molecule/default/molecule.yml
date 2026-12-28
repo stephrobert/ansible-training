@@ -7,6 +7,10 @@
 
 dependency:
   name: galaxy
+  options:
+    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/requirements.yml
+    # Les dépendances sont écrites dans requirements.yml : rien sur Galaxy.
+    no-deps: true
 
 driver:
   name: default
