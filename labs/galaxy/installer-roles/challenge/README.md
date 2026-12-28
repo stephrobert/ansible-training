@@ -4,7 +4,8 @@
 
 The deployment worked in July and fails today, on the same commit. Nothing in
 the repository changed: roles are installed by name only, so they are downloaded
-from Galaxy, and that server has served compromised content. Your laptop, the CI
+from Galaxy, which suffered a security incident: nothing guarantees the content
+it serves. Your laptop, the CI
 runner and the colleague who joined last week may not be running the same code.
 
 Your mission, from the lab directory:

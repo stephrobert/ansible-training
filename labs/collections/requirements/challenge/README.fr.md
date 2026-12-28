@@ -3,12 +3,13 @@
 ## La situation
 
 L'équipe sécurité passe au crible tous les dépôts d'automatisation : le serveur
-Galaxy public a servi des collections compromises. La question posée au vôtre
+Galaxy public a subi un incident de sécurité, et rien ne garantit le contenu
+qu'il sert. La question posée au vôtre
 est courte : pour chaque collection installée, d'où vient-elle, et quel contenu
 exact avez-vous reçu ? Aujourd'hui, certaines viennent de Galaxy, et une autre
 est clonée depuis une branche Git qui bouge.
 
-Votre mission, depuis **control-node.lab** :
+Votre mission, depuis votre poste :
 
 1. Déclarer dans un seul manifeste toutes les collections du projet, **sans
    aucune source Galaxy** : des dépôts Git, plus au moins une autre nature de
@@ -73,6 +74,8 @@ Les tests vérifient :
   source Git et une autre nature de source, et que chaque source Git est
   épinglée sur un commit ;
 - que l'installation passe `--no-deps` et a bien rempli `local_collections/` ;
+- que chaque dépendance déclarée par une collection installée est installée
+  elle aussi ;
 - qu'un second passage du playbook ne change rien.
 
 ### 🧹 Reset

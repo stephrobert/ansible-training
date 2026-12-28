@@ -3,12 +3,13 @@
 ## The situation
 
 The security team is sweeping every automation repository: the public Galaxy
-server has served compromised collections. The question they ask yours is
+server suffered a security incident, and nothing guarantees the content it
+serves. The question they ask yours is
 short: for each collection you install, where does it come from, and which exact
 content did you receive? Right now, some come from Galaxy, and another one is
 cloned from a Git branch that moves.
 
-Your mission, from **control-node.lab**:
+Your mission, from your workstation:
 
 1. Declare every collection the project needs in one manifest, **with no Galaxy
    source at all**: Git repositories, plus at least one other kind of source
@@ -71,6 +72,7 @@ The tests check:
 - that no `requirements.yml` entry comes from Galaxy, that there is a Git source
   and another kind of source, and that every Git source is pinned to a commit;
 - that the install passes `--no-deps` and actually filled `local_collections/`;
+- that every dependency declared by an installed collection is installed too;
 - that a second run of the playbook changes nothing.
 
 ### 🧹 Reset

@@ -12,8 +12,8 @@ Un projet Ansible déclare les rôles et les collections dont il dépend dans un
 fichier `requirements.yml`, avec deux listes : `roles:` et `collections:`.
 
 Un rôle déclaré par son seul nom (`geerlingguy.firewall`) est téléchargé sur le
-serveur Galaxy public. Ce lab ne l'utilise jamais : Galaxy a été compromis en
-décembre 2026
+serveur Galaxy public. Ce lab ne l'utilise jamais : Galaxy a subi un incident de
+sécurité en décembre 2026, et rien ne garantit le contenu qu'il sert
 ([le billet](https://www.stephane-robert.info/post/ansible-galaxy-compromis/)).
 Chaque rôle vient ici du dépôt Git de son auteur, épinglé sur un **commit**.
 
