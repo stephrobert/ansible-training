@@ -1,13 +1,14 @@
 ---
 # requirements.yml : À COMPLÉTER PAR VOS SOINS.
 #
-# Cahier des charges (contrôlé par pytest, voir challenge/README.md) :
-#   - section roles: avec au moins un rôle Galaxy (sans src:) ET un rôle
-#     depuis Git (src: github.com), tous avec version épinglée ;
-#   - section collections: avec au moins une collection épinglée en
-#     version EXACTE (X.Y.Z, pas de plage).
+# Cahier des charges (contrôlé par pytest, voir challenge/README.fr.md) :
+#   - roles: au moins 2 rôles tirés de Git, chacun avec src (URL), scm: git,
+#     name et version = commit complet (40 caractères) ;
+#   - au moins un rôle dont name diffère du nom de son dépôt ;
+#   - collections: au moins 1 collection en type: git, version = commit ;
+#   - aucune entrée ne vient de Galaxy.
 #
-# Vous installerez ensuite le tout dans challenge/deps/ (voir README).
+# Installez ensuite le tout dans challenge/deps/ avec --no-deps.
 
 roles: []
 

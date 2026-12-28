@@ -3,54 +3,52 @@
 ## La situation
 
 Le déploiement marchait en juillet et échoue aujourd'hui, sur le même commit.
-Rien n'a bougé dans le dépôt : un rôle amont a publié une nouvelle version majeure
-cette nuit, et le projet l'installe sans épinglage, donc chaque machine tire ce
-qui est le plus récent au moment où elle tourne. Votre poste, le runner de CI et
-le collègue arrivé la semaine dernière exécutent trois bases de code différentes
-depuis des checkouts Git identiques.
+Rien n'a bougé dans le dépôt : les rôles sont installés par leur seul nom, donc
+téléchargés sur Galaxy, et ce serveur a servi des contenus compromis. Votre
+poste, le runner de CI et le collègue arrivé la semaine dernière n'exécutent pas
+forcément le même code.
 
-Votre mission, depuis le répertoire du projet :
+Votre mission, depuis le répertoire du lab :
 
-1. Déclarer **toutes** les dépendances du projet dans un manifeste unique : rôles
-   Galaxy, rôles tirés directement de **Git**, et collections, pour que plus rien
-   ne s'installe par tradition orale.
-2. Les **épingler** toutes, en choisissant l'épinglage adapté à chaque cas : une
-   version exacte là où la surprise est interdite, une plage bornée ailleurs.
-3. Distinguer les deux chemins d'installation : rôles et collections
-   n'atterrissent pas au même endroit, et aucun des deux n'est versionné par le
+1. Déclarer les dépendances du projet dans **un seul** `requirements.yml`, avec
+   une liste `roles:` et une liste `collections:`.
+2. Tirer **chaque** rôle et **chaque** collection du dépôt Git de son auteur,
+   épinglé sur un **commit complet**. Aucune entrée ne vient de Galaxy.
+3. Donner à chaque rôle le nom que les playbooks appellent, et pas le nom de son
    dépôt.
-4. **Vendoriser** dans le projet le seul rôle que vous ne pouvez pas perdre, et
-   justifier pourquoi celui-là et pas les autres.
+4. Installer sans aller chercher de dépendance sur Galaxy, et prouver sur le
+   disque que chaque rôle est au commit déclaré.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/installer-roles-galaxy/
 
-## 🎯 Challenge : écrire un requirements.yml et l'installer réellement
+## 🎯 Challenge : rôles et collections depuis Git
 
 ### ✅ Mission
 
-Deux temps, tous deux vérifiés par pytest :
-
-1. **Écrire** `requirements.yml` (à la racine du lab, livré en squelette) :
+1. **Écrire** `labs/galaxy/installer-roles/requirements.yml` (livré en
+   squelette) :
 
    | Attente | Détail |
    | --- | --- |
-   | Section `roles:` | au moins 2 rôles, TOUS avec `version:` épinglée |
-   | Source Git | au moins 1 rôle avec `src:` pointant github.com |
-   | Source Galaxy | au moins 1 rôle sans `src:` (résolu via Galaxy) |
-   | Section `collections:` | au moins 1 collection épinglée en version EXACTE (X.Y.Z) |
+   | `roles:` | au moins 2 rôles, chacun avec `src` (URL Git), `scm: git`, `name` et `version` = commit complet |
+   | Nom choisi | au moins un rôle dont `name` diffère du nom de son dépôt |
+   | `collections:` | au moins 1 collection en `type: git`, `version` = commit complet |
+   | Galaxy | aucune entrée |
 
-2. **Installer** ce manifeste dans le lab (nécessite le réseau) :
+2. **Installer** ce fichier dans le lab (réseau requis, vers GitHub) :
+   les rôles dans `challenge/deps/roles/`, les collections dans
+   `challenge/deps/collections/`, avec `--no-deps`.
 
-   ```bash
-   cd labs/galaxy/installer-roles/
-   ansible-galaxy role install -r requirements.yml -p challenge/deps/roles
-   ansible-galaxy collection install -r requirements.yml -p challenge/deps/collections
-   ```
+### 🧪 Ce que vérifient les tests
 
-   Pytest vérifie que **chaque rôle déclaré est réellement présent** dans
-   `challenge/deps/roles/` et que la collection épinglée est installée
-   **dans la version exacte demandée** (lecture du MANIFEST.json).
+- le fichier porte les deux listes, aucune entrée ne vient de Galaxy, chaque
+  rôle et chaque collection est épinglé sur un commit ;
+- chaque rôle est installé dans `challenge/deps/roles/<name>/`, et son
+  `meta/.galaxy_install_info` porte le commit déclaré ;
+- le rôle renommé est sous son `name`, pas sous le nom de son dépôt ;
+- `challenge/deps/roles/` ne contient que les rôles déclarés ;
+- les collections sont installées dans `challenge/deps/collections/`.
 
 ### 🧩 Bloqué ?
 
@@ -60,15 +58,6 @@ dsoxlab hint galaxy-installer-roles
 
 Les indices sont progressifs et **coûtent des points** : le premier oriente, le
 dernier débloque.
-
-### 📓 Journal de commandes
-
-Consignez dans `challenge/solution.sh` les commandes d'installation
-exécutées. Ce journal doit exister pour que pytest s'exécute :
-
-```bash
-chmod +x challenge/solution.sh
-```
 
 ### 🧪 Validation
 
@@ -84,6 +73,6 @@ dsoxlab clean galaxy-installer-roles
 
 ### 💡 Pour aller plus loin
 
-- `signatures:` sur les collections : vérification GPG cryptographique.
-- `ansible-galaxy install -r ... --force` : forcer la réinstallation.
-- Vendoriser `challenge/deps/` ou pas ? Le débat lockfile appliqué à Ansible.
+- Changer le commit d'un rôle, réinstaller, et vérifier ce qui est réellement
+  sur le disque.
+- Vendoriser `challenge/deps/` ou pas : qu'est-ce que chaque choix protège ?
