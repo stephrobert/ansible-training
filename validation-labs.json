@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-28 21:30:42",
+  "genere_le": "2026-12-28 21:45:16",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1340,14 +1340,14 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 26.3,
+      "tests": "8/8",
+      "duree_s": 50.2,
       "traces": [
         "retiré : labs/molecule/installation-config/molecule/default/prepare.yml",
         "retiré : labs/molecule/installation-config/molecule/default/requirements.yml"
       ],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     "molecule-introduction": {
       "id": "molecule-introduction",
@@ -1356,10 +1356,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "3/3",
-      "duree_s": 15.6,
+      "duree_s": 18.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2026-12-28"
     },
     "molecule-scenarios-multi-distro": {
       "id": "molecule-scenarios-multi-distro",
