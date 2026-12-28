@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-28 22:15:46",
+  "genere_le": "2026-12-28 23:56:00",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
@@ -1317,10 +1317,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 38.9,
+      "duree_s": 51.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-28"
     },
     "modules-utilisateurs-user": {
       "id": "modules-utilisateurs-user",
