@@ -1,6 +1,6 @@
 {
-  "genere_le": "2026-12-28 10:04:38",
-  "ansible-core": "ansible [core 2.21.3]",
+  "genere_le": "2026-12-28 10:05:49",
+  "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
@@ -1236,7 +1236,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 41.9,
+      "duree_s": 41.2,
       "traces": [],
       "pourquoi": "",
       "date": "2026-12-28"
