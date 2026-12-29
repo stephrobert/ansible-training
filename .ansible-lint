@@ -1,6 +1,12 @@
 ---
 profile: production
 
+# Sans offline, ansible-lint installe de lui-même les rôles et les collections
+# du requirements.yml, sans --no-deps : une dépendance absente partirait sur
+# Galaxy. Les collections s'installent avant, depuis Git, au commit épinglé :
+#   ansible-galaxy collection install -r requirements.yml --no-deps
+offline: true
+
 exclude_paths:
   - .ansible_facts/
   - .cache/
