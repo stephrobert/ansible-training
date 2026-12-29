@@ -1,6 +1,6 @@
 {
-  "genere_le": "2026-12-28 23:56:00",
-  "ansible-core": "ansible [core 2.21.7]",
+  "genere_le": "2026-12-29 10:13:31",
+  "ansible-core": "ansible [core 2.21.3]",
   "dsoxlab": "dsoxlab 0.13.14",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
@@ -1317,10 +1317,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 51.7,
+      "duree_s": 92.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-28"
+      "date": "2026-12-29"
     },
     "modules-utilisateurs-user": {
       "id": "modules-utilisateurs-user",
