@@ -8,8 +8,9 @@ remembers granting it. Three legitimate needs remain, and only three. Alice
 administers the box, but must retype her password so a stolen open terminal is
 not a free root shell. The ops team automates and cannot stop on a prompt. And
 Alice must be able to run the deployment script **as the service account**,
-without becoming root for it. One typo in a sudo file locks the whole team out,
-so nothing gets written unvalidated.
+without becoming root for it. One typo in a sudo file goes unnoticed at
+deployment time: the rule does not apply, and sudo prints the error on every
+call. So nothing gets written unvalidated.
 
 Your mission:
 
@@ -121,7 +122,8 @@ right direction, the last one unblocks you.
 > - **`runas:`** = destination user of `sudo`. By default
 >   `root`. For `sudo -u app`: `runas: app`.
 > - **Generated file**: `/etc/sudoers.d/<name>` (not `/etc/sudoers`).
->   `validate: 'visudo -cf %s'` is applied automatically by the module.
+>   The module has `visudo -cf` check it before writing it: that is its
+>   `validation:` option, enabled by default.
 
 ### 🚀 Run
 
@@ -137,8 +139,10 @@ ansible db1.lab -b -m ansible.builtin.shell -a "visudo -cf /etc/sudoers"
 pytest -v labs/modules-utilisateurs/sudoers/challenge/tests/
 ```
 
-The test checks in particular the **strict 0440 permissions** on the files
-(otherwise `sudo` ignores them for safety).
+The test also checks that each file belongs to root, with mode **0440**, as
+the module sets it. With another mode, `visudo -c` reports `bad permissions`.
+A file that everyone can write, or that does not belong to root, is rejected
+by `sudo`.
 
 ### 🧹 Reset
 
@@ -148,12 +152,13 @@ dsoxlab clean modules-utilisateurs-sudoers
 
 ### 💡 Going further
 
-- **`validation: required`**: Ansible validates the syntax via `visudo` before
-  writing the file. If the generated file is invalid, the write fails (safety
-  net, the original file stays intact).
-- **`Defaults`**: to set `Defaults env_keep+="HTTP_PROXY"` or
-  `Defaults requiretty`, use `setenv:` or edit `/etc/sudoers.d/` directly via
-  `template:`.
+- **`validation: required`**: with the default `detect`, the module skips the
+  check when `visudo` is missing from the machine. With `required`, the task
+  fails in that case instead of writing an unchecked rule.
+- **`Defaults`**: the module does not write `Defaults` lines (its `setenv:`
+  option only adds the `SETENV` tag to the rule). For a
+  `Defaults env_keep+="HTTP_PROXY"`, put a file in `/etc/sudoers.d/` with
+  `template:` and `validate: /usr/sbin/visudo -cf %s`.
 - **Lint**:
 
    ```bash

@@ -1,4 +1,4 @@
-# Lab 43 — Module `sudoers:` (gérer les droits sudo)
+# Module `sudoers:` (gérer les droits sudo)
 
 > 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
@@ -16,23 +16,24 @@
 
 🔗 [**Module sudoers Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-sudoers/)
 
-`community.general.sudoers:` génère des fichiers dans `/etc/sudoers.d/` avec
-**validation automatique** via `visudo -cf`. C'est le **module de référence** pour
-gérer les droits sudo de manière idempotente — bien plus sûr qu'un
-`lineinfile:` sur `/etc/sudoers` (une ligne mal formée affiche une erreur à
-chaque appel de `sudo`, et la règle qu'elle portait ne s'applique plus).
+`community.general.sudoers:` écrit une règle par fichier dans
+`/etc/sudoers.d/`, et la fait contrôler par `visudo -cf` avant de la poser.
+C'est le module de référence pour gérer les droits sudo de façon idempotente.
+Il est plus sûr qu'un `lineinfile:` sur `/etc/sudoers` : une ligne mal formée
+n'y est pas refusée, elle part sur le disque.
 
 Ce module appartient à la collection **`community.general`** — sur Ansible Core
 2.20, il faut `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
 
 Options principales : **`name:`** (nom du fichier dans `/etc/sudoers.d/`),
-**`user:`** ou **`group:`**, **`commands:`**, **`nopassword: true`**, **`state:`**,
-**`runas:`**, **`validation:`** (par défaut `detect` qui appelle `visudo -cf`).
+**`user:`** ou **`group:`**, **`commands:`**, **`nopassword:`**, **`state:`**,
+**`runas:`**, **`validation:`** (par défaut `detect`, qui appelle `visudo -cf`
+quand `visudo` est présent).
 
 > ⚠️ **Important sur `nopassword:`** : le défaut est **`true`** (sudo sans
-> password), et ce depuis la création du module. Pour exiger un password, écrivez
-> **explicitement** `nopassword: false`. Sans cette ligne, la règle porte
-> `NOPASSWD:`.
+> mot de passe), et ce depuis la création du module. Pour exiger un mot de
+> passe, écrivez **explicitement** `nopassword: false`. Sans cette ligne, la
+> règle porte `NOPASSWD:`.
 
 ## 🎯 Objectifs
 
@@ -41,18 +42,40 @@ Options principales : **`name:`** (nom du fichier dans `/etc/sudoers.d/`),
 1. **Créer** une règle sudo simple via le module `sudoers:`.
 2. **Limiter** l'accès à des **commandes précises** (principe de moindre
    privilège).
-3. **Distinguer** `nopassword: true` (sudo sans password) du défaut (avec
-   password).
+3. **Exiger** un mot de passe avec `nopassword: false`, puisque le défaut du
+   module est `true` (sans mot de passe).
 4. **Gérer** des règles **sur un groupe** plutôt qu'un user individuel.
 5. **Pourquoi** ne **jamais** modifier `/etc/sudoers` directement.
 
 ## 🔧 Préparation
 
+Les exercices travaillent sur trois comptes et un groupe propres au cours :
+`carole`, `david`, `appli` et `support`. Créez-les sur db1.lab :
+
 ```bash
 cd $ANSIBLE_TRAINING
 ansible-galaxy collection install -r requirements.yml --no-deps
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -m 2>/dev/null; useradd bob -m 2>/dev/null; groupadd ops-team 2>/dev/null; true"
+ansible db1.lab -b -m ansible.builtin.user -a "name=carole"
+ansible db1.lab -b -m ansible.builtin.user -a "name=david"
+ansible db1.lab -b -m ansible.builtin.user -a "name=appli"
+ansible db1.lab -b -m ansible.builtin.group -a "name=support"
+```
+
+Tous les exercices ajoutent leurs tâches dans un même fichier,
+`labs/modules-utilisateurs/sudoers/lab.yml`. Créez-le avec ce play vide :
+
+```yaml
+---
+- name: Cours sudoers
+  hosts: db1.lab
+  become: true
+  tasks:
+```
+
+Après chaque ajout, relancez le play :
+
+```bash
+ansible-playbook labs/modules-utilisateurs/sudoers/lab.yml
 ```
 
 ## 📚 Exercice 1 — Pourquoi pas `lineinfile:` sur `/etc/sudoers`
@@ -67,9 +90,11 @@ ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -
 🔍 **Risques** :
 
 - Si la ligne est **mal formée** (faute de frappe, syntaxe inconnue de sudo),
-  `/etc/sudoers` devient **invalide**.
-- `sudo` ignore la ligne fautive et affiche l'erreur de syntaxe à **chaque**
-  appel, pour tous les utilisateurs. Les autres règles s'appliquent toujours.
+  rien ne la refuse : `lineinfile:` l'écrit telle quelle.
+- Depuis sudo 1.9.3, `sudo` ignore la ligne fautive et affiche l'erreur de
+  syntaxe à **chaque** appel, pour tous les utilisateurs. Les autres règles
+  s'appliquent toujours. Avant 1.9.3, `sudo` refusait de fonctionner tant que
+  le fichier contenait une erreur.
 - Si la faute touche la ligne de `root` ou celle du compte qui administre la
   machine, ce compte **perd** `sudo`. Il faut alors un autre accès root (console,
   `su`) pour réparer.
@@ -78,139 +103,160 @@ ansible db1.lab -b -m shell -a "rm -f /etc/sudoers.d/lab-rhce-*; useradd alice -
 défaut** : un fichier invalide n'est pas déposé. L'exercice 8 montre ce qui se
 passe quand on la désactive.
 
-## 📚 Exercice 2 — Création d'une règle simple
+## 📚 Exercice 2 — Une règle complète, avec mot de passe
 
-Créez `lab.yml` :
+Ajoutez à `lab.yml` une tâche `community.general.sudoers` qui donne à
+**carole** toutes les commandes, **avec** mot de passe. Le fichier s'appelle
+`cours-carole`.
+
+Relancez le play, puis lisez le fichier posé :
+
+```bash
+ansible db1.lab -b -a "cat /etc/sudoers.d/cours-carole"
+ansible db1.lab -b -a "stat -c '%U %G %a' /etc/sudoers.d/cours-carole"
+```
+
+<details><summary>Réponse</summary>
 
 ```yaml
----
-- name: Demo sudoers
-  hosts: db1.lab
-  become: true
-  tasks:
-    - name: Donner les droits sudo a alice (avec password)
+    - name: Sudo complet pour carole, avec mot de passe
       community.general.sudoers:
-        name: lab-rhce-alice
-        user: alice
+        name: cours-carole
+        user: carole
         commands: ALL
         nopassword: false
         state: present
 ```
 
-**Lancez** :
-
-```bash
-ansible-playbook labs/modules-utilisateurs/sudoers/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoers.d/lab-rhce-alice'
-```
-
-🔍 **Observation** : un fichier `/etc/sudoers.d/lab-rhce-alice` est créé :
+Le fichier contient :
 
 ```text
-alice ALL= ALL
+carole ALL= ALL
 ```
 
-Sans la ligne `nopassword: false`, le fichier contiendrait
-`alice ALL=NOPASSWD: ALL` : le défaut du module est `true`.
+Et il appartient à `root:root`, en mode `440`.
+
+</details>
+
+🔍 **Observation** : sans la ligne `nopassword: false`, le fichier contiendrait
+`carole ALL=NOPASSWD: ALL`. Le défaut du module est `true`.
 
 Le module a :
 
 - **Validé** la syntaxe via `visudo -cf` avant le dépôt.
 - **Posé les bonnes permissions** : `0440` (lecture seule, pour `root` et le
-  groupe `root`). En `0644`, `visudo -c` signale `bad permissions, should be
-  mode 0440`. En `0666`, sudo refuse le fichier : `is world writable`.
+  groupe `root`). Dans un autre mode, `visudo -c` signale `bad permissions,
+  should be mode 0440`, mais la règle s'applique encore. Si tout le monde peut
+  écrire le fichier (`0666`), sudo le refuse : `is world writable`. Même refus
+  si le fichier n'appartient pas à root.
 
-## 📚 Exercice 3 — Sudo sans password (`nopassword: true`)
+## 📚 Exercice 3 — Sudo sans mot de passe (`nopassword: true`)
+
+Ajoutez une tâche qui donne à **david** toutes les commandes, **sans** mot de
+passe, dans le fichier `cours-david-nopass`. Relancez, puis lisez le fichier.
+
+<details><summary>Réponse</summary>
 
 ```yaml
-- name: Bob peut faire SUDO sans password (DANGER)
-  community.general.sudoers:
-    name: lab-rhce-bob-nopass
-    user: bob
-    commands: ALL
-    nopassword: true
-    state: present
+    - name: Sudo sans mot de passe pour david
+      community.general.sudoers:
+        name: cours-david-nopass
+        user: david
+        commands: ALL
+        nopassword: true
+        state: present
 ```
-
-**Vérifiez le fichier généré** :
-
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoers.d/lab-rhce-bob-nopass'
-```
-
-🔍 **Observation** :
 
 ```text
-bob ALL=NOPASSWD: ALL
+david ALL=NOPASSWD: ALL
 ```
 
-**`NOPASSWD:`** = sudo sans demande de password.
+</details>
+
+**`NOPASSWD:`** = sudo sans demande de mot de passe.
 
 **Cas légitimes** :
 
 - **Compte ansible** sur un managed node (`NOPASSWD:ALL` pour tous les modules).
 - Compte de **CI/CD** qui doit lancer des commandes sans interaction.
 
-**Cas dangereux** : **utilisateurs humains** — un attaquant qui prend le compte
-de l'user a `root` immédiatement. À éviter sauf raison technique précise.
+**Cas dangereux** : **utilisateurs humains**. Un attaquant qui prend le compte
+a `root` immédiatement. À éviter sauf raison technique précise.
 
 ## 📚 Exercice 4 — Limiter les commandes (moindre privilège)
 
-```yaml
-- name: Alice peut redemarrer chronyd uniquement
-  community.general.sudoers:
-    name: lab-rhce-alice-chronyd
-    user: alice
-    commands:
-      - /usr/bin/systemctl restart chronyd
-      - /usr/bin/systemctl status chronyd
-    nopassword: true
-    state: present
-```
+carole doit pouvoir **redémarrer** et **démarrer** le service `chronyd`, sans
+mot de passe, et rien d'autre. Ajoutez la tâche, dans le fichier
+`cours-carole-chronyd`. Les commandes s'écrivent avec leur chemin absolu.
 
-**Vérifiez** :
+Relancez, puis demandez à sudo ce que carole a le droit de lancer :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoers.d/lab-rhce-alice-chronyd'
+ansible db1.lab -b -a "sudo -l -U carole"
 ```
+
+<details><summary>Réponse</summary>
+
+```yaml
+    - name: Autoriser carole a redemarrer et demarrer chronyd
+      community.general.sudoers:
+        name: cours-carole-chronyd
+        user: carole
+        commands:
+          - /usr/bin/systemctl restart chronyd
+          - /usr/bin/systemctl start chronyd
+        nopassword: true
+        state: present
+```
+
+La liste de `sudo -l` contient, en plus de la règle de l'exercice 2 :
 
 ```text
-alice ALL=NOPASSWD: /usr/bin/systemctl restart chronyd, /usr/bin/systemctl status chronyd
+    (root) NOPASSWD: /usr/bin/systemctl restart chronyd, /usr/bin/systemctl start chronyd
 ```
 
-🔍 **Observation** : alice peut **uniquement** lancer ces 2 commandes spécifiques
-en sudo. `sudo systemctl restart sshd` → **refusé**.
+</details>
 
-**Pattern moindre privilège** : combiner avec un user dédié + clés SSH
-restreintes (lab 42) → un développeur peut **uniquement** redémarrer son
-service sans accès root complet.
+🔍 **Observation** : sans mot de passe, carole ne peut lancer que ces deux
+commandes. Pour `sudo -n systemctl restart sshd`, sudo répond `a password is
+required` : cette commande ne relève que de la règle de l'exercice 2, qui
+demande le mot de passe.
+
+`systemctl status chronyd` n'a pas sa place dans la règle : carole le lance
+déjà sans sudo. L'ajouter élargit la règle sans rien lui donner.
+
+**Pattern moindre privilège** : combiner avec un user dédié et des clés SSH
+restreintes (module `authorized_key:`) : un développeur peut **uniquement**
+redémarrer son service, sans accès root complet.
 
 ## 📚 Exercice 5 — Règles sur un **groupe** plutôt qu'un user
 
+Tous les membres du groupe **support** doivent avoir toutes les commandes,
+**avec** mot de passe. Ajoutez la tâche, dans le fichier `cours-support`.
+Relancez, puis lisez le fichier.
+
+<details><summary>Réponse</summary>
+
 ```yaml
-- name: Tous les membres d ops-team ont sudo
-  community.general.sudoers:
-    name: lab-rhce-ops-team
-    group: ops-team   # Au lieu de "user:"
-    commands: ALL
-    nopassword: false
-    state: present
-```
-
-**Vérifiez** :
-
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoers.d/lab-rhce-ops-team'
+    - name: Sudo complet pour le groupe support
+      community.general.sudoers:
+        name: cours-support
+        group: support
+        commands: ALL
+        nopassword: false
+        state: present
 ```
 
 ```text
-%ops-team ALL= ALL
+%support ALL= ALL
 ```
 
-🔍 **Observation** : le préfixe **`%`** désigne un groupe en syntaxe sudoers.
-Tous les utilisateurs du groupe `ops-team` héritent des droits.
+</details>
 
-**Avantage** : ajouter un nouveau membre = `usermod -aG ops-team carl` →
+🔍 **Observation** : le préfixe **`%`** désigne un groupe en syntaxe sudoers.
+Tous les utilisateurs du groupe `support` héritent des droits.
+
+**Avantage** : ajouter un nouveau membre = `usermod -aG support carl` →
 automatiquement sudoer. Pas besoin de modifier le fichier sudoers.
 
 ## 📚 Exercice 6 — `runas:` (exécuter en tant que...)
@@ -218,72 +264,102 @@ automatiquement sudoer. Pas besoin de modifier le fichier sudoers.
 Par défaut, `sudo` exécute en tant que `root`. `runas:` permet de **forcer un
 autre utilisateur** comme cible.
 
+carole doit pouvoir lancer le script `/opt/appli/bin/relancer.sh` **en tant
+que appli**, sans mot de passe. Ajoutez la tâche, dans le fichier
+`cours-carole-as-appli`. Relancez, puis relisez `sudo -l -U carole`.
+
+<details><summary>Réponse</summary>
+
 ```yaml
-- name: Alice peut runner comme deploy uniquement
-  community.general.sudoers:
-    name: lab-rhce-alice-as-deploy
-    user: alice
-    runas: deploy
-    commands: /opt/myapp/bin/deploy.sh
-    nopassword: true
-    state: present
+    - name: Autoriser carole a lancer relancer.sh en tant que appli
+      community.general.sudoers:
+        name: cours-carole-as-appli
+        user: carole
+        runas: appli
+        commands: /opt/appli/bin/relancer.sh
+        nopassword: true
+        state: present
 ```
 
-**Vérifiez** :
-
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/sudoers.d/lab-rhce-alice-as-deploy'
-```
+Le fichier contient :
 
 ```text
-alice ALL=(deploy)NOPASSWD: /opt/myapp/bin/deploy.sh
+carole ALL=(appli)NOPASSWD: /opt/appli/bin/relancer.sh
 ```
 
-🔍 **Observation** : `(deploy)` impose que la commande soit exécutée **en tant
-que `deploy`**, pas root. Alice peut faire `sudo -u deploy /opt/myapp/bin/deploy.sh`,
-mais **pas** `sudo /opt/myapp/bin/deploy.sh` (qui tenterait root → refusé).
+</details>
 
-**Cas d'usage** : un opérateur peut redémarrer une app sous le user applicatif
+🔍 **Observation** : `(appli)` impose que la commande tourne **en tant que
+`appli`**, pas root. carole peut faire `sudo -u appli /opt/appli/bin/relancer.sh`
+sans mot de passe. Avec `sudo /opt/appli/bin/relancer.sh`, qui vise root, sudo
+lui demande son mot de passe : seule la règle de l'exercice 2 couvre ce cas.
+
+**Cas d'usage** : un opérateur peut relancer une app sous le user applicatif
 **sans escalade root**.
 
 ## 📚 Exercice 7 — Suppression (`state: absent`)
 
-```yaml
-- name: Revoquer les droits sudo de bob
-  community.general.sudoers:
-    name: lab-rhce-bob-nopass
-    state: absent
+Retirez à david ses droits. Dans `lab.yml`, remplacez la tâche de l'exercice 3
+par une tâche qui supprime le fichier `cours-david-nopass`. Relancez, puis
+vérifiez :
+
+```bash
+ansible db1.lab -b -a "sudo -l -U david"
 ```
 
-🔍 **Observation** : le **fichier** `/etc/sudoers.d/lab-rhce-bob-nopass` est
-supprimé. Bob n'a plus de droits sudo.
-
-**Important** : le module ne touche **que** au fichier qu'il a créé (`name:`
-correspond au filename). Les autres fichiers `/etc/sudoers.d/*` ne sont pas
-affectés.
-
-## 📚 Exercice 8 — Le piège : `validate:` désactivé
+<details><summary>Réponse</summary>
 
 ```yaml
-# ❌ DANGER
-- community.general.sudoers:
-    name: lab-rhce-broken
-    user: alice
-    commands: "INVALID SYNTAX !@#$"
-    validation: absent   # Desactive visudo -cf
+    - name: Retirer les droits sudo de david
+      community.general.sudoers:
+        name: cours-david-nopass
+        state: absent
 ```
-
-🔍 **Observation** : avec `validation: absent`, le module **ne valide pas** la
-syntaxe. Le fichier est déposé tel quel, et la tâche est `changed`, sans erreur.
-Lancez ensuite `sudo visudo -c` sur db1.lab :
 
 ```text
-/etc/sudoers.d/lab-rhce-broken:1:29: syntax error
-alice ALL=NOPASSWD: INVALID SYNTAX !@#$
-                            ^~~~~~
+User david is not allowed to run sudo on db1.
 ```
 
-Ce que fait `sudo` avec ce fichier :
+</details>
+
+🔍 **Observation** : le **fichier** `/etc/sudoers.d/cours-david-nopass` est
+supprimé, et david n'a plus de droits sudo. Seul `name:` sert à retrouver le
+fichier : `user:` et `commands:` ne sont pas nécessaires.
+
+Le module ne touche **que** au fichier nommé par `name:`. Les autres fichiers
+de `/etc/sudoers.d/` ne sont pas affectés.
+
+## 📚 Exercice 8 — Le piège : `validation:` désactivée
+
+Ajoutez cette tâche, qui porte une règle fausse et désactive le contrôle :
+
+```yaml
+    - name: Regle fautive sans validation
+      community.general.sudoers:
+        name: cours-broken
+        user: carole
+        commands: "INVALID SYNTAX !@#$"
+        validation: absent
+```
+
+Relancez le play. La tâche est `changed`, sans erreur. Demandez ensuite son
+avis à `visudo`. Il répond par le code 1, si bien qu'Ansible affiche la
+commande en échec (`FAILED | rc=1`), suivie du message de `visudo` :
+
+```bash
+ansible db1.lab -b -a "visudo -c"
+```
+
+<details><summary>Ce que vous devez lire</summary>
+
+```text
+/etc/sudoers.d/cours-broken:1:30: syntax error
+carole ALL=NOPASSWD: INVALID SYNTAX !@#$
+```
+
+</details>
+
+Ce que fait `sudo` (1.9.3 et plus) avec ce fichier :
 
 - la règle fautive est **ignorée** ;
 - les autres règles, celles de `/etc/sudoers` et des autres fichiers de
@@ -293,12 +369,46 @@ Ce que fait `sudo` avec ce fichier :
 - `sudo` n'est pas bloqué pour tout le monde. Mais la règle que vous vouliez
   poser n'existe pas, et rien ne vous le dit au moment du déploiement.
 
-Retirez le fichier avant de continuer, avec `state: absent` comme à
-l'exercice 7.
+Retirez maintenant la ligne `validation: absent`, et changez le nom du fichier
+en `cours-broken-2`. Relancez : cette fois, la tâche échoue avant d'écrire.
+
+<details><summary>Ce que vous devez lire</summary>
+
+```text
+[ERROR]: Task failed: Module failed: Failed to validate sudoers rule:
+stdin:1:30: syntax error
+carole ALL=NOPASSWD: INVALID SYNTAX !@#$
+```
+
+`/etc/sudoers.d/cours-broken-2` n'existe pas.
+
+</details>
+
+Pour finir, supprimez cette tâche de `lab.yml`, puis retirez le fichier fautif
+avec `state: absent`, comme à l'exercice 7.
 
 **Règle** : **ne désactivez pas `validation:`**. La validation coûte quelques
 millisecondes, et elle fait échouer la tâche au lieu de déposer une règle
 qui ne s'appliquera pas.
+
+## 🧹 Nettoyage
+
+Retirez les fichiers, les comptes et le groupe du cours, puis votre `lab.yml` :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.shell -a "rm -f /etc/sudoers.d/cours-*"
+ansible db1.lab -b -m ansible.builtin.user -a "name=carole state=absent remove=true"
+ansible db1.lab -b -m ansible.builtin.user -a "name=david state=absent remove=true"
+ansible db1.lab -b -m ansible.builtin.user -a "name=appli state=absent remove=true"
+ansible db1.lab -b -m ansible.builtin.group -a "name=support state=absent"
+rm labs/modules-utilisateurs/sudoers/lab.yml
+```
+
+Vérifiez que la configuration sudo est saine :
+
+```bash
+ansible db1.lab -b -a "visudo -c"
+```
 
 ## 🔍 Observations à noter
 
@@ -308,8 +418,9 @@ qui ne s'appliquera pas.
 - **`commands:`** pour le moindre privilège (commandes spécifiques uniquement).
 - **`group:`** pour des règles sur un groupe (préfixe `%` en syntaxe sudoers).
 - **`runas:`** pour exécuter en tant qu'un autre user (pas root par défaut).
-- **`nopassword: true`** = sudo sans password — à réserver aux comptes
-  techniques / CI.
+- **`nopassword: true`** = sudo sans mot de passe, et c'est le défaut. À
+  réserver aux comptes techniques / CI ; écrivez `nopassword: false` pour les
+  humains.
 - **Ne jamais** modifier `/etc/sudoers` directement — toujours `/etc/sudoers.d/*`.
 
 ## 🤔 Questions de réflexion
@@ -341,8 +452,8 @@ Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+test
 - **`!command`** dans `commands:` : **interdire** une commande même dans un `ALL`.
   Ex : `commands: ['ALL', '!/bin/rm -rf /']` (bien que cette syntaxe ait des
   limites — préférer une whitelist).
-- **Lab 40 (`user:`) + Lab 42 (`authorized_key:`) + Lab 43 (`sudoers:`)** = la
-  **trilogie d'onboarding** d'un membre d'équipe.
+- **Modules `user:`, `authorized_key:` et `sudoers:`** : à eux trois, ils
+  couvrent l'arrivée d'un membre d'équipe (compte, accès SSH, droits sudo).
 
 ## 🔍 Linter avec `ansible-lint`
 

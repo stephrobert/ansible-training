@@ -37,18 +37,19 @@ def test_sudoers_file_exists_with_perms(host, name):
            f"qui nomme le fichier.",
     )
     assert f.mode == 0o440, message(
-        en=f"/etc/sudoers.d/{name} is {oct(f.mode)}, expected 0440. sudo "
-           f"IGNORES any file in sudoers.d that is group- or world-writable, "
-           f"and says nothing about it: the rule exists and has no effect.",
-        fr=f"/etc/sudoers.d/{name} est en {oct(f.mode)}, attendu 0440. sudo "
-           f"IGNORE tout fichier de sudoers.d modifiable par le groupe ou les "
-           f"autres, et ne le dit pas : la règle existe et ne sert à rien.",
+        en=f"/etc/sudoers.d/{name} is {oct(f.mode)}, expected 0440, the mode "
+           f"the module sets. visudo -c reports any other mode as « bad "
+           f"permissions », and sudo refuses a file that everyone can write.",
+        fr=f"/etc/sudoers.d/{name} est en {oct(f.mode)}, attendu 0440, le mode "
+           f"que pose le module. visudo -c signale tout autre mode (« bad "
+           f"permissions »), et sudo refuse un fichier que tout le monde peut "
+           f"modifier.",
     )
     assert f.user == "root", message(
         en=f"/etc/sudoers.d/{name} belongs to {f.user}, expected root. sudo "
-           f"ignores a rule file it does not trust.",
+           f"refuses a rule file that root does not own.",
         fr=f"/etc/sudoers.d/{name} appartient à {f.user}, attendu root. sudo "
-           f"ignore un fichier de règles auquel il ne fait pas confiance.",
+           f"refuse un fichier de règles qui n'appartient pas à root.",
     )
 
 
@@ -158,12 +159,14 @@ def _garde_visudo_global_validation(host):
     """visudo -cf doit retourner 0 — pas de regle cassee dans /etc/sudoers."""
     cmd = host.run("sudo visudo -cf /etc/sudoers")
     assert cmd.rc == 0, message(
-        en=f"visudo rejects the sudo configuration: {cmd.stderr.strip()}. One "
-           f"broken rule in sudoers.d can lock everyone out of sudo, which is "
-           f"why the module validates before writing.",
-        fr=f"visudo refuse la configuration sudo : {cmd.stderr.strip()}. Une "
-           f"seule règle cassée dans sudoers.d peut priver tout le monde de "
-           f"sudo, et c'est pour cela que le module valide avant d'écrire.",
+        en=f"visudo rejects the sudo configuration: {cmd.stderr.strip()}. sudo "
+           f"skips a broken rule and prints the error on every call: the rule "
+           f"you meant to set does not exist. That is why the module validates "
+           f"before writing.",
+        fr=f"visudo refuse la configuration sudo : {cmd.stderr.strip()}. sudo "
+           f"saute une règle cassée et affiche l'erreur à chaque appel : la "
+           f"règle voulue n'existe pas. C'est pour cela que le module valide "
+           f"avant d'écrire.",
     )
 
 
