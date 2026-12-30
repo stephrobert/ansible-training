@@ -42,3 +42,4 @@
         - challenge/support.yml
         - challenge/.ansible-lint
         - challenge/.ansible-lint-ignore
+        - challenge/.config

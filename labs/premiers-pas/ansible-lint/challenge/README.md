@@ -23,7 +23,9 @@ ansible-lint support.yml
    tasks, in the same order: you fix them, you neither remove nor replace any.
 2. **A `.ansible-lint` you write yourself**, next to `support.yml`: the
    strictest profile, and a misspelled module argument must **stop** the
-   command, not just warn, and a correct playbook must pass.
+   command, not just warn, and a correct playbook must pass. No rule is
+   disabled in it: the check also tries a module with its short name and a
+   task name in lowercase.
 3. **No finding silenced**: no rule ignored or skipped, no `noqa` comment, no
    ignore file.
 4. **On db1.lab, once the playbook has run**:
@@ -55,12 +57,13 @@ Six checks:
    profile, arguments checked, no warning allowed), and keeps its five tasks;
 2. your `.ansible-lint` blocks: with it, a small playbook that writes `pth:`
    exits with `2`, so does a playbook with badly written permissions, and a
-   clean playbook passes;
+   clean playbook passes. A module with its short name and a task name in
+   lowercase must also exit with `2`;
 3. to 5. the permissions actually set on db1.lab;
 6. a new run of `support.yml` ends with `changed=0` and `failed=0`.
 
-Checks 3 to 5 read db1.lab **before** check 6 runs the playbook again: the
-check does not run the playbook for you.
+Run your playbook before the check: checks 3 to 5 read db1.lab, then check 6
+runs the playbook once more.
 
 ## 🧹 Reset
 

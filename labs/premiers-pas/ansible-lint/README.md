@@ -14,7 +14,7 @@
 
 ## 🧠 Reminder
 
-🔗 [**ansible-lint: check a playbook before you run it**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/ansible-lint/)
+🔗 [**ansible-lint from your first playbook: build the right reflex**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/ansible-lint/)
 
 `ansible-lint` reads a playbook without running it and reports what is likely
 to go wrong. Each finding gives the name of a **rule**, the file, a line and
@@ -104,13 +104,16 @@ d-wxrw--wt. 2 root root 25 Dec 30 20:22 /srv/avis
 ```
 
 The playbook asked for `mode: 755`. **Before opening the answer**, read these
-permissions: who can write into this folder? Can root list its content?
+permissions: who can write into this folder? Is it what you expected from
+`755`?
 
 <details><summary>Answer</summary>
 
-`d-wxrw--wt`: root writes and enters but cannot read, the group reads and
-writes, and **every other account can write** into the folder. That is far
-from `drwxr-xr-x`, what `chmod 755` would have set.
+After the `d` of the folder, the letters go three by three: `-wx` for root,
+`rw-` for the group, `-wt` for other accounts. The `w` in that last group
+means that **every other account can write** into the folder. The `t` is a
+special permission nobody asked for. That is far from `drwxr-xr-x`, what
+`chmod 755` would have set.
 
 Written without a leading zero or quotes, `755` is read as an ordinary
 number, in base ten. Converted to the base eight of permissions, it is `1363`.
@@ -217,7 +220,7 @@ name of a task.
 What `--fix` corrects changed nothing on the servers: a capital letter, a
 longer module name. What it leaves needs a decision only you can make: which
 permissions, does this command change the machine, what is this task called.
-Those are also the ones that change what happens on the servers.
+Two of them are about permissions set on the servers.
 
 </details>
 
@@ -245,6 +248,11 @@ Now write the right value. The wanted effect: root reads, writes and enters
 the folder; every other account enters it and reads its content, without
 writing anything in it.
 
+To go from words to digits: read is 4, write 2, enter or execute 1. Add them
+up for root, then for the group, then for the others. The lesson
+[reading Linux permissions](https://www.stephane-robert.info/docs/admin-serveurs/linux/fondamentaux/utilisateurs-droits-processus/permissions-linux/)
+details this sum.
+
 <details><summary>Answer</summary>
 
 ```yaml
@@ -266,7 +274,12 @@ drwxr-xr-x. 2 root root 25 Dec 30 20:22 /srv/avis
 The `risky-file-permissions` finding points at the copy of tonight's notice:
 it does not say which permissions to set. Add the missing line. The wanted
 effect: root reads and writes the file, everyone else reads it. The argument
-has the same name as in exercise 4.
+has the same name as in exercise 4. Run the playbook, then read the file's
+permissions:
+
+```bash
+ansible webservers -m ansible.builtin.command -a "ls -l /srv/avis"
+```
 
 <details><summary>Answer</summary>
 
@@ -391,49 +404,36 @@ web2.lab                   : ok=4    changed=0    unreachable=0    failed=1    s
 ```
 
 ansible-lint saw the mistake, but as a **warning**: it exits with `0`, and
-the playbook starts, then fails on both servers.
+the playbook starts, then fails on both servers. Do not trust the words
+`fatal`, `Passed` or `Failed` in the output: `(warning)` and the return code
+tell whether the command stops.
 
-Create a `.ansible-lint` file in `essai/`, next to the playbook. Here is its
-skeleton, to complete:
+Create a `.ansible-lint` file in `essai/`, next to the playbook. It starts with
+the line `---`. Add **one setting at a time**, and after each one run the
+chained command again. The values are in the lesson.
 
-```yaml
----
-profile:
-enable_list:
-warn_list:
-```
+1. The strictest ansible-lint profile (key `profile`).
+2. Enabling the `args` rule, the one that checks module arguments (key
+   `enable_list`, a list).
+3. No rule left as a mere warning (key `warn_list`, an empty list).
 
-> ⚠️ Do not run a check while a key has no value. With `enable_list:` and
-> nothing under it, ansible-lint refuses the file and exits with `3`:
+> ⚠️ A key without a value makes the file rejected. With `enable_list:` and
+> nothing under it, ansible-lint exits with `3`:
 > `$.enable_list None is not of type 'array'`.
 
-Fill it in **one setting at a time**, running the chained command again after
-each one, and note what each one changes. Remove the lines you have not
-filled in yet.
-
-1. `profile: production`, the strictest profile.
-2. `enable_list:` with, under it, the `args` rule, the one that checks module
-   arguments.
-3. `warn_list: []`, an empty list: no rule stays a mere warning any more.
+At each step, note what ansible-lint reports and whether the playbook starts.
+To read ansible-lint's code, run `ansible-lint avis.yml` alone, then
+`echo $?`. After the chained command, `echo $?` gives the code of the last
+command run: `2` when the playbook starts and fails.
 
 <details><summary>Answer</summary>
 
-| Setting | What ansible-lint reports | Code | Does the playbook start? |
+| Setting | What ansible-lint reports | Code of ansible-lint alone | Does the playbook start? |
 | --- | --- | --- | --- |
 | no file | `args[module]: missing required arguments: path (warning)` | `0` | yes, and it fails |
 | `profile: production` alone | nothing: the finding is gone | `0` | yes, and it fails |
 | with `enable_list` and `args` | the same warning | `0` | yes, and it fails |
 | with `warn_list: []` on top | `args[module]: missing required arguments: path` | `2` | **no** |
-
-The complete file:
-
-```yaml
----
-profile: production
-enable_list:
-  - args
-warn_list: []
-```
 
 With `warn_list: []`, the output ends with:
 
@@ -493,10 +493,9 @@ web1.lab                   : ok=5    changed=0    unreachable=0    failed=1    s
 web2.lab                   : ok=5    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
 ```
 
-The `args` rule checks the arguments of modules that run on the target
-machine, like `lineinfile`. `debug` runs on the machine that starts Ansible,
-and the rule does not see it. ansible-lint reduces mistakes, it does not
-replace running the playbook.
+The `args` rule does not see every module. It flagged `lineinfile`, it says
+nothing for `debug`, nor for `copy` with `destination:` instead of `dest:`. A
+passing check does not replace a real run.
 
 With `msg:`, the playbook prints the message and ends with `changed=0`.
 
