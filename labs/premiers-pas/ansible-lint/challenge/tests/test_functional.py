@@ -75,6 +75,13 @@ PLAYBOOK_PROPRE = """---
 """
 PLAYBOOK_ARGUMENT_FAUX = PLAYBOOK_PROPRE.replace("path:", "pth:")
 PLAYBOOK_DROITS_FAUX = PLAYBOOK_PROPRE.replace('mode: "0750"', "mode: 750")
+# Ces deux remarques ne sortent qu'avec le profil production et sans règle
+# désactivée : elles refusent `profile: safety` et une skip_list, sans lire
+# le fichier de réglage.
+PLAYBOOK_NOM_COURT = PLAYBOOK_PROPRE.replace("ansible.builtin.file:", "file:")
+PLAYBOOK_NOM_MINUSCULE = PLAYBOOK_PROPRE.replace(
+    "name: Creer un dossier", "name: creer un dossier"
+)
 
 
 @pytest.fixture(scope="module")
@@ -209,6 +216,33 @@ def test_2_votre_reglage_bloque(tmp_path):
         fr="Avec votre .ansible-lint, un playbook qui écrit `mode: 750` "
         f"n'arrête pas la commande (code {droits.returncode}, 2 attendu) : une "
         "règle est ignorée ou désactivée.",
+    )
+
+    court = _ansible_lint(
+        _projet(tmp_path / "court", reglage, PLAYBOOK_NOM_COURT), "support.yml"
+    )
+    assert court.returncode == 2, message(
+        en="With your .ansible-lint, a playbook that writes `file:` instead of "
+        f"`ansible.builtin.file:` does not stop the command (exit "
+        f"{court.returncode}, 2 expected): the profile is not the strictest, "
+        "or a rule is skipped.",
+        fr="Avec votre .ansible-lint, un playbook qui écrit `file:` au lieu de "
+        f"`ansible.builtin.file:` n'arrête pas la commande (code "
+        f"{court.returncode}, 2 attendu) : le profil n'est pas le plus "
+        "exigeant, ou une règle est désactivée.",
+    )
+
+    minuscule = _ansible_lint(
+        _projet(tmp_path / "minuscule", reglage, PLAYBOOK_NOM_MINUSCULE),
+        "support.yml",
+    )
+    assert minuscule.returncode == 2, message(
+        en="With your .ansible-lint, a task name that starts with a lowercase "
+        f"letter does not stop the command (exit {minuscule.returncode}, 2 "
+        "expected): a rule is skipped.",
+        fr="Avec votre .ansible-lint, un nom de tâche qui commence par une "
+        f"minuscule n'arrête pas la commande (code {minuscule.returncode}, 2 "
+        "attendu) : une règle est désactivée.",
     )
 
 

@@ -434,3 +434,4 @@ labs/premiers-pas/ansible-lint/essai/
 labs/premiers-pas/ansible-lint/challenge/support.yml
 labs/premiers-pas/ansible-lint/challenge/.ansible-lint
 labs/premiers-pas/ansible-lint/challenge/.ansible-lint-ignore
+labs/premiers-pas/ansible-lint/challenge/.config/

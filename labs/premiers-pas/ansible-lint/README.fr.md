@@ -14,7 +14,7 @@
 
 ## 🧠 Rappel
 
-🔗 [**ansible-lint : vérifier un playbook avant de le lancer**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/ansible-lint/)
+🔗 [**ansible-lint dès le premier playbook : prendre le bon réflexe**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/ansible-lint/)
 
 `ansible-lint` lit un playbook sans le jouer et signale ce qui risque de mal
 tourner. Chaque remarque donne le nom d'une **règle**, le fichier, une ligne et
@@ -105,12 +105,15 @@ d-wxrw--wt. 2 root root 25 Dec 30 20:22 /srv/avis
 ```
 
 Le playbook demandait `mode: 755`. **Avant d'ouvrir la réponse**, lisez ces
-droits : qui peut écrire dans ce dossier ? root peut-il en lister le contenu ?
+droits : qui peut écrire dans ce dossier ? Est-ce ce que vous attendiez de
+`755` ?
 
 <details><summary>Réponse</summary>
 
-`d-wxrw--wt` : root écrit et entre mais ne lit pas, le groupe lit et écrit,
-et **tous les autres comptes peuvent écrire** dans le dossier. On est loin de
+Après le `d` du dossier, les lettres vont trois par trois : `-wx` pour root,
+`rw-` pour le groupe, `-wt` pour les autres comptes. Le `w` de ce dernier
+groupe veut dire que **tous les autres comptes peuvent écrire** dans le
+dossier. Le `t` est un droit spécial que personne n'a demandé. On est loin de
 `drwxr-xr-x`, ce que `chmod 755` aurait donné.
 
 Écrit sans zéro devant ni guillemets, `755` est lu comme un nombre ordinaire,
@@ -219,8 +222,8 @@ inventer le nom d'une tâche.
 Ce que `--fix` corrige ne changeait rien sur les serveurs : une majuscule, un
 nom de module plus long. Ce qu'il laisse demande une décision que vous seul
 pouvez prendre : quels droits, est-ce que cette commande modifie la machine,
-comment s'appelle cette tâche. Ce sont aussi celles qui changent ce qui se
-passe sur les serveurs.
+comment s'appelle cette tâche. Deux d'entre elles portent sur des droits
+posés sur les serveurs.
 
 </details>
 
@@ -248,6 +251,11 @@ nombre dans la forme qu'il attend : la remarque se tait, la faute reste.
 dans le dossier ; tous les autres comptes y entrent et lisent son contenu,
 sans rien y écrire.
 
+Pour passer des mots aux chiffres : lire vaut 4, écrire 2, entrer ou exécuter
+1. On additionne pour root, puis pour le groupe, puis pour les autres. La
+leçon [lire les permissions Linux](https://www.stephane-robert.info/docs/admin-serveurs/linux/fondamentaux/utilisateurs-droits-processus/permissions-linux/)
+détaille ce calcul.
+
 <details><summary>Réponse</summary>
 
 ```yaml
@@ -269,7 +277,11 @@ drwxr-xr-x. 2 root root 25 Dec 30 20:22 /srv/avis
 La remarque `risky-file-permissions` vise la copie de l'avis du soir : elle ne
 dit pas quels droits poser. Ajoutez la ligne qui manque. L'effet voulu : root
 lit et écrit le fichier, tous les autres le lisent. L'argument porte le même
-nom qu'à l'exercice 4.
+nom qu'à l'exercice 4. Jouez le playbook, puis lisez les droits du fichier :
+
+```bash
+ansible webservers -m ansible.builtin.command -a "ls -l /srv/avis"
+```
 
 <details><summary>Réponse</summary>
 
@@ -395,50 +407,36 @@ web2.lab                   : ok=4    changed=0    unreachable=0    failed=1    s
 ```
 
 ansible-lint a vu la faute, mais en **avertissement** (`warning`) : il sort en
-`0`, et le playbook part puis échoue sur les deux serveurs.
+`0`, et le playbook part puis échoue sur les deux serveurs. Ne vous fiez pas
+aux mots `fatal`, `Passed` ou `Failed` de la sortie : `(warning)` et le code de
+retour disent si la commande s'arrête.
 
-Créez un fichier `.ansible-lint` dans `essai/`, à côté du playbook. Voici son
-squelette, à compléter :
+Créez un fichier `.ansible-lint` dans `essai/`, à côté du playbook. Il commence
+par la ligne `---`. Ajoutez-y **un réglage à la fois**, et après chacun
+relancez la commande enchaînée. Les valeurs se trouvent dans la leçon.
 
-```yaml
----
-profile:
-enable_list:
-warn_list:
-```
+1. Le profil le plus exigeant d'ansible-lint (clé `profile`).
+2. L'activation de la règle `args`, celle qui vérifie les arguments des
+   modules (clé `enable_list`, une liste).
+3. Plus aucune règle en simple avertissement (clé `warn_list`, une liste
+   vide).
 
-> ⚠️ Ne lancez pas de contrôle tant qu'une clé n'a pas de valeur. Avec
-> `enable_list:` sans rien dessous, ansible-lint refuse le fichier et sort en
-> `3` : `$.enable_list None is not of type 'array'`.
+> ⚠️ Une clé sans valeur fait refuser le fichier. Avec `enable_list:` sans rien
+> dessous, ansible-lint sort en `3` : `$.enable_list None is not of type 'array'`.
 
-Remplissez-le **réglage par réglage**, en relançant la commande enchaînée
-après chacun, et notez ce que chacun change. Retirez les lignes que vous
-n'avez pas encore remplies.
-
-1. `profile: production`, le profil le plus exigeant.
-2. `enable_list:` avec, dessous, la règle `args`, celle qui vérifie les
-   arguments des modules.
-3. `warn_list: []`, une liste vide : plus aucune règle ne reste en simple
-   avertissement.
+À chaque étape, notez ce que rend ansible-lint et si le playbook part. Pour
+lire le code d'ansible-lint, lancez `ansible-lint avis.yml` seul, puis
+`echo $?`. Après la commande enchaînée, `echo $?` rend le code de la dernière
+commande lancée : `2` quand le playbook part et échoue.
 
 <details><summary>Réponse</summary>
 
-| Réglage | Ce que rend ansible-lint | Code | Le playbook part ? |
+| Réglage | Ce que rend ansible-lint | Code d'ansible-lint seul | Le playbook part ? |
 | --- | --- | --- | --- |
 | aucun fichier | `args[module]: missing required arguments: path (warning)` | `0` | oui, et il échoue |
 | `profile: production` seul | rien : la remarque disparaît | `0` | oui, et il échoue |
 | avec `enable_list` et `args` | le même avertissement | `0` | oui, et il échoue |
 | avec `warn_list: []` en plus | `args[module]: missing required arguments: path` | `2` | **non** |
-
-Le fichier complet :
-
-```yaml
----
-profile: production
-enable_list:
-  - args
-warn_list: []
-```
 
 Avec `warn_list: []`, la sortie se termine par :
 
@@ -499,10 +497,9 @@ web1.lab                   : ok=5    changed=0    unreachable=0    failed=1    s
 web2.lab                   : ok=5    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
 ```
 
-La règle `args` vérifie les arguments des modules qui s'exécutent sur la
-machine cible, comme `lineinfile`. `debug` tourne sur le poste qui lance
-Ansible et la règle ne le voit pas. ansible-lint réduit les erreurs, il ne
-remplace pas le lancement.
+La règle `args` ne voit pas tous les modules. Elle a signalé `lineinfile`,
+elle ne dit rien pour `debug`, ni pour `copy` avec `destination:` au lieu de
+`dest:`. Un contrôle réussi ne remplace pas un essai.
 
 Avec `msg:`, le playbook affiche le message et finit à `changed=0`.
 

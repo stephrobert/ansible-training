@@ -26,6 +26,8 @@ ansible-lint support.yml
 2. **Un `.ansible-lint` écrit par vous**, à côté de `support.yml` : le profil
    le plus exigeant, et un argument de module mal écrit doit **arrêter** la
    commande, pas seulement l'avertir, et un playbook correct doit passer.
+   Aucune règle n'y est désactivée : le contrôle essaie aussi un module en
+   nom court et un nom de tâche en minuscule.
 3. **Aucune remarque réduite au silence** : ni règle ignorée ou désactivée, ni
    commentaire `noqa`, ni fichier d'exclusion.
 4. **Sur db1.lab, une fois le playbook joué** :
@@ -58,12 +60,13 @@ Six contrôles :
    ses cinq tâches ;
 2. votre `.ansible-lint` bloque : avec lui, un petit playbook qui écrit
    `pth:` sort en `2`, un playbook aux droits mal écrits aussi, et un playbook
-   propre passe ;
+   propre passe. Un module en nom court et un nom de tâche en minuscule
+   doivent aussi sortir en `2` ;
 3. à 5. les droits réellement posés sur db1.lab ;
 6. un nouveau passage de `support.yml` finit à `changed=0` et `failed=0`.
 
-Les contrôles 3 à 5 lisent db1.lab **avant** le rejeu du contrôle 6 : le
-contrôle ne joue pas le playbook à votre place.
+Jouez votre playbook avant le contrôle : les contrôles 3 à 5 lisent db1.lab,
+puis le contrôle 6 rejoue le playbook une fois.
 
 ## 🧹 Reset
 
