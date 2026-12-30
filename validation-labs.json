@@ -1,6 +1,6 @@
 {
-  "genere_le": "2026-12-30 13:53:02",
-  "ansible-core": "ansible [core 2.19.15]",
+  "genere_le": "2026-12-30 19:31:00",
+  "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
@@ -169,10 +169,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 6.2,
+      "duree_s": 5.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-30"
     },
     "ecrire-code-any-errors-fatal": {
       "id": "ecrire-code-any-errors-fatal",
