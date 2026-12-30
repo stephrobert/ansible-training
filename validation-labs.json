@@ -1,7 +1,7 @@
 {
-  "genere_le": "2026-12-29 10:13:31",
-  "ansible-core": "ansible [core 2.21.3]",
-  "dsoxlab": "dsoxlab 0.13.14",
+  "genere_le": "2026-12-30 13:53:02",
+  "ansible-core": "ansible [core 2.19.15]",
+  "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
     "bootstrap-prepare-managed-nodes": {
       "id": "bootstrap-prepare-managed-nodes",
@@ -145,10 +145,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 54.8,
+      "duree_s": 53.8,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-30"
     },
     "decouvrir-installation-ansible": {
       "id": "decouvrir-installation-ansible",
