@@ -23,7 +23,21 @@
       loop:
         - /srv/myapp
         - /srv/demo
+        - /srv/avc
         - /var/www/myapp
+        - /etc/nginx/default.d/avc.conf
+
+    - name: Arrêter nginx, installé par le setup pour le cours
+      ansible.builtin.service:
+        name: nginx
+        state: stopped
+        enabled: false
+      failed_when: false
+
+    - name: Retirer nginx
+      ansible.builtin.dnf:
+        name: nginx
+        state: absent
 
     # Le setup laisse SELinux en permissive. Les autres labs supposent
     # enforcing, l'état d'une AlmaLinux installée : on le rend.

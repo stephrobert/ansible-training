@@ -23,7 +23,22 @@
       loop:
         - /srv/myapp
         - /srv/demo
+        - /srv/avc
         - /var/www/myapp
+        - /etc/nginx/default.d/avc.conf
+
+    # Le cours fait observer nginx dans le domaine httpd_t (exercice 3) et
+    # provoque un refus SELinux en lui faisant servir une page en var_t
+    # (exercice 6). Le setup l'installe et le démarre ; le cleanup le retire.
+    - name: Installer nginx pour le cours
+      ansible.builtin.dnf:
+        name: nginx
+        state: present
+
+    - name: Démarrer nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
 
     # L'application est déjà là, comme dans l'énoncé : un dossier en 0750 et
     # un fichier. Sous /srv, la politique leur donne le type var_t : le

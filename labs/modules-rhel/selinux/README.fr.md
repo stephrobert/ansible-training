@@ -71,14 +71,14 @@ ansible db1.lab -b -m ansible.builtin.copy -a "dest=/srv/demo/index.html content
       ansible.builtin.debug:
         msg: |
           Mode SELinux : {{ enforce.stdout }}
-          ansible_selinux : {{ ansible_selinux.status | default('unknown') }}
-          policy : {{ ansible_selinux.type | default('unknown') }}
+          selinux : {{ ansible_facts['selinux']['status'] | default('unknown') }}
+          policy : {{ ansible_facts['selinux']['type'] | default('unknown') }}
 ```
 
 🔍 **Observation** : une AlmaLinux installée démarre en `Enforcing`. Sur
 db1.lab, vous lisez `Permissive` : le lab a désactivé la protection, et c'est à
 vous de la remettre dans le challenge. Les facts
-`ansible_selinux.*` sont collectés automatiquement (`gather_facts: true`).
+`ansible_facts['selinux']` sont collectés automatiquement (`gather_facts: true`).
 
 **3 modes possibles** :
 
@@ -90,28 +90,56 @@ vous de la remettre dans le challenge. Les facts
 
 ## 📚 Exercice 2 — Changer le mode SELinux
 
+Le module `ansible.posix.selinux` change le mode à deux endroits : le fichier
+`/etc/selinux/config`, lu au démarrage, et le mode en cours (`setenforce`).
+
 ```yaml
-- name: Passer en permissive (debug temporaire)
+- name: Passer en permissive (machine d'essai)
   ansible.posix.selinux:
     policy: targeted
     state: permissive
 ```
 
-🔍 **Observation** : le module modifie `/etc/selinux/config` (effet **après
-reboot**) ET applique le mode **maintenant** (`setenforce 0`).
-
-**Désactiver complètement** (à éviter sauf cas spécial) :
+Le mode `disabled` ne suit pas cette règle : le noyau ne peut pas décharger la
+politique sans redémarrer. Avant de jouer le playbook suivant, notez ce que
+`getenforce` affichera à la fin, et ce que contiendra la ligne `SELINUX=` du
+fichier. Ne redémarrez pas db1.lab : la dernière tâche remet le fichier en
+`permissive`.
 
 ```yaml
-- ansible.posix.selinux:
-    state: disabled
-  notify: Reboot system
+---
+- name: Que fait state disabled sans redemarrage ?
+  hosts: db1.lab
+  become: true
+  tasks:
+    - name: Desactiver SELinux
+      ansible.posix.selinux:
+        state: disabled
+      register: resultat
+
+    - name: Lire le mode en cours et le fichier
+      ansible.builtin.shell: getenforce; grep '^SELINUX=' /etc/selinux/config
+      register: lecture
+      changed_when: false
+
+    - name: Afficher
+      ansible.builtin.debug:
+        msg: "{{ resultat.msg }} / reboot_required={{ resultat.reboot_required }} / {{ lecture.stdout_lines }}"
+
+    - name: Remettre le fichier en permissive
+      ansible.posix.selinux:
+        policy: targeted
+        state: permissive
 ```
 
-`state: disabled` **nécessite un reboot** pour prendre effet (le kernel doit
-recharger la politique). Le module modifie `/etc/selinux/config` et passe
-SELinux en permissive tout de suite : **`getenforce`** affiche `Permissive`
-jusqu'au redémarrage.
+<details><summary>Réponse</summary>
+
+`getenforce` affiche `Permissive`, le fichier contient `SELINUX=disabled`, et
+le module répond `reboot_required=True`. SELinux reste chargé jusqu'au
+prochain démarrage : le module se contente de le passer en permissive. C'est
+au redémarrage que la machine perdrait sa protection.
+
+</details>
 
 ## 📚 Exercice 3 — Booléens SELinux
 
@@ -120,22 +148,42 @@ de la politique. Ex : autoriser le serveur web à se connecter au réseau.
 
 > 💡 Les booléens web sont préfixés `httpd_` par héritage historique, mais ils
 > ne visent pas le paquet Apache : ils visent le **domaine SELinux `httpd_t`**,
-> celui de tous les serveurs web de la politique targeted. nginx y tourne aussi
-> (`ps -eZ | grep nginx` affiche `system_u:system_r:httpd_t:s0`), donc tout ce
-> qui suit s'applique à la formation, qui déploie nginx.
+> celui de tous les serveurs web de la politique targeted. nginx y tourne aussi :
+> le lab l'a installé sur db1.lab, et
+> `ansible db1.lab -b -m ansible.builtin.shell -a "ps -eZ | grep nginx"`
+> affiche `system_u:system_r:httpd_t:s0`. Tout ce qui suit s'applique donc à
+> nginx, que déploie la formation.
+
+Vous cherchez le booléen qui autorise le serveur web à joindre une **base de
+données distante**. Les booléens réseau du serveur web commencent tous par
+`httpd_can_network`. Complétez le motif de `select`, jouez les deux tâches,
+puis choisissez le booléen dans la liste.
 
 ```yaml
-- name: Lister les booleens HTTPD
+- name: Lister les booleens
   ansible.builtin.command: getsebool -a
   register: bools
   changed_when: false
 
-- name: Filtrer ceux contenant "httpd"
+- name: Garder les booleens reseau du serveur web
   ansible.builtin.debug:
-    msg: "{{ bools.stdout_lines | select('search', 'httpd') | list | first(5) }}"
+    msg: "{{ bools.stdout_lines | select('search', ???) | list }}"
 ```
 
-🔍 **Observation** : sur RHEL 10, on a ~300 booléens. Les plus utiles RHCE :
+<details><summary>Réponse</summary>
+
+```yaml
+    msg: "{{ bools.stdout_lines | select('search', '^httpd_can_network') | list }}"
+```
+
+Le booléen cherché est `httpd_can_network_connect_db`.
+`httpd_can_network_connect`, lui, ouvre toutes les connexions sortantes : il
+est plus large que nécessaire pour joindre une base.
+
+</details>
+
+🔍 **Observation** : la politique compte plusieurs centaines de booléens. Les
+plus utiles pour le RHCE :
 
 | Booléen | Effet |
 |---|---|
@@ -233,23 +281,80 @@ sous-éléments.
 
 ## 📚 Exercice 6 — Diagnostiquer une violation SELinux
 
-```yaml
-- name: Lister les refus SELinux du jour
-  ansible.builtin.command: ausearch --input-logs -m AVC -ts today
-  register: denials
-  changed_when: false
-  failed_when: denials.rc not in [0, 1]
+Le lab a installé et démarré nginx sur db1.lab. Ce playbook publie une page
+posée hors de la racine web, la demande, puis lit les refus SELinux.
 
-- name: Afficher les refus
-  ansible.builtin.debug:
-    var: denials.stdout_lines
+```yaml
+---
+- name: Provoquer puis lire un refus SELinux
+  hosts: db1.lab
+  become: true
+  tasks:
+    - name: Creer le dossier de la page
+      ansible.builtin.file:
+        path: /srv/avc
+        state: directory
+        mode: "0755"
+
+    - name: Deposer la page
+      ansible.builtin.copy:
+        dest: /srv/avc/page.html
+        content: "avc\n"
+        mode: "0644"
+
+    - name: Publier /srv/avc sous l adresse /avc/
+      ansible.builtin.copy:
+        dest: /etc/nginx/default.d/avc.conf
+        content: |
+          location /avc/ {
+              alias /srv/avc/;
+          }
+        mode: "0644"
+
+    - name: Recharger nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+
+    - name: Demander la page
+      ansible.builtin.uri:
+        url: http://localhost/avc/page.html
+        status_code: [200, 403]
+      register: page
+
+    - name: Lister les refus SELinux des dix dernieres minutes
+      ansible.builtin.command: ausearch --input-logs -m AVC -ts recent
+      register: denials
+      changed_when: false
+      failed_when: denials.rc not in [0, 1]
+
+    - name: Afficher le code HTTP et les refus
+      ansible.builtin.debug:
+        msg:
+          - "HTTP {{ page.status }}"
+          - "{{ denials.stdout_lines | select('search', 'avc:') | list }}"
 ```
 
+Lisez les lignes `avc:` : quelle opération est refusée, à quel processus, sur
+quel type de fichier ? La page répond pourtant `200` : pourquoi ? Quel code
+répondrait-elle en `enforcing` ?
+
+<details><summary>Réponse</summary>
+
+Les refus portent sur `open`, `read` et `getattr`, pour `comm="nginx"`
+(`scontext=…httpd_t`) sur un fichier `tcontext=…var_t`. Chaque ligne finit par
+`permissive=1` : SELinux note le refus sans l'appliquer, d'où le `200`. En
+`enforcing`, la même requête répond `403`, et le refus est journalisé de la
+même façon. Le correctif est celui de l'exercice 5 : une règle `sefcontext`
+en `httpd_sys_content_t` sur `/srv/avc(/.*)?`, puis `restorecon`.
+
+</details>
+
 🔍 **Observation** : `ausearch` lit le journal d'audit et ne garde que les
-refus (`type=AVC … denied`). Il sort en `1` quand il ne trouve rien, en
-affichant `<no matches>` : c'est pourquoi la tâche accepte `0` et `1`, et
-échoue sur tout autre code. `command` ne passe pas par un shell : un `|` y
-serait transmis tel quel à la commande.
+refus (`type=AVC … denied`). `-ts recent` couvre les dix dernières minutes.
+Sans refus, il sort en `1` en affichant `<no matches>` : c'est pourquoi la
+tâche accepte `0` et `1`, et échoue sur tout autre code. `command` ne passe
+pas par un shell : un `|` y serait transmis tel quel à la commande.
 
 L'outil **`audit2allow`** (paquet `policycoreutils-python-utils`) lit ces refus
 et propose un module SELinux qui autoriserait exactement ce qui est bloqué :
@@ -280,8 +385,11 @@ Pattern dangereux observé en prod :
 - **Drift dev/prod** : le code marche en dev (SELinux off) mais plante en prod
   (SELinux on).
 
-**Bonne pratique** : passer en `permissive` pour debug → identifier les
-contextes/booléens manquants → corriger → revenir en `enforcing`.
+**Bonne pratique** : en production, ne changez pas le mode. Les refus sont
+journalisés aussi en `enforcing` : lisez-les avec `ausearch` (exercice 6),
+puis corrigez le contexte ou le booléen. Le mode `permissive` se réserve à une
+machine d'essai, le temps de relever tous les refus d'un coup avant de revenir
+en `enforcing`.
 
 ## 🔍 Observations à noter
 
@@ -306,8 +414,8 @@ contextes/booléens manquants → corriger → revenir en `enforcing`.
 
 ## 🧹 Nettoyer avant le challenge
 
-Le challenge part de zéro : retirez la règle posée sur `/srv/demo`, le dossier,
-et remettez le booléen à `false`.
+Le challenge part de zéro : retirez la règle posée sur `/srv/demo`, les
+dossiers et la page publiée par nginx, et remettez le booléen à `false`.
 
 ```yaml
 ---
@@ -321,10 +429,19 @@ et remettez le booléen à `false`.
         setype: httpd_sys_content_t
         state: absent
 
-    - name: Retirer /srv/demo
+    - name: Retirer les dossiers et la page publiee
       ansible.builtin.file:
-        path: /srv/demo
+        path: "{{ item }}"
         state: absent
+      loop:
+        - /srv/demo
+        - /srv/avc
+        - /etc/nginx/default.d/avc.conf
+
+    - name: Recharger nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
 
     - name: Remettre le booleen a false
       ansible.posix.seboolean:

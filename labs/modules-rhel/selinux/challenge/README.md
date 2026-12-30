@@ -3,7 +3,9 @@
 ## The situation
 
 The application deployed on **db1.lab** lives outside the default web root, and
-nginx returns 403 on every file even though the permissions are right. It also
+nginx returns 403 on every file: the folder is closed to other users, and
+SELinux also denies the web server files that lack the right context. Both
+need fixing. It also
 needs to reach a backend API, and those outbound calls are refused too. A
 colleague found the fastest fix and applied it: SELinux switched to `permissive`. That is not a
 fix, that is a finding on the next audit, and the RHCE exam scores it as a
