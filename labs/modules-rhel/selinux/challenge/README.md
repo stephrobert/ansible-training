@@ -22,7 +22,7 @@ Your mission:
 3. Declare the correct **file context on the custom application directory**, as
    a path pattern covering the tree and not just the directory itself.
 4. **Apply that context to the files already there**: declaring it in the policy
-   leaves existing files untouched, and nginx keeps returning 403.
+   leaves existing files untouched, and the web server still cannot read them.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-selinux/ (in French)

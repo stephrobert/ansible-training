@@ -23,7 +23,7 @@ Votre mission :
 3. Déclarer le bon **contexte de fichier sur le répertoire applicatif custom**,
    sous forme de motif couvrant toute l'arborescence, pas seulement le dossier.
 4. **Appliquer ce contexte aux fichiers déjà présents** : le déclarer dans la
-   politique les laisse intacts, et nginx continue de renvoyer 403.
+   politique les laisse intacts, et le serveur web ne peut toujours pas les lire.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-selinux/
