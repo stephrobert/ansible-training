@@ -1,0 +1,33 @@
+---
+id: premiers-pas-ansible-lint
+title: "ansible-lint: fix a playbook before you run it"
+description: "Read an ansible-lint finding, tell what --fix corrects from what it leaves to you, fix file modes, a read-only command and an unnamed task, then write a .ansible-lint that stops the command on a misspelled argument."
+section: premiers-pas
+level: l1
+difficulty: beginner
+lab_type: lab
+skills:
+  - ansible-lint
+  - file-permissions
+  - changed-when
+  - idempotence
+distros:
+  - alma9
+doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/premiers-pas/ansible-lint/
+runtime:
+  type: vm
+  targets:
+    - name: rhce
+      host: control-node.lab
+      label_en: "AlmaLinux 9 control node"
+      label_fr: "Control node AlmaLinux 9"
+      roles:
+        db1: db1.lab
+        web1: web1.lab
+        web2: web2.lab
+  default: rhce
+  session: local
+validation:
+  functional: true
+  security: false
+  persistence_after_reboot: false

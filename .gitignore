@@ -430,3 +430,11 @@ labs/tests/tox-multiversion/essai/
 
 # Dossier d'essai du cours galaxy/versionner-publier (dépôt, collection, script de release)
 labs/galaxy/versionner-publier/essai/
+
+# Lab premiers-pas/ansible-lint : essai/ (le cours) et le travail du challenge
+# sont posés par setup.yaml, chacun avec son propre `git init` qui l'isole du
+# .ansible-lint du catalogue. Rien de ce qu'ils contiennent ne se commite.
+labs/premiers-pas/ansible-lint/essai/
+labs/premiers-pas/ansible-lint/challenge/support.yml
+labs/premiers-pas/ansible-lint/challenge/.ansible-lint
+labs/premiers-pas/ansible-lint/challenge/.ansible-lint-ignore

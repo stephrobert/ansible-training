@@ -88,9 +88,10 @@ sections:
 
   - id: premiers-pas
     title: "First steps"
-    description: "A first playbook, and first vault secrets."
+    description: "A first playbook, a first ansible-lint pass, and first vault secrets."
     labs:
       - premiers-pas/premier-playbook
+      - premiers-pas/ansible-lint
       - premiers-pas/ansible-vault
 
   - id: ecrire-code

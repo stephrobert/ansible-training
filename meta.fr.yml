@@ -31,7 +31,7 @@ sections:
   - id: premiers-pas
     title: "Premiers pas"
     description: >-
-      Premier playbook, premiers secrets vault.
+      Premier playbook, premier passage d'ansible-lint, premiers secrets vault.
 
   - id: ecrire-code
     title: "Écrire du code Ansible"

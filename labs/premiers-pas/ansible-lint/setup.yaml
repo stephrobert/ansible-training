@@ -1,0 +1,148 @@
+---
+# Mise en place du lab ansible-lint : état de départ, puis brief.
+# Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
+#
+# db1 repart sans /srv/support : les contrôles 3 à 6 du challenge sont faux au
+# départ. web1 et web2 repartent sans /srv/avis, le dossier du cours.
+#
+# Sur le poste, essai/ (le cours) et challenge/support.yml (le challenge) ne
+# sont posés que s'ils manquent : relancer `dsoxlab run` en cours de route
+# n'écrase pas le travail. `dsoxlab clean` les retire.
+#
+# Chaque dossier de travail reçoit un `git init`. ansible-lint prend pour racine
+# du projet le premier dossier qui porte un .git : sans lui, il remonterait
+# jusqu'à la racine du catalogue et prendrait son .ansible-lint, et
+# l'exercice 8 perdrait son objet. Aucun requirements.yml dans ces dossiers :
+# rien ne s'installe depuis Galaxy.
+- name: Setup ansible-lint lab (lab_db1)
+  hosts: lab_db1
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer le dossier du support laissé par un passage précédent
+      ansible.builtin.file:
+        path: /srv/support
+        state: absent
+
+- name: Setup ansible-lint lab (web1 et web2, le cours)
+  hosts: web1.lab:web2.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer le dossier des avis laissé par un passage précédent
+      ansible.builtin.file:
+        path: /srv/avis
+        state: absent
+
+- name: Setup ansible-lint lab (dossiers de travail sur le poste)
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Créer les dossiers de travail
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - essai
+        - challenge
+
+    # Le module git ne sait que cloner : il ne crée pas de dépôt vide. La
+    # remarque command-instead-of-module ne s'applique donc pas ici.
+    - name: Isoler chaque dossier du réglage du catalogue  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: git init --quiet
+        chdir: "{{ playbook_dir }}/{{ item }}"
+        creates: "{{ playbook_dir }}/{{ item }}/.git"
+      loop:
+        - essai
+        - challenge
+
+    - name: Poser le playbook du cours
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/essai/avis.yml"
+        force: false
+        mode: "0644"
+        content: |
+          ---
+          - name: Annoncer une maintenance
+            hosts: webservers
+            become: true
+            tasks:
+              - name: creer le dossier des avis
+                file:
+                  path: /srv/avis
+                  state: directory
+                  owner: root
+                  group: root
+                  mode: 755
+
+              - name: Deposer l'avis du soir
+                copy:
+                  content: "Maintenance ce soir\n"
+                  dest: /srv/avis/ce-soir.txt
+                  owner: root
+                  group: root
+
+              - command: uptime
+                register: marche
+
+              - name: Afficher la reponse du serveur
+                ansible.builtin.debug:
+                  var: marche.stdout
+
+    - name: Poser le playbook du challenge
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/challenge/support.yml"
+        force: false
+        mode: "0644"
+        content: |
+          ---
+          - name: Preparer le dossier du support
+            hosts: db1.lab
+            become: true
+            tasks:
+              - name: creer le dossier du support
+                file:
+                  path: /srv/support
+                  state: directory
+                  owner: root
+                  group: root
+                  mode: 700
+
+              - copy:
+                  content: "Support : poste 12\n"
+                  dest: /srv/support/contacts.txt
+                  owner: root
+                  group: root
+
+              - name: Relever l'espace disque
+                command: df -h /srv
+                register: disque
+
+              - name: Afficher l'espace disque
+                ansible.builtin.debug:
+                  var: disque.stdout_lines
+
+              - name: Creer le dossier des archives
+                ansible.builtin.file:
+                  pth: /srv/support/archives
+                  state: directory
+                  owner: root
+                  group: root
+                  mode: "0700"
+
+- name: Brief the learner (ansible-lint)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: What this lab expects from you
+      ansible.builtin.debug:
+        msg: >-
+          Course in essai/ on web1 and web2. Challenge: make
+          challenge/support.yml clean for ansible-lint, write
+          challenge/.ansible-lint so that a fault stops the command, then run
+          the playbook on db1 until changed=0.
