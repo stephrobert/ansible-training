@@ -182,7 +182,8 @@ than needed to reach a database.
 
 </details>
 
-🔍 **Observation**: on RHEL 10, there are ~300 booleans. The most useful for RHCE:
+🔍 **Observation**: the policy has several hundred booleans. The most useful
+for RHCE:
 
 | Boolean | Effect |
 |---|---|
