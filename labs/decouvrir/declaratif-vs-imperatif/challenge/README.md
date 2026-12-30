@@ -8,7 +8,7 @@ on the home page, then four, then five. Nobody touched the page: the script
 appends the line at every run and never asks whether it is already there. The
 incident is small, the lesson is not.
 
-From **control-node.lab**, you are going to watch why the same job, written
+From **your workstation**, you are going to watch why the same job, written
 declaratively, cannot drift.
 
 Your mission:

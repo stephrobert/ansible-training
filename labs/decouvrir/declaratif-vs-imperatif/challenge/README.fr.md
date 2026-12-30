@@ -8,7 +8,7 @@ lancé par cron. Ça marche. Sauf que les visiteurs lisent maintenant trois fois
 touché à la page : le script ajoute la ligne à chaque passage et ne se demande
 jamais si elle est déjà là. L'incident est petit, la leçon ne l'est pas.
 
-Depuis **control-node.lab**, vous allez voir pourquoi le même travail, écrit
+Depuis **votre poste**, vous allez voir pourquoi le même travail, écrit
 en déclaratif, ne peut pas dériver.
 
 Votre mission :
