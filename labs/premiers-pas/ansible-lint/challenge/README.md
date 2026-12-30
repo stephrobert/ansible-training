@@ -23,7 +23,7 @@ ansible-lint support.yml
    tasks, in the same order: you fix them, you neither remove nor replace any.
 2. **A `.ansible-lint` you write yourself**, next to `support.yml`: the
    strictest profile, and a misspelled module argument must **stop** the
-   command, not just warn.
+   command, not just warn, and a correct playbook must pass.
 3. **No finding silenced**: no rule ignored or skipped, no `noqa` comment, no
    ignore file.
 4. **On db1.lab, once the playbook has run**:

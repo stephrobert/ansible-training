@@ -25,7 +25,7 @@ ansible-lint support.yml
    corrigez, vous n'en retirez ni n'en remplacez aucune.
 2. **Un `.ansible-lint` écrit par vous**, à côté de `support.yml` : le profil
    le plus exigeant, et un argument de module mal écrit doit **arrêter** la
-   commande, pas seulement l'avertir.
+   commande, pas seulement l'avertir, et un playbook correct doit passer.
 3. **Aucune remarque réduite au silence** : ni règle ignorée ou désactivée, ni
    commentaire `noqa`, ni fichier d'exclusion.
 4. **Sur db1.lab, une fois le playbook joué** :
