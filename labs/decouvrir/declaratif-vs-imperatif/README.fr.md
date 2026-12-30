@@ -1,44 +1,32 @@
 # Lab 01 — Déclaratif vs impératif (pourquoi Ansible n'est pas du Bash)
 
-> ⚠️ **Premier lab — vérifiez que vos 4 VMs tournent avant de commencer.**
+> 💡 **Où taper les commandes de ce lab.** Tout se fait sur **votre poste**,
+> à la racine du dépôt `ansible-training`, là où vivent Ansible, l'inventaire et
+> `ansible.cfg`. `dsoxlab start` et `dsoxlab run` vous y ouvrent un shell. Les
+> machines du lab (`control-node`, `web1`, `web2`, `db1`) sont des cibles :
+> rien n'est à installer dessus.
 >
-> Tous les labs s'exécutent sur **4 VMs AlmaLinux** provisionnées localement
-> via libvirt/KVM (`control-node`, `web1`, `web2`, `db1`). Si vous arrivez
-> sur ce repo pour la première fois, vous devez les créer **une seule fois** :
+> Si vous avez installé le catalogue par `dsoxlab catalog add`, le dépôt est
+> dans `~/.local/share/dsoxlab/catalogs/ansible-training`.
+>
+> Ansible s'installe une fois, par `mise install` à la racine du dépôt. Il
+> compile une bibliothèque Python : installez d'abord les paquets de la
+> section [Installation du README racine](../../../README.fr.md#installation)
+> (`pkg-config`, `gcc`, `python3-dev`, `libvirt-dev` sur Debian et Ubuntu).
+>
+> Activez mise dans votre shell (`mise activate`, voir sa documentation) : il
+> définit `$ANSIBLE_TRAINING` et indique à Ansible le `ansible.cfg` du dépôt,
+> ce qui permet de lancer `ansible` depuis le dossier d'un lab.
+>
+> Vérifiez ensuite que les quatre machines répondent :
 >
 > ```bash
-> cd <ansible-training>          # racine du repo
-> mise install                 # installe Ansible + libvirt + outils (~3 min, 1×)
-> dsoxlab provision                 # crée les 4 VMs + prépare les managed nodes (~5 min)
-> mise run setup-hosts                 # ajoute web1.lab/web2.lab/db1.lab dans /etc/hosts (sudo)
-> mise run setup-ssh            # 'ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab' utilise la clé du repo
-> `dsoxlab status`                          # → 4 "pong" attendus (validation finale)
-> ```
->
-> Vérification rapide à tout moment :
->
-> ```bash
+> cd $ANSIBLE_TRAINING
 > ansible all -m ansible.builtin.ping
-> # control-node.lab | SUCCESS => {"ping": "pong"}
-> # web1.lab         | SUCCESS => {"ping": "pong"}
-> # web2.lab         | SUCCESS => {"ping": "pong"}
-> # db1.lab          | SUCCESS => {"ping": "pong"}
 > ```
 >
-> | Action | Commande |
-> | --- | --- |
-> | Voir l'état des VMs | `virsh list --all` |
-> | Voir l'état des hostnames du lab | `mise run setup-hosts` |
-> | Snapshot avant un lab risqué | `mise run snapshot` |
-> | Restaurer le snapshot | `mise run restore` |
-> | Détruire toutes les VMs (après formation) | `dsoxlab destroy` |
-> | Retirer les hostnames de `/etc/hosts` | `mise run remove-hosts` |
-> | État de la config SSH du lab | `mise run setup-ssh` |
-> | Retirer la config SSH du lab | `mise run remove-ssh` |
->
-> Pour les détails (topologie réseau, ressources requises, troubleshooting),
-> voir [README racine](../../../README.md) sections « Topologie du lab » et
-> « Pré-requis poste de travail ».
+> Si une machine ne répond pas, lancez `mise run provision` à la racine du
+> dépôt.
 
 ## 🧠 Rappel et lecture recommandée
 
@@ -78,7 +66,7 @@ cd $ANSIBLE_TRAINING
 ansible web1.lab -m ping
 ```
 
-Réponse attendue : `web1.lab | SUCCESS => {"ping": "pong"}`. Si vous obtenez `UNREACHABLE`, lancez `dsoxlab provision` à la racine du repo.
+Réponse attendue : `web1.lab | SUCCESS => {"ping": "pong"}`. Si vous obtenez `UNREACHABLE`, lancez `mise run provision` à la racine du dépôt.
 
 > 💡 **Note** : ce lab est livré clé en main (`playbook.yml` + script Bash). Vous n'avez **rien à écrire** : vous allez **observer** la différence. Les labs suivants vous demanderont, eux, d'écrire le code.
 
@@ -138,15 +126,16 @@ ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab 'sudo grep -n "Serv
 
 Vous voyez **3 lignes** `<p>Servi par web1.lab</p>` accumulées. C'est la **dérive** typique du modèle impératif : le script ne vérifie pas l'état, il `tee -a` aveuglément à chaque appel.
 
-> 💡 **Détail technique** : `/usr/share/nginx/html/index.html` est en fait un **lien symbolique** vers `/usr/share/testpage/index.html`, un fichier livré par le paquet `almalinux-logos-httpd` (nginx le tire via `system-logos-httpd` : ce nom en `httpd` est un héritage historique de la page de test partagée, pas une dépendance à Apache). Le `tee -a` modifie donc le **vrai fichier** pointé par le lien, et c'est lui qui persiste entre les runs si rien ne le purge. Le `cleanup.yaml` du lab fait précisément ce nettoyage via `sed -i '/<p>Servi par /d' ...`.
+> 💡 **Détail technique** : `/usr/share/nginx/html/index.html` est en fait un **lien symbolique** vers `/usr/share/testpage/index.html`, un fichier livré par le paquet `almalinux-logos-httpd` (nginx le tire via `system-logos-httpd` : ce nom en `httpd` est un héritage historique de la page de test partagée, pas une dépendance à Apache). Le `tee -a` modifie donc le **vrai fichier** pointé par le lien, et c'est lui qui persiste entre les runs si rien ne le purge. La préparation du lab (`dsoxlab run`, `dsoxlab reset`) retire ces lignes par `lineinfile` et `state: absent`.
 
 ## 📚 Exercice 3 — Voir le playbook Ansible converger
 
-Réinitialisez l'état (`dsoxlab clean` désinstalle nginx et purge le fichier)
-puis lancez **3 fois** le playbook :
+Remettez la page dans son état de départ : `dsoxlab reset` retire les lignes
+« Servi par » posées par le script, puis rejoue la préparation du lab. Lancez
+ensuite **3 fois** le playbook, toujours depuis le dossier du lab :
 
 ```bash
-dsoxlab clean decouvrir-declaratif-vs-imperatif
+dsoxlab reset decouvrir-declaratif-vs-imperatif
 for i in 1 2 3; do ansible-playbook playbook.yml; done
 ```
 
@@ -163,8 +152,8 @@ Le playbook a comparé l'état actuel à l'état désiré, vu qu'il était déj�
 Ouvrez les deux fichiers côte à côte :
 
 ```bash
-cat labs/decouvrir/declaratif-vs-imperatif/playbook.yml
-cat labs/decouvrir/declaratif-vs-imperatif/scripts/install-nginx-impératif.sh
+cat playbook.yml
+cat scripts/install-nginx-impératif.sh
 ```
 
 🔍 **Observation** :
@@ -176,23 +165,26 @@ cat labs/decouvrir/declaratif-vs-imperatif/scripts/install-nginx-impératif.sh
 ## 📚 Exercice 5 — Vérifier l'idempotence par les tests
 
 ```bash
-`dsoxlab check <id-du-lab>`
+dsoxlab check decouvrir-declaratif-vs-imperatif
 ```
 
-Cette cible :
+Cette commande :
 
 1. Lance la suite `pytest+testinfra` (vérifie que nginx est installé/running, qu'`index.html` contient **exactement** une ligne `Servi par`).
-2. Relance le playbook une fois de plus et **grep** `changed=0` dans la sortie — preuve d'idempotence stricte.
+2. Rejoue le playbook du challenge (`challenge/solution.yml`, ou la référence tant que vous ne l'avez pas écrit) et exige `changed=0` partout : preuve d'idempotence stricte.
 
 🔍 **Observation** : si vous aviez accidentellement écrit le playbook avec une tâche `shell:` non idempotente, le test `changed=0` échouerait. C'est la garantie automatique qu'on construit toute la formation autour.
 
 ## 📚 Exercice 6 — Nettoyer
 
 ```bash
-`dsoxlab clean <id-du-lab>`
+dsoxlab clean decouvrir-declaratif-vs-imperatif
 ```
 
-Désinstalle nginx, retire la règle firewalld, supprime `index.html`. Le lab est prêt à être rejoué from scratch.
+`clean` retire les lignes « Servi par » de la page de web1.lab. nginx et la
+règle firewalld restent en place : les machines servent aux labs suivants.
+Pour rejouer ce lab après `clean`, relancez `dsoxlab run`, qui repose son
+état de départ.
 
 ## 🔍 Observations à noter
 

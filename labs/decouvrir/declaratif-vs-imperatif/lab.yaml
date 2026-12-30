@@ -26,6 +26,7 @@ runtime:
       roles:
         web1: web1.lab
   default: rhce
+  session: local
 validation:
   functional: true
   security: false
