@@ -1,0 +1,4 @@
+---
+id: premiers-pas-ansible-lint
+title: "ansible-lint : corriger un playbook avant de le lancer"
+description: "Lire une remarque d'ansible-lint, distinguer ce que --fix corrige de ce qu'il vous laisse, corriger des droits, une commande qui ne fait que lire et une tâche sans nom, puis écrire un .ansible-lint qui arrête la commande sur un argument mal écrit."

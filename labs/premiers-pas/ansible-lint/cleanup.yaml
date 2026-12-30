@@ -1,0 +1,44 @@
+---
+# Nettoyage du lab ansible-lint : rejouable, idempotent.
+# Les VM sont partagées entre labs : ce qui traîne ici fausse le suivant.
+#
+# db1 : ce que pose le challenge (/srv/support).
+# web1 et web2 : ce que pose le cours (/srv/avis).
+# Le poste : essai/ en entier, et dans challenge/ tout ce qui n'est pas les
+# tests livrés (support.yml, .ansible-lint, le .git de la mise en place).
+- name: Cleanup ansible-lint lab (lab_db1)
+  hosts: lab_db1
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer le dossier du support
+      ansible.builtin.file:
+        path: /srv/support
+        state: absent
+
+- name: Cleanup ansible-lint lab (web1 et web2, le cours)
+  hosts: web1.lab:web2.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer le dossier des avis
+      ansible.builtin.file:
+        path: /srv/avis
+        state: absent
+
+- name: Retirer le travail du poste
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Supprimer essai/ et le travail du challenge
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/{{ item }}"
+        state: absent
+      loop:
+        - essai
+        - challenge/.git
+        - challenge/support.yml
+        - challenge/.ansible-lint
+        - challenge/.ansible-lint-ignore
