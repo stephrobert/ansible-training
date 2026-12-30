@@ -8,9 +8,42 @@
   tasks:
     - name: Reset state (selinux)
       ansible.builtin.shell: |
-        setsebool -P httpd_can_network_connect off; semanage fcontext -d '/var/www/myapp(/.*)?' 2>/dev/null; rm -rf /var/www/myapp; true
+        setsebool -P httpd_can_network_connect off
+        for motif in '/srv/myapp(/.*)?' '/srv/demo(/.*)?' '/var/www/myapp(/.*)?'; do
+          semanage fcontext -d "$motif" 2>/dev/null
+        done
+        true
       changed_when: false
       failed_when: false
+
+    - name: Retirer les dossiers du lab et du cours
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /srv/myapp
+        - /srv/demo
+        - /var/www/myapp
+
+    # L'application est déjà là, comme dans l'énoncé : un dossier en 0750 et
+    # un fichier. Sous /srv, la politique leur donne le type var_t : le
+    # contexte httpd_sys_content_t ne peut venir que du travail de l'apprenant
+    # (une règle sefcontext, puis restorecon).
+    - name: Déposer l'application de départ
+      ansible.builtin.file:
+        path: /srv/myapp
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Déposer la page de l'application
+      ansible.builtin.copy:
+        dest: /srv/myapp/index.html
+        content: "myapp\n"
+        owner: root
+        group: root
+        mode: "0644"
 
     # La mission demande de REMETTRE SELinux en enforcing : il faut donc
     # partir d'une machine où il ne l'est pas, tout de suite et au prochain

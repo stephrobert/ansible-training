@@ -53,37 +53,78 @@ def test_httpd_network_connect_boolean_on(host):
 
 
 def test_myapp_dir_exists(host):
-    f = host.file("/var/www/myapp")
+    f = host.file("/srv/myapp")
     assert f.is_directory, message(
-        en="/var/www/myapp is not a directory. Create it with "
+        en="/srv/myapp is not a directory. Create it with "
            "ansible.builtin.file and state: directory before giving it a "
            "SELinux context.",
-        fr="/var/www/myapp n'est pas un répertoire. Crée-le avec "
+        fr="/srv/myapp n'est pas un répertoire. Crée-le avec "
            "ansible.builtin.file et state: directory avant de lui poser un "
            "contexte SELinux.",
     )
     assert f.mode == 0o755, message(
-        en=f"/var/www/myapp is {oct(f.mode)}, expected 0755.",
-        fr=f"/var/www/myapp est en {oct(f.mode)}, attendu 0755.",
+        en=f"/srv/myapp is {oct(f.mode)}, expected 0755.",
+        fr=f"/srv/myapp est en {oct(f.mode)}, attendu 0755.",
     )
 
 
 def test_myapp_dir_selinux_context(host):
     """Le contexte SELinux du dossier doit inclure httpd_sys_content_t."""
-    cmd = host.run("ls -dZ /var/www/myapp")
+    cmd = host.run("ls -dZ /srv/myapp")
     assert cmd.rc == 0, message(
         en=f"ls -dZ does not answer: {cmd.stderr.strip()}",
         fr=f"ls -dZ ne répond pas : {cmd.stderr.strip()}",
     )
     assert "httpd_sys_content_t" in cmd.stdout, message(
-        en=f"/var/www/myapp does not carry the httpd_sys_content_t context "
+        en=f"/srv/myapp does not carry the httpd_sys_content_t context "
            f"(seen: {cmd.stdout.strip()}). Declare the rule with "
            f"community.general.sefcontext, then APPLY it with a restorecon: "
            f"the rule alone changes nothing on files already there.",
-        fr=f"/var/www/myapp ne porte pas le contexte httpd_sys_content_t "
+        fr=f"/srv/myapp ne porte pas le contexte httpd_sys_content_t "
            f"(vu : {cmd.stdout.strip()}). Déclare la règle avec "
            f"community.general.sefcontext, puis APPLIQUE-la avec un "
            f"restorecon : la règle seule ne change rien aux fichiers déjà là.",
+    )
+
+
+
+def test_regle_de_contexte_declaree(host):
+    """La politique doit attribuer httpd_sys_content_t au contenu de /srv/myapp.
+
+    matchpathcon lit la règle, pas l'étiquette posée sur le disque : un chcon
+    étiquette le fichier sans rien déclarer, et ce test le refuse.
+    """
+    cmd = host.run("matchpathcon /srv/myapp/index.html")
+    assert cmd.rc == 0, message(
+        en=f"matchpathcon does not answer: {cmd.stderr.strip()}",
+        fr=f"matchpathcon ne répond pas : {cmd.stderr.strip()}",
+    )
+    assert "httpd_sys_content_t" in cmd.stdout, message(
+        en=f"The SELinux policy gives /srv/myapp/index.html no "
+           f"httpd_sys_content_t (matchpathcon: {cmd.stdout.strip()}). A chcon "
+           f"labels the file but declares nothing: declare the rule with "
+           f"community.general.sefcontext on '/srv/myapp(/.*)?'.",
+        fr=f"La politique SELinux ne donne pas httpd_sys_content_t à "
+           f"/srv/myapp/index.html (matchpathcon : {cmd.stdout.strip()}). Un "
+           f"chcon étiquette le fichier sans rien déclarer : déclare la règle "
+           f"avec community.general.sefcontext sur '/srv/myapp(/.*)?'.",
+    )
+
+
+def test_fichier_existant_reetiquete(host):
+    """Le fichier déjà présent doit porter le type : preuve du restorecon."""
+    cmd = host.run("ls -Z /srv/myapp/index.html")
+    assert cmd.rc == 0, message(
+        en=f"ls -Z does not answer: {cmd.stderr.strip()}",
+        fr=f"ls -Z ne répond pas : {cmd.stderr.strip()}",
+    )
+    assert "httpd_sys_content_t" in cmd.stdout, message(
+        en=f"/srv/myapp/index.html still carries its old context (seen: "
+           f"{cmd.stdout.strip()}). The rule only applies to files labelled "
+           f"after it: run restorecon -Rv /srv/myapp.",
+        fr=f"/srv/myapp/index.html garde son ancien contexte (vu : "
+           f"{cmd.stdout.strip()}). La règle ne s'applique qu'aux fichiers "
+           f"étiquetés après elle : lance restorecon -Rv /srv/myapp.",
     )
 
 
@@ -121,14 +162,14 @@ def test_selinux_survit_vraiment_au_reboot():
            "SELinux qui coûte les points, et que getsebool seul ne montre pas.",
     )
 
-    contexte = host.check_output("ls -dZ /var/www/myapp")
+    contexte = host.check_output("ls -dZ /srv/myapp")
     assert "httpd_sys_content_t" in contexte, message(
-        en=f"After reboot, the context of /var/www/myapp is lost (seen: "
-           f"{contexte}). A chcon does not survive: semanage fcontext plus "
-           f"restorecon is what makes the rule persistent.",
-        fr=f"Après reboot, le contexte de /var/www/myapp a été perdu (vu : "
-           f"{contexte}). Un chcon ne survit pas : il faut semanage fcontext "
-           f"plus restorecon pour que la règle soit persistante.",
+        en=f"After reboot, the context of /srv/myapp is lost (seen: "
+           f"{contexte}). semanage fcontext plus restorecon is what makes the "
+           f"rule persistent.",
+        fr=f"Après reboot, le contexte de /srv/myapp a été perdu (vu : "
+           f"{contexte}). Il faut semanage fcontext plus restorecon pour que la "
+           f"règle soit persistante.",
     )
 
 

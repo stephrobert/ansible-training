@@ -8,9 +8,22 @@
   tasks:
     - name: Reset state (selinux)
       ansible.builtin.shell: |
-        setsebool -P httpd_can_network_connect off; semanage fcontext -d '/var/www/myapp(/.*)?' 2>/dev/null; rm -rf /var/www/myapp; true
+        setsebool -P httpd_can_network_connect off
+        for motif in '/srv/myapp(/.*)?' '/srv/demo(/.*)?' '/var/www/myapp(/.*)?'; do
+          semanage fcontext -d "$motif" 2>/dev/null
+        done
+        true
       changed_when: false
       failed_when: false
+
+    - name: Retirer les dossiers du lab et du cours
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /srv/myapp
+        - /srv/demo
+        - /var/www/myapp
 
     # Le setup laisse SELinux en permissive. Les autres labs supposent
     # enforcing, l'état d'une AlmaLinux installée : on le rend.

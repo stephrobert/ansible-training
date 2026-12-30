@@ -50,7 +50,8 @@ ansible db1.lab -m ping
 # Installer les outils Python SELinux (necessaires aux modules)
 ansible db1.lab -b -m dnf -a "name=python3-libselinux,policycoreutils-python-utils state=present"
 
-ansible db1.lab -b -m shell -a "rm -rf /var/www/myapp; mkdir -p /var/www/myapp"
+ansible db1.lab -b -m ansible.builtin.file -a "path=/srv/demo state=directory mode=0755"
+ansible db1.lab -b -m ansible.builtin.copy -a "dest=/srv/demo/index.html content=demo mode=0644"
 ```
 
 ## 📚 Exercice 1 — Vérifier l'état SELinux
@@ -108,8 +109,9 @@ reboot**) ET applique le mode **maintenant** (`setenforce 0`).
 ```
 
 `state: disabled` **nécessite un reboot** pour prendre effet (le kernel doit
-recharger la politique). Le module modifie `/etc/selinux/config` mais
-**`getenforce`** continuera à afficher `Enforcing` jusqu'au reboot.
+recharger la politique). Le module modifie `/etc/selinux/config` et passe
+SELinux en permissive tout de suite : **`getenforce`** affiche `Permissive`
+jusqu'au redémarrage.
 
 ## 📚 Exercice 3 — Booléens SELinux
 
@@ -145,13 +147,27 @@ de la politique. Ex : autoriser le serveur web à se connecter au réseau.
 
 ## 📚 Exercice 4 — Modifier un booléen avec persistance
 
+Le booléen `httpd_can_network_connect` doit passer à `true` et le rester
+après un redémarrage. Complétez la ligne `persistent`, jouez la tâche, puis
+lisez `getsebool httpd_can_network_connect` sur db1.lab.
+
 ```yaml
 - name: Autoriser le serveur web a se connecter au reseau (persistant)
   ansible.posix.seboolean:
     name: httpd_can_network_connect
     state: true
+    persistent: ???
+```
+
+<details><summary>Réponse</summary>
+
+```yaml
     persistent: true
 ```
+
+`getsebool` affiche `httpd_can_network_connect --> on`.
+
+</details>
 
 🔍 **Observation** :
 
@@ -169,23 +185,46 @@ Pattern fréquent : déployer une app web dans un dossier custom (pas la racine
 web par défaut, `/usr/share/nginx/html/` sur RHEL). SELinux refuse au serveur
 web de servir des fichiers qui n'ont pas le bon **contexte SELinux**.
 
+Avant de commencer, lisez le contexte actuel du fichier de démonstration :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "ls -Z /srv/demo/index.html"
+```
+
+Complétez `target` (le motif qui couvre `/srv/demo` et tout son contenu) et
+`setype` (le type des contenus web), puis jouez les deux tâches et relisez le
+contexte.
+
 ```yaml
-- name: Definir le contexte httpd_sys_content_t pour /var/www/myapp
+- name: Definir le contexte des contenus web pour /srv/demo
   community.general.sefcontext:
-    target: '/var/www/myapp(/.*)?'
-    setype: httpd_sys_content_t
+    target: ???
+    setype: ???
     state: present
 
 - name: Appliquer le contexte (restorecon)
-  ansible.builtin.command: restorecon -Rv /var/www/myapp
+  ansible.builtin.command: restorecon -Rv /srv/demo
   register: restorecon_result
-  changed_when: "'relabeled' in restorecon_result.stdout"
+  changed_when: "'relabeled' in restorecon_result.stdout | lower"
 ```
+
+<details><summary>Réponse</summary>
+
+```yaml
+    target: '/srv/demo(/.*)?'
+    setype: httpd_sys_content_t
+```
+
+Le fichier passe de `var_t` à `httpd_sys_content_t`. `restorecon -v` écrit
+`Relabeled …` avec une majuscule : le filtre `lower` permet au test de la
+trouver. Au second passage, rien n'est réétiqueté et la tâche répond `ok`.
+
+</details>
 
 🔍 **Observation** :
 
 - **`sefcontext:`** ajoute la règle dans la politique (`semanage fcontext -a -t
-  httpd_sys_content_t '/var/www/myapp(/.*)?'`).
+  httpd_sys_content_t '/srv/demo(/.*)?'`).
 - **`restorecon -R`** applique la règle aux fichiers existants (sinon ils
   gardent leur ancien contexte).
 
@@ -195,27 +234,28 @@ sous-éléments.
 ## 📚 Exercice 6 — Diagnostiquer une violation SELinux
 
 ```yaml
-- name: Tenter d acceder a /var/www/myapp via le serveur web
-  ansible.builtin.uri:
-    url: http://localhost/myapp/
-    status_code: [200, 403]   # On accepte 403 si SELinux bloque
-
-- name: Verifier les violations dans audit.log
-  ansible.builtin.command: |
-    grep "denied" /var/log/audit/audit.log | tail -5
+- name: Lister les refus SELinux du jour
+  ansible.builtin.command: ausearch --input-logs -m AVC -ts today
   register: denials
   changed_when: false
-  failed_when: false
+  failed_when: denials.rc not in [0, 1]
+
+- name: Afficher les refus
+  ansible.builtin.debug:
+    var: denials.stdout_lines
 ```
 
-🔍 **Observation** : si SELinux bloque, `audit.log` contient des entries
-`type=AVC msg=audit ... denied`. Outil **`audit2allow`** (paquet
-`policycoreutils-python-utils`) génère un module SELinux qui autorise
-exactement ce qui est bloqué :
+🔍 **Observation** : `ausearch` lit le journal d'audit et ne garde que les
+refus (`type=AVC … denied`). Il sort en `1` quand il ne trouve rien, en
+affichant `<no matches>` : c'est pourquoi la tâche accepte `0` et `1`, et
+échoue sur tout autre code. `command` ne passe pas par un shell : un `|` y
+serait transmis tel quel à la commande.
+
+L'outil **`audit2allow`** (paquet `policycoreutils-python-utils`) lit ces refus
+et propose un module SELinux qui autoriserait exactement ce qui est bloqué :
 
 ```bash
 ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo audit2allow -a -M myapp_local'
-sudo semodule -i myapp_local.pp
 ```
 
 **Mais** : ne **jamais** `audit2allow -a -M` aveuglément en prod — c'est
@@ -263,6 +303,37 @@ contextes/booléens manquants → corriger → revenir en `enforcing`.
 
 3. Vous voulez **lister tous les contextes** définis sur un dossier. Quelle
    commande shell + quel module Ansible ?
+
+## 🧹 Nettoyer avant le challenge
+
+Le challenge part de zéro : retirez la règle posée sur `/srv/demo`, le dossier,
+et remettez le booléen à `false`.
+
+```yaml
+---
+- name: Nettoyer le cours SELinux
+  hosts: db1.lab
+  become: true
+  tasks:
+    - name: Retirer la regle de contexte de /srv/demo
+      community.general.sefcontext:
+        target: '/srv/demo(/.*)?'
+        setype: httpd_sys_content_t
+        state: absent
+
+    - name: Retirer /srv/demo
+      ansible.builtin.file:
+        path: /srv/demo
+        state: absent
+
+    - name: Remettre le booleen a false
+      ansible.posix.seboolean:
+        name: httpd_can_network_connect
+        state: false
+        persistent: true
+```
+
+Après ce nettoyage, `dsoxlab check modules-rhel-selinux` rend `0 / 100`.
 
 ## 🚀 Challenge final
 
