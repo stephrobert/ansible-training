@@ -11,6 +11,11 @@
         path: "/etc/sysctl.d/99-rhce-lab.conf"
         state: "absent"
 
+    - name: Retirer le fichier des exercices du cours
+      ansible.builtin.file:
+        path: "/etc/sysctl.d/50-cours.conf"
+        state: "absent"
+
     # Rendre les valeurs de la distribution : le setup coupe tcp_syncookies,
     # et la solution laisse ip_forward et swappiness modifiés en mémoire.
     - name: Recharger les paramètres de la distribution
@@ -20,5 +25,15 @@
 
     - name: Rétablir tcp_syncookies (valeur du noyau)
       ansible.builtin.command: sysctl -w net.ipv4.tcp_syncookies=1
+      changed_when: true
+      failed_when: false
+
+    # Les exercices du cours laissent leurs valeurs actives : retirer le
+    # fichier ne les rétablit pas. Valeurs de la distribution sur db1.lab.
+    - name: Rétablir les paramètres touchés par les exercices du cours
+      ansible.builtin.command: >-
+        sysctl -w vm.dirty_ratio=30 kernel.dmesg_restrict=0
+        net.core.somaxconn=4096 net.ipv4.tcp_fin_timeout=60
+        net.ipv4.conf.all.log_martians=0 net.ipv4.conf.eth0.log_martians=0
       changed_when: true
       failed_when: false
