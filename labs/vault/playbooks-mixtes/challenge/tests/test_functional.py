@@ -16,7 +16,7 @@ LAB_ROOT = Path(__file__).resolve().parents[2]
 
 #: Les valeurs que l'énoncé fait chiffrer. Elles sont fictives et publiques
 #: (l'énoncé les donne) : le test s'en sert pour vérifier qu'elles ne fuient pas.
-SECRETS = ("lab80-admin-token-2026", "web_secret_lab80_xyz", "WebDbPassLab80!")
+SECRETS = ("bkp-lab80-7Hq2xZ", "tok_lab80_api_93fc", "Tls-Lab80-Pass!")
 
 #: Le geste manquant est presque toujours le même sur les labs vault : le mot
 #: de passe n'a pas été fourni, donc rien n'a pu être déchiffré.
@@ -44,46 +44,53 @@ def test_file_exists(host):
 
 
 def test_clair_variables(host):
-    """Variables main.yml (clair) bien lues."""
+    """Variables main.yml (clair) bien lues, y compris d'un groupe à l'autre."""
     content = host.file("/tmp/lab80-challenge.txt").content_string
-    assert "Env: lab80" in content, message(
-        en="« Env: lab80 » is missing. This variable is in the clear, in "
-           "group_vars/all/main.yml: if it is absent, the whole group_vars "
-           "directory was not read.",
-        fr="« Env: lab80 » manque. Cette variable est en clair, dans "
-           "group_vars/all/main.yml : si elle est absente, c'est tout le "
-           "répertoire group_vars qui n'a pas été lu.",
+    assert "Role: web" in content, message(
+        en="« Role: web » is missing. service_role is in the clear, in "
+           "group_vars/webservers/main.yml: if it is absent, the group_vars "
+           "directory was not read, or the play does not target webservers.",
+        fr="« Role: web » manque. service_role est en clair, dans "
+           "group_vars/webservers/main.yml : s'il est absent, le répertoire "
+           "group_vars n'a pas été lu, ou le play ne vise pas webservers.",
     )
-    assert "Port: 80" in content, message(
-        en="« Port: 80 » is missing.",
-        fr="« Port: 80 » manque.",
+    assert "Nginx port: 80" in content, message(
+        en="« Nginx port: 80 » is missing. nginx_port (webservers/main.yml) "
+           "is built from http_port, defined in group_vars/all/main.yml.",
+        fr="« Nginx port: 80 » manque. nginx_port (webservers/main.yml) "
+           "se construit à partir de http_port, défini dans "
+           "group_vars/all/main.yml.",
     )
 
 
-def test_vault_admin_token(host):
-    """vault_admin_token (group_vars/all/vault.yml) déchiffré."""
+def test_vault_backup_key(host):
+    """vault_backup_key (group_vars/all/vault.yml) déchiffré."""
     content = host.file("/tmp/lab80-challenge.txt").content_string
-    # 'lab80-admin-token-2026' = 22 caractères. La preuve porte une longueur :
-    # elle en écrivait les 10 premiers caractères, soit un morceau du secret.
-    assert "Admin token length: 22" in content, message(
-        en="The admin token is not decrypted. It is in "
+    # 'bkp-lab80-7Hq2xZ' = 16 caractères. La preuve porte une longueur, jamais
+    # un morceau du secret.
+    assert "Backup key length: 16" in content, message(
+        en="The backup key is not decrypted. It is in "
            "group_vars/all/vault.yml: a clear file and an encrypted file "
            "coexist in the same directory, and Ansible loads both.",
-        fr="Le jeton d'administration n'est pas déchiffré. Il est dans "
+        fr="La clé de sauvegarde n'est pas déchiffrée. Elle est dans "
            "group_vars/all/vault.yml : un fichier clair et un fichier chiffré "
            "cohabitent dans le même répertoire, et Ansible charge les deux.",
     )
 
 
-def test_vault_web_secret(host):
-    """vault_web_secret (group_vars/webservers/vault.yml) déchiffré."""
+@pytest.mark.parametrize(
+    ("ligne", "nom"),
+    [("API token length: 18", "vault_api_token"),
+     ("TLS passphrase length: 15", "vault_tls_passphrase")],
+)
+def test_vault_webservers(host, ligne, nom):
+    """Les deux secrets de group_vars/webservers/vault.yml déchiffrés."""
     content = host.file("/tmp/lab80-challenge.txt").content_string
-    # 'web_secret_lab80_xyz' = 20 chars
-    assert "Web secret length: 20" in content, message(
-        en="The web secret's length is not 20. It lives in "
+    assert ligne in content, message(
+        en=f"« {ligne} » is missing. {nom} lives in "
            "group_vars/webservers/vault.yml, which only applies to hosts of "
            "that group: check web1.lab really belongs to webservers.",
-        fr="La longueur du secret web ne vaut pas 20. Il vit dans "
+        fr=f"« {ligne} » manque. {nom} vit dans "
            "group_vars/webservers/vault.yml, qui ne s'applique qu'aux hôtes "
            "de ce groupe : vérifie que web1.lab appartient bien à webservers.",
     )
@@ -97,10 +104,10 @@ def test_aucun_secret_dans_la_preuve(host):
             assert morceau not in content, message(
                 en="/tmp/lab80-challenge.txt contains a secret, or its first "
                    "characters. The proof carries lengths only: "
-                   "{{ vault_admin_token | length }}.",
+                   "{{ vault_api_token | length }}.",
                 fr="/tmp/lab80-challenge.txt contient un secret, ou ses premiers "
                    "caractères. La preuve ne porte que des longueurs : "
-                   "{{ vault_admin_token | length }}.",
+                   "{{ vault_api_token | length }}.",
             )
 
 

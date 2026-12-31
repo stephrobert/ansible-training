@@ -34,14 +34,14 @@ depuis `labs/vault/playbooks-mixtes/` :
 1. `inventory/group_vars/all/vault.yml`, avec :
 
    ```yaml
-   vault_admin_token: "lab80-admin-token-2026"
+   vault_backup_key: "bkp-lab80-7Hq2xZ"
    ```
 
 2. `inventory/group_vars/webservers/vault.yml`, avec :
 
    ```yaml
-   vault_web_secret: "web_secret_lab80_xyz"
-   vault_web_db_password: "WebDbPassLab80!"
+   vault_api_token: "tok_lab80_api_93fc"
+   vault_tls_passphrase: "Tls-Lab80-Pass!"
    ```
 
 3. Les deux fichiers **chiffrés en entier** avec votre `.vault_password`
@@ -52,11 +52,12 @@ depuis `labs/vault/playbooks-mixtes/` :
 
 | Cible | Fichier produit | Contenu attendu |
 | --- | --- | --- |
-| `web1.lab` | `/tmp/lab80-challenge.txt`, mode `0600` | `Env: lab80`, `Port: 80`, `Admin token length: 22`, `Web secret length: 20` |
+| `web1.lab` | `/tmp/lab80-challenge.txt`, mode `0600` | `Role: web`, `Nginx port: 80`, `Backup key length: 16`, `API token length: 18`, `TLS passphrase length: 15` |
 
-`Env` vient de `env_name` et `Port` de `http_port`, tous deux dans
-`group_vars/all/main.yml`. La preuve ne contient que des longueurs : aucun
-secret, ni aucun morceau de secret.
+`Role` vient de `service_role` et `Nginx port` de `nginx_port`, tous deux dans
+`group_vars/webservers/main.yml`. Lisez ce fichier : `nginx_port` se construit
+à partir d'une variable d'un autre groupe. La preuve ne contient que des
+longueurs : aucun secret, ni aucun morceau de secret.
 
 ### 🧩 Bloqué ?
 

@@ -33,14 +33,14 @@ The `main.yml` files of the `all` and `webservers` groups are provided. From
 1. `inventory/group_vars/all/vault.yml`, with:
 
    ```yaml
-   vault_admin_token: "lab80-admin-token-2026"
+   vault_backup_key: "bkp-lab80-7Hq2xZ"
    ```
 
 2. `inventory/group_vars/webservers/vault.yml`, with:
 
    ```yaml
-   vault_web_secret: "web_secret_lab80_xyz"
-   vault_web_db_password: "WebDbPassLab80!"
+   vault_api_token: "tok_lab80_api_93fc"
+   vault_tls_passphrase: "Tls-Lab80-Pass!"
    ```
 
 3. Both files **encrypted as a whole** with your `.vault_password`
@@ -50,10 +50,11 @@ The `main.yml` files of the `all` and `webservers` groups are provided. From
 
 | Target | File produced | Expected content |
 | --- | --- | --- |
-| `web1.lab` | `/tmp/lab80-challenge.txt`, mode `0600` | `Env: lab80`, `Port: 80`, `Admin token length: 22`, `Web secret length: 20` |
+| `web1.lab` | `/tmp/lab80-challenge.txt`, mode `0600` | `Role: web`, `Nginx port: 80`, `Backup key length: 16`, `API token length: 18`, `TLS passphrase length: 15` |
 
-`Env` comes from `env_name` and `Port` from `http_port`, both in
-`group_vars/all/main.yml`. The proof holds lengths only: no secret, and no part
+`Role` comes from `service_role` and `Nginx port` from `nginx_port`, both in
+`group_vars/webservers/main.yml`. Read that file: `nginx_port` is built from a
+variable of another group. The proof holds lengths only: no secret, and no part
 of a secret.
 
 ### 🧩 Stuck?
