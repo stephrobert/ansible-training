@@ -1,305 +1,360 @@
-# Lab 34 — Module `fetch:` (rapatrier des fichiers)
+# Lab : le module `fetch` (rapatrier des fichiers)
 
-> 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
+> **Lab autonome.** Pré-requis unique : les VM du lab répondent au ping
+> Ansible.
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
+> ansible all -m ansible.builtin.ping
 > ```
 >
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.fr.md#installation) pour les détails).
+> Si une VM ne répond pas, lancez `mise install && dsoxlab provision` à la
+> racine du dépôt (voir le [README racine](../../../README.fr.md#installation)).
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module fetch Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
+[**Module fetch Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
 
-`ansible.builtin.fetch:` est l'**inverse exact de `copy:`** — il rapatrie un
-fichier depuis un managed node vers le control node. Il sert à collecter des
-**logs**, sauvegarder des **configurations existantes** avant migration, ou
-récupérer des **rapports** générés par les managed nodes.
+`ansible.builtin.fetch` fait le trajet inverse de `copy` : il lit un fichier sur
+un managed node et l'écrit sur le control node, la machine qui lance
+`ansible-playbook`. Il sert à collecter des logs, à sauvegarder une
+configuration avant de la modifier ou à récupérer un rapport produit sur les
+serveurs. Il ne transfère qu'un fichier par tâche, jamais un dossier.
 
-`fetch:` gère deux modes d'organisation :
-
-- **`flat: false`** (défaut) : arborescence par hôte → `dest/<host>/<src>`.
-- **`flat: true`** : fichier unique dans `dest:` (avec interpolation
-  `inventory_hostname` recommandée).
-
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Comprendre** le mode par défaut (arborescence par hôte) et son intérêt.
-2. **Utiliser** `flat: true` avec interpolation `inventory_hostname` pour des
-   collectes uniformes.
-3. **Échouer** explicitement avec `fail_on_missing: true` quand le fichier doit
-   exister.
-4. **Distinguer** `fetch:` (fichier persistant) de `slurp:` (lecture en mémoire).
-5. **Diagnostiquer** un `dest:` relatif qui se résout au mauvais endroit.
+1. Lire l'arborescence par hôte que `fetch` crée par défaut.
+2. Ranger un fichier par hôte avec `flat: true` et `inventory_hostname_short`.
+3. Prévoir où atterrit un `dest:` relatif, et l'ancrer sur l'inventaire.
+4. Choisir entre l'échec et le passage silencieux quand le fichier manque.
+5. Collecter un fichier lisible par root seulement, dans un dossier daté.
+6. Distinguer `fetch` de `slurp`.
 
-## 🔧 Préparation
+## Préparation
 
-```bash
-cd $ANSIBLE_TRAINING
-ansible all -m ping
-rm -rf collected/
-```
+`dsoxlab run modules-fichiers-fetch` vide le dossier `collected/` de la racine
+du dépôt. Travaillez depuis la racine (`cd $ANSIBLE_TRAINING`) et écrivez vos
+playbooks dans `labs/modules-fichiers/fetch/lab.yml`. Chaque exercice remplace
+le contenu de ce fichier.
 
-## 📚 Exercice 1 — Mode défaut (arborescence par hôte)
-
-Créez `lab.yml` :
+## Exercice 1 : le mode par défaut
 
 ```yaml
 ---
-- name: Demo fetch arborescence
+- name: Collecter le nom des webservers
   hosts: webservers
-  become: true
+  gather_facts: false
   tasks:
-    - name: Backup sshd_config de chaque webserver
+    - name: Rapatrier /etc/hostname
       ansible.builtin.fetch:
-        src: /etc/ssh/sshd_config
-        dest: collected/backup-default/
+        src: /etc/hostname
+        dest: recolte/
 ```
 
-**Lancez** :
+Vous lancez ce playbook depuis la racine du dépôt :
 
 ```bash
 ansible-playbook labs/modules-fichiers/fetch/lab.yml
-tree collected/backup-default/
 ```
 
-🔍 **Observation** : structure créée :
+Avant de le jouer, notez où vous pensez trouver le dossier `recolte/`, et ce
+qu'il contiendra. Jouez-le, puis cherchez :
+
+```bash
+find . -path '*recolte*' -type f
+```
+
+<details><summary>Réponse</summary>
+
+Le dossier est créé à côté du playbook, pas à la racine du dépôt :
 
 ```text
-collected/backup-default/
-├── web1.lab/
-│   └── etc/
-│       └── ssh/
-│           └── sshd_config
-└── web2.lab/
-    └── etc/
-        └── ssh/
-            └── sshd_config
+./labs/modules-fichiers/fetch/recolte/web1.lab/etc/hostname
+./labs/modules-fichiers/fetch/recolte/web2.lab/etc/hostname
 ```
 
-**Avantages** :
+Un `dest:` relatif part du dossier du playbook, quel que soit le dossier d'où
+vous lancez la commande. Par défaut, `fetch` range chaque fichier sous
+`dest/<nom de l'hôte dans l'inventaire>/<chemin complet du fichier>`. Deux
+hôtes ne peuvent donc jamais s'écraser.
 
-- **Pas de risque d'écrasement** entre hôtes (chacun a son sous-dossier).
-- **Préserve l'arborescence absolue** — utile pour des audits qui comparent les mêmes chemins.
+</details>
 
-**Inconvénient** : profondeur d'arborescence importante. Pour un seul fichier
-par hôte, c'est beaucoup. → utiliser `flat: true`.
+Rejouez le playbook. Les deux tâches répondent `ok` : `fetch` compare la somme
+de contrôle du fichier distant à celle de la copie locale, et ne transfère pas
+un fichier identique.
 
-## 📚 Exercice 2 — Mode flat (fichier unique)
+## Exercice 2 : un fichier par hôte, à plat
+
+Pour un seul fichier par hôte, l'arborescence est lourde. Avec `flat: true`,
+`fetch` écrit le fichier exactement au chemin donné par `dest:`. Remplacez la
+tâche par celle-ci :
 
 ```yaml
-- name: Recuperer un rapport audit (flat)
-  ansible.builtin.fetch:
-    src: /etc/os-release
-    dest: "{{ inventory_dir }}/../collected/{{ inventory_hostname | regex_replace('\\.lab$', '') }}-os-release.txt"
-    flat: true
+    - name: Rapatrier /etc/hostname à plat
+      ansible.builtin.fetch:
+        src: /etc/hostname
+        dest: recolte/hostname.txt
+        flat: true
 ```
 
-**Lancez** :
+Avant de la jouer deux fois, notez ce que contiendra `recolte/hostname.txt`, et
+ce que répondra le second passage. Vérifiez ensuite :
 
 ```bash
-ansible-playbook labs/modules-fichiers/fetch/lab.yml
+cat labs/modules-fichiers/fetch/recolte/hostname.txt
+```
+
+<details><summary>Réponse</summary>
+
+Le fichier ne contient qu'un nom, celui du dernier hôte qui l'a écrit. Les deux
+hôtes écrivent au même chemin, et chacun écrase l'autre. Pour la même raison,
+la tâche ne se stabilise jamais : à chaque passage, au moins un hôte répond
+`changed`, parce que la copie locale ne peut pas correspondre aux deux fichiers
+distants à la fois. Lequel dépend de l'ordre dans lequel les hôtes écrivent.
+
+Même effet avec un `dest:` qui finit par `/` : `flat: true` y pose le fichier
+sous son nom de base, ici `hostname`, pour tous les hôtes.
+
+</details>
+
+Corrigez `dest:` pour obtenir `recolte/web1-hostname.txt` et
+`recolte/web2-hostname.txt`. La variable `inventory_hostname_short` donne le
+nom de l'hôte dans l'inventaire, coupé au premier point : `web1` pour
+`web1.lab`.
+
+```yaml
+        dest: recolte/???-hostname.txt
+```
+
+Jouez deux fois. Le second passage doit répondre `ok`.
+
+<details><summary>Une solution</summary>
+
+```yaml
+        dest: "recolte/{{ inventory_hostname_short }}-hostname.txt"
+```
+
+Les guillemets sont obligatoires : une valeur YAML qui commence par `{{` doit
+être entre guillemets.
+
+</details>
+
+## Exercice 3 : ancrer la destination sur l'inventaire
+
+Les collectes de ce dépôt se rangent dans `collected/`, à la racine. Vous avez
+vu qu'un `dest:` relatif n'y mène pas : il part du dossier du playbook. Écrire
+le chemin absolu de votre machine ne vaut pas mieux, il change d'un poste à
+l'autre.
+
+La variable `inventory_dir` donne le dossier du fichier d'inventaire. Dans ce
+dépôt, c'est `inventory/`, à la racine. `{{ inventory_dir }}/../collected/`
+désigne donc toujours `collected/` à la racine du dépôt, d'où que vous lanciez
+le playbook. Affichez-la :
+
+```bash
+ansible web1.lab -m ansible.builtin.debug -a "var=inventory_dir"
+```
+
+Écrivez un playbook qui rapatrie `/etc/chrony.conf` des webservers dans
+`collected/web1-chrony.conf` et `collected/web2-chrony.conf`, à la racine du
+dépôt :
+
+```yaml
+---
+- name: Collecter la configuration NTP
+  hosts: webservers
+  gather_facts: false
+  tasks:
+    - name: Rapatrier /etc/chrony.conf
+      ansible.builtin.fetch:
+        src: /etc/chrony.conf
+        dest: ???
+        flat: true
+```
+
+Vérifiez :
+
+```bash
 ls collected/
 ```
 
-🔍 **Observation** : structure plate :
+<details><summary>Une solution</summary>
+
+```yaml
+        dest: "{{ inventory_dir }}/../collected/{{ inventory_hostname_short }}-chrony.conf"
+```
+
+</details>
+
+## Exercice 4 : un fichier qui manque
+
+Ajoutez une tâche qui rapatrie un fichier absent des serveurs :
+
+```yaml
+    - name: Rapatrier une licence
+      ansible.builtin.fetch:
+        src: /etc/myapp/license.key
+        dest: recolte/
+```
+
+Avant de jouer le playbook, notez ce que la tâche répondra.
+
+<details><summary>Réponse</summary>
+
+La tâche échoue sur les deux hôtes, et le play s'arrête pour eux :
 
 ```text
-collected/
-├── web1-os-release.txt
-└── web2-os-release.txt
+fatal: [web1.lab]: FAILED! => {"changed": false, "msg": "the remote file does not exist, not transferring, ignored"}
 ```
 
-**Sans `inventory_hostname` dans `dest:`** sur multi-hôtes, **chaque hôte écrase
-le précédent** — un seul fichier reste à la fin.
+Le message dit `ignored`, mais la tâche est bien en échec. L'option
+`fail_on_missing` vaut `true` par défaut.
 
-**Règle** : `flat: true` + `dest:` interpolant `{{ inventory_hostname }}`.
+</details>
 
-## 📚 Exercice 3 — Le piège du `dest:` relatif
+Ajoutez `fail_on_missing: false` à la tâche et rejouez. Elle répond `ok`, avec
+le même message, et n'écrit rien. Gardez le défaut pour une collecte qui doit
+être complète, comme un audit. Réservez `false` aux fichiers facultatifs, ceux
+qui n'existent que sur une partie du parc.
 
-```yaml
-- name: Fetch avec dest relatif
-  ansible.builtin.fetch:
-    src: /etc/hostname
-    dest: collected/hostname-{{ inventory_hostname }}
-    flat: true
-```
+## Exercice 5 : un fichier réservé à root, dans un dossier daté
 
-**Lancez** :
-
-```bash
-ansible-playbook labs/modules-fichiers/fetch/lab.yml
-find . -name "hostname-*"
-```
-
-🔍 **Observation** : le fichier peut atterrir dans `collected/` à la racine du
-repo... **OU** dans `labs/modules-fichiers/fetch/collected/`, selon **d'où on
-lance ansible-playbook** !
-
-`fetch: dest:` relatif est résolu par rapport au **`playbook_dir`** (dossier du
-playbook), **pas** au cwd de l'exécution.
-
-**Solution robuste** : utiliser **`{{ inventory_dir }}/../collected/`** pour
-ancrer le chemin sur l'inventaire (toujours stable) :
-
-```yaml
-dest: "{{ inventory_dir }}/../collected/hostname-{{ inventory_hostname }}"
-```
-
-C'est exactement la correction qu'on a apportée à `inventory/hosts.yml` pour
-résoudre les chemins de clés SSH.
-
-## 📚 Exercice 4 — `fail_on_missing: true`
-
-Par défaut, si `src:` n'existe pas, `fetch:` retourne `ok: skipped` (sans erreur).
-Sur des collectes critiques, vous voulez **échouer** explicitement.
-
-```yaml
-- name: Recuperer un fichier qui n existe peut-etre pas
-  ansible.builtin.fetch:
-    src: /etc/myapp/license.key
-    dest: collected/license-{{ inventory_hostname }}.key
-    flat: true
-    fail_on_missing: true
-```
-
-🔍 **Observation** :
-
-- **Sans `fail_on_missing: true`** : si `/etc/myapp/license.key` n'existe pas, la
-  tâche est **skipped silencieusement**. Vous découvrez le manquement plus tard.
-- **Avec `fail_on_missing: true`** : la tâche **failed**, le PLAY RECAP affiche
-  `failed=N`, vous voyez **immédiatement** le problème.
-
-**Cas d'usage** : audits, backups critiques, collectes de logs forensic.
-
-## 📚 Exercice 5 — `validate_checksum:` (vérification d'intégrité)
-
-`fetch:` valide automatiquement le **checksum** du fichier rapatrié (option
-`validate_checksum: true` par défaut). Si le fichier change pendant le transfert,
-la tâche échoue.
-
-🔍 **Observation** : pour des fichiers très volumineux (Go), le calcul de
-checksum peut être lent. **Désactiver** est possible (`validate_checksum: false`)
-mais à utiliser uniquement si vous acceptez le risque de corruption silencieuse.
-
-## 📚 Exercice 6 — Pattern audit multi-hôtes
+`/etc/ssh/sshd_config` n'est lisible que par root (`0600`). Le fichier
+`ansible.cfg` du dépôt active `become` pour toutes les tâches. Désactivez-le
+pour voir ce qui se passe :
 
 ```yaml
 ---
-- name: Audit configurations critiques
-  hosts: all
-  become: true
+- name: Audit SSH
+  hosts: webservers
+  become: false
+  gather_facts: false
   tasks:
-    - name: Recuperer sshd_config de chaque host
+    - name: Rapatrier sshd_config
       ansible.builtin.fetch:
         src: /etc/ssh/sshd_config
-        dest: "{{ inventory_dir }}/../collected/audit-{{ ansible_date_time.date }}/sshd_config-{{ inventory_hostname }}"
-        flat: true
-        fail_on_missing: true
-
-    - name: Recuperer ip a list
-      ansible.builtin.shell: "ip -j a show > /tmp/ip-state-{{ inventory_hostname }}.json"
-      changed_when: false
-
-    - name: Rapatrier l etat reseau
-      ansible.builtin.fetch:
-        src: "/tmp/ip-state-{{ inventory_hostname }}.json"
-        dest: "{{ inventory_dir }}/../collected/audit-{{ ansible_date_time.date }}/network-{{ inventory_hostname }}.json"
-        flat: true
+        dest: recolte/
 ```
 
-🔍 **Observation** : pattern complet **audit + collecte centralisée** avec
-horodatage du jour.
+La tâche échoue avec `File is not readable: /etc/ssh/sshd_config` :
+`fetch` lit le fichier avec le compte de connexion, `ansible`, qui n'a pas le
+droit de le lire. Repassez `become: true`.
 
-## 📚 Exercice 7 — `fetch:` vs `slurp:`
-
-`slurp:` (autre module Ansible) **lit** un fichier distant et le retourne en
-**base64** dans une variable, sans écrire sur le control node.
+Rangez maintenant chaque copie dans un dossier au nom du jour,
+`collected/audit-<date du jour>/`. La date vient des faits : passez
+`gather_facts: true`, puis écrivez `dest:` avec
+`ansible_facts['date_time']['date']`. `fetch` crée lui-même les dossiers qui
+manquent.
 
 ```yaml
-- name: Lire le contenu d un fichier sans le sauver
-  ansible.builtin.slurp:
-    src: /etc/hostname
-  register: hostname_content
-
-- name: Decoder et utiliser
-  ansible.builtin.debug:
-    msg: "Hostname raw : {{ hostname_content.content | b64decode }}"
+        dest: "{{ inventory_dir }}/../collected/audit-???/{{ inventory_hostname_short }}-sshd_config"
+        flat: true
 ```
 
-| Cas | Module |
-|---|---|
-| Sauvegarder le fichier en local | `fetch:` |
-| Lire le contenu en mémoire pour traitement | `slurp:` |
-| Comparer le contenu avant action | `slurp:` puis filter |
-| Backup massif | `fetch:` |
+<details><summary>Une solution</summary>
 
-🔍 **Observation** : `slurp:` est plus léger (pas d'écriture disque) mais ne
-laisse aucune trace. Préférer `fetch:` quand vous voulez un audit trail.
+```yaml
+        dest: "{{ inventory_dir }}/../collected/audit-{{ ansible_facts['date_time']['date'] }}/{{ inventory_hostname_short }}-sshd_config"
+```
 
-## 🔍 Observations à noter
+</details>
 
-- **`fetch:`** = inverse de `copy:` — du managed node vers le control node.
-- **Mode défaut** : arborescence par hôte (sûr, jamais d'écrasement).
-- **`flat: true`** : fichier unique, **toujours interpoler `inventory_hostname`** sur multi-hôtes.
-- **`fail_on_missing: true`** sur les collectes critiques (sinon les manques sont silencieux).
-- **`dest:` relatif** est résolu depuis `playbook_dir` — préférer `{{ inventory_dir }}/../`.
-- **`slurp:`** lit en mémoire (base64), **`fetch:`** sauve sur disque.
+Vous trouverez l'ancienne forme `ansible_date_time.date` dans beaucoup
+d'exemples. Remplacez la variable et rejouez : ansible-core 2.21 affiche
+`[DEPRECATION WARNING]: INJECT_FACTS_AS_VARS default to True is deprecated` et
+annonce son retrait pour la version 2.24. Lisez les faits dans
+`ansible_facts`.
 
-## 🤔 Questions de réflexion
+## Exercice 6 : `slurp`, lire sans écrire
 
-1. Vous voulez collecter `/var/log/messages` des 50 serveurs **en parallèle** dans
-   un dossier centralisé daté. Combinez `fetch:`, `flat:`, `inventory_hostname`,
-   et `ansible_date_time` — quel `dest:` ?
+`ansible.builtin.slurp` lit un fichier distant et le rend dans une variable,
+encodé en base64. Il n'écrit rien sur le control node.
 
-2. `fetch:` valide le **checksum** par défaut. Pourquoi le **désactiver** sur de
-   gros fichiers est-il un compromis dangereux ?
+```yaml
+---
+- name: Lire un fichier distant
+  hosts: webservers
+  gather_facts: false
+  tasks:
+    - name: Lire /etc/hostname
+      ansible.builtin.slurp:
+        src: /etc/hostname
+      register: contenu
 
-3. Quand utiliser `slurp:` vs `fetch:` pour vérifier qu'un fichier de config
-   contient une string précise sur tous les managed nodes ?
+    - name: Afficher le contenu
+      ansible.builtin.debug:
+        msg: "{{ contenu.content | ??? }}"
+```
 
-## 🚀 Challenge final
+Complétez le filtre qui décode le base64, puis jouez le playbook. Chaque hôte
+doit afficher son nom.
 
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
+<details><summary>Une solution</summary>
 
-## 💡 Pour aller plus loin
+```yaml
+        msg: "{{ contenu.content | b64decode }}"
+```
 
-- **Pattern `archive: + fetch:`** : créer un tarball côté managed node, puis le
-  rapatrier en une seule opération. Utile pour collecter **plusieurs fichiers**
-  sans 10 `fetch:`.
-- **Compression à la volée** : `fetch:` ne compresse pas — passer par `archive:`
-  d'abord (lab 35).
-- **`add_host:` + `fetch:`** : pattern dynamique pour collecter depuis un host
-  généré au runtime.
-- **rsync via `synchronize:`** (collection ansible.posix) : pour des collectes
-  bidirectionnelles avec delta minimal. Plus puissant mais plus lourd.
+</details>
 
-## 🔍 Linter avec `ansible-lint`
+Prenez `slurp` pour tester un contenu dans le playbook, par exemple vérifier
+qu'une option est présente avant d'agir. Prenez `fetch` pour garder une copie
+sur disque, qu'on pourra comparer ou joindre à un rapport.
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+## Nettoyage
+
+Retirez ce que le cours a créé : le dossier `recolte/` à côté du playbook, et
+les collectes du cours dans `collected/`.
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
-ansible-lint labs/modules-fichiers/fetch/lab.yml
-
-# Lint de votre solution challenge
-ansible-lint labs/modules-fichiers/fetch/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
-ansible-lint --profile production labs/modules-fichiers/fetch/challenge/solution.yml
+rm -r labs/modules-fichiers/fetch/recolte
+rm collected/web1-chrony.conf collected/web2-chrony.conf
+rm -r collected/audit-*
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
+## À retenir
 
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+- `fetch` va du managed node vers le control node, un fichier par tâche.
+- Par défaut, il range sous `dest/<hôte>/<chemin complet>` : jamais
+  d'écrasement.
+- Avec `flat: true`, mettez `inventory_hostname_short` dans `dest:`, sinon les
+  hôtes s'écrasent et au moins un hôte répond `changed` à chaque passage.
+- Un `dest:` relatif part du dossier du playbook. `{{ inventory_dir }}/../`
+  l'ancre sur la racine de ce dépôt.
+- Un fichier absent fait échouer la tâche. `fail_on_missing: false` la laisse
+  passer.
+- `fetch` lit avec le compte de connexion : `become: true` pour un fichier
+  réservé à root.
+
+## Questions de réflexion
+
+1. Vous collectez `/var/log/messages` de 50 serveurs dans un dossier daté.
+   Quel `dest:` écrivez-vous, et pourquoi faut-il `become: true` ?
+2. Un fichier n'existe que sur une partie du parc. Quelle option choisissez-vous,
+   et comment saurez-vous ensuite quels hôtes l'avaient ?
+3. Pour vérifier qu'une ligne est présente dans un fichier de configuration sur
+   tous les serveurs, `slurp` ou `fetch` ?
+
+## Challenge final
+
+L'énoncé est dans [`challenge/README.fr.md`](challenge/README.fr.md).
+
+## Pour aller plus loin
+
+- Pour plusieurs fichiers, créez une archive sur le managed node avec
+  `community.general.archive`, puis rapatriez-la avec un seul `fetch`.
+- `ansible.posix.synchronize` copie des dossiers entiers avec rsync, dans les
+  deux sens.
+
+## Linter avec `ansible-lint`
+
+```bash
+ansible-lint labs/modules-fichiers/fetch/lab.yml
+ansible-lint labs/modules-fichiers/fetch/challenge/solution.yml
+```
+
+`Passed: 0 failure(s), 0 warning(s)` indique un code conforme aux règles par
+défaut : FQCN, `name:` sur chaque tâche, modes de fichier en chaîne.

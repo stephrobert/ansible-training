@@ -43,13 +43,19 @@ the short hostname (without `.lab`):
 | `web1.lab` | `collected/web1-os-release.txt` |
 | `db1.lab` | `collected/db1-os-release.txt` |
 
+`collected/` is the folder at the **root of the repository**, not a folder next
+to your playbook: a relative `dest:` starts from the playbook's folder, and the
+tests would not find it. Anchor the destination on the inventory, as in
+exercise 3 of the course.
+
 #### Play 2 — web1-specific tag
 
 Target: `hosts: web1.lab` only.
 
 1. Write (`copy: content:`) the file `/etc/lab-tag.txt` on web1 with the
    content `RHCE-LAB-2026`.
-2. Pull it back (`fetch:`) to the control node into `collected/web1-tag.txt`.
+2. Pull it back (`fetch:`) to the control node into `collected/web1-tag.txt`,
+   the same `collected/` folder at the root of the repository.
 
 ### 🧩 Stuck?
 
@@ -69,7 +75,7 @@ right direction, the last one unblocks you.
   become: true
 
   tasks:
-    - name: Rapatrier /etc/os-release vers ./collected/<host>-os-release.txt
+    - name: Rapatrier /etc/os-release dans collected/ à la racine du dépôt
       ansible.builtin.fetch:
         src: ???
         dest: ???
@@ -99,8 +105,10 @@ right direction, the last one unblocks you.
 >   of `copy:`). For backups, audits, debugging.
 > - **`flat: true`**: no subdirectory per host (the file is placed directly
 >   in `dest`). Without it, `dest/<hostname>/<src>` is created.
-> - **`fail_on_missing: true`**: fails if the source file is absent. By
->   default `false`, the task is marked `skipped`.
+> - **`fail_on_missing`** defaults to `true`: a missing source file makes
+>   the task fail.
+> - **Relative `dest:`**: it starts from the playbook's folder, not from the
+>   root of the repository.
 > - **`dest/<hostname>/`**: lets you differentiate the fetches of several
 >   hosts. Do not combine with `flat: true`.
 
