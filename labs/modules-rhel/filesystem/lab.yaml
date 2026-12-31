@@ -1,16 +1,18 @@
 ---
 id: modules-rhel-filesystem
 title: "filesystem module: create a filesystem"
-description: "Format partitions as ext4 and xfs, pick the right fstype for the use case, and force a rebuild with force: true."
+description: "Create filesystems and a swap, know why force: true never stays in a playbook, mount them through /etc/fstab and prove with a reboot that they come back."
 section: modules-rhel
 level: l2
 difficulty: intermediate
 lab_type: lab
-estimated_time: "35m"
+estimated_time: "45m"
 skills:
   - filesystem
   - mkfs
-  - fstype-selection
+  - swap
+  - mount
+  - fstab
 distros:
   - alma9
 doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-filesystem/
