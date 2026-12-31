@@ -1,15 +1,17 @@
 ---
 id: modules-fichiers-archive-unarchive
 title: "archive and unarchive modules: compress and extract"
-description: "Create a tar.gz archive on the managed node and extract local, remote or already-present tarballs idempotently with creates."
+description: "Create a tar.gz archive on the managed node, restore it from the managed node or from the control node, and know what creates: really changes."
 section: modules-fichiers
 level: l1
 difficulty: beginner
 lab_type: lab
-estimated_time: "30m"
+estimated_time: "45m"
 skills:
   - archive
   - unarchive
+  - remote_src
+  - strip-components
   - idempotence
 distros:
   - alma9

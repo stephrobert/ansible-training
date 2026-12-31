@@ -14,43 +14,41 @@ Votre mission :
 
 1. Mettre en place les données source sur **db1.lab** dans `/opt/data-source/`,
    puis en produire l'archive compressée **`/opt/backup/data.tar.gz`**.
-2. Restaurer cette archive dans **`/opt/restored/`**, en gardant à l'esprit que
-   l'archive se trouve **sur le managed node**, pas sur votre control node.
-3. Rendre l'extraction **idempotente** : le second passage doit **skipper** la
-   restauration au lieu de réécrire les fichiers et de bousculer tous les mtime.
+2. Restaurer cette archive dans **`/opt/restored/`**, les fichiers directement
+   dans ce dossier, sans sous-dossier. L'archive se trouve **sur le managed
+   node**, pas sur votre control node.
+3. Rendre le playbook **idempotent** : un test le rejoue, et ce second passage
+   doit afficher `changed=0` partout.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/archive-unarchive/
 
-## 🎯 Challenge — `archive` + `unarchive` (sauvegarder et restaurer)
+## Challenge : `archive` + `unarchive` (sauvegarder et restaurer)
 
-### ✅ Objectif
+### Objectif
 
-Sur **db1.lab**, démontrer le pipeline complet :
+Sur **db1.lab**, démontrer la chaîne complète :
 
 1. **Préparer** : créer `/opt/data-source/` avec 3 fichiers
-   `file1.txt`, `file2.txt`, `file3.txt` (contenu `Donnee 1`, `Donnee 2`, `Donnee 3`).
-2. **Archiver** : produire `/opt/backup/data.tar.gz` (format `gz`) à partir
-   du dossier source.
-3. **Extraire** : restaurer l'archive dans `/opt/restored/`. **Idempotent**
-   au 2e run grâce à `creates:`.
+   `file1.txt`, `file2.txt`, `file3.txt` (contenu `Donnee 1`, `Donnee 2`,
+   `Donnee 3`).
+2. **Archiver** : produire `/opt/backup/data.tar.gz` (format `gz`) à partir du
+   dossier source.
+3. **Extraire** : restaurer l'archive dans `/opt/restored/`, de sorte que
+   `/opt/restored/file1.txt` existe.
 
-### 🧩 Modules clés
+### Modules clés
 
-- `community.general.archive` (FQCN) — module **archive** (créer un .tar.gz, .zip, etc.).
-- `ansible.builtin.unarchive` — extraction d'archive (livré avec `ansible-core`).
+- `community.general.archive` : crée une archive (`.tar.gz`, `.zip`, etc.).
+- `ansible.builtin.unarchive` : extrait une archive, livré avec `ansible-core`.
 
-> ⚠️ Le module `archive` vit dans **`community.general`**, pas dans
-> `ansible.builtin`. Attention au piège : `ansible.builtin.archive` **ne
-> renvoie pas d'erreur**, le routing d'ansible-core redirige silencieusement
-> (`ansible-doc ansible.builtin.archive` rend bien la page community.general).
-> Votre playbook tourne, et `ansible-lint --profile production` le **rejette**
-> quand même : règle `fqcn[canonical]`. Un module qui marche n'est pas un module
-> correctement nommé.
->
-> `unarchive`, lui, est bien dans `ansible.builtin`.
+> Le module `archive` vit dans **`community.general`**, pas dans
+> `ansible.builtin`. `ansible.builtin.archive` ne renvoie pas d'erreur : le
+> routage d'ansible-core le redirige sans rien dire. Votre playbook tourne, et
+> `ansible-lint --profile production` le rejette quand même (règle
+> `fqcn[canonical]`).
 
-### 🧩 Squelette
+### Squelette
 
 ```yaml
 ---
@@ -85,6 +83,7 @@ Sur **db1.lab**, démontrer le pipeline complet :
         path: ???
         dest: ???
         format: ???
+        mode: "0644"
 
     # Extraction
     - name: Répertoire pour extraction
@@ -93,67 +92,60 @@ Sur **db1.lab**, démontrer le pipeline complet :
         state: directory
         mode: "0755"
 
-    - name: Extraire l'archive (idempotent via creates)
+    - name: Extraire l'archive
       ansible.builtin.unarchive:
         src: ???
         dest: ???
-        remote_src: ???       # l'archive est sur le managed node, pas sur le control
-        creates: ???          # marqueur d'idempotence (le 2e run skippe)
+        remote_src: ???
 ```
-
-> 💡 **`remote_src: true`** est crucial : sans ça, `unarchive` cherche
-> l'archive **côté control node**, pas côté managed node, et plante.
 
 **Pièges** :
 
-> - **`creates:`** = marqueur d'idempotence. Sans, `unarchive` re-extrait
->   à chaque run → fichiers ré-écrits, mtime modifiés, `changed=1` à
->   chaque fois.
+> - **`remote_src:`** : sans `true`, `unarchive` cherche l'archive sur le
+>   control node, et la tâche échoue.
+> - **Le slash final de `path:`** décide si l'archive garde le dossier
+>   `data-source/`. Listez-la avec `tar tzf` avant de la restaurer.
+> - **`creates:`** n'est pas nécessaire pour que la restauration converge :
+>   `unarchive` compare déjà l'archive aux fichiers extraits. Avec `creates:`,
+>   la tâche est sautée tant que le fichier existe, même quand l'archive change.
 > - **`archive`** est dans **`community.general`**, pas `ansible.builtin`.
->   FQCN correct : `community.general.archive`.
-> - **Format archive** : `unarchive` détecte `.tar.gz`, `.zip`, `.tar.bz2`
->   automatiquement. Pour des formats exotiques (`.7z`, `.xz`), passer
->   par `command: tar`.
-> - **`extra_opts:`** : passer des flags au binaire tar. Ex
->   `--strip-components=1` pour retirer le 1er niveau de dossier.
 
-### 🚀 Lancement
+### Lancement
 
 ```bash
 ansible-playbook labs/modules-fichiers/archive-unarchive/challenge/solution.yml
 ansible db1.lab -m ansible.builtin.command -a "ls -la /opt/data-source /opt/backup /opt/restored"
 ```
 
-🔍 Au **2e run**, la tâche `unarchive` doit afficher `skipped` (preuve du
-`creates:`).
+Rejouez le playbook : le récapitulatif doit afficher `changed=0`.
 
-### 🧪 Validation automatisée
+### Validation automatisée
 
 ```bash
 pytest -v labs/modules-fichiers/archive-unarchive/challenge/tests/
 ```
 
-### 🧹 Reset
+### Remise à zéro
 
 ```bash
 dsoxlab clean modules-fichiers-archive-unarchive
 ```
 
-### 💡 Pour aller plus loin
+### Pour aller plus loin
 
-- **`format: zip` / `format: bz2` / `format: xz`** : autres formats supportés.
-- **`exclude_path:`** sur `archive` : exclure certains fichiers de l'archive
-  (ex: `*.log`, `__pycache__/`).
-- **Pattern backup horodaté** :
+- **`format: zip`, `bz2`, `xz`** : autres formats.
+- **`exclusion_patterns:`** sur `archive` : exclure des fichiers trouvés dans le
+  dossier (par exemple `*.log`).
+- **Sauvegarde horodatée** :
 
   ```yaml
-  dest: "/opt/backup/data-{{ ansible_date_time.iso8601_basic_short }}.tar.gz"
+  dest: "/opt/backup/data-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.tar.gz"
   ```
 
-  Crée une archive datée à chaque run — non idempotent par design (mais
-  utile en cron pour avoir un historique).
+  Une archive datée à chaque passage : ce n'est plus idempotent, mais c'est ce
+  qu'on veut pour garder un historique.
 - **Lint** :
 
-   ```bash
-   ansible-lint labs/modules-fichiers/archive-unarchive/challenge/solution.yml
-   ```
+  ```bash
+  ansible-lint labs/modules-fichiers/archive-unarchive/challenge/solution.yml
+  ```

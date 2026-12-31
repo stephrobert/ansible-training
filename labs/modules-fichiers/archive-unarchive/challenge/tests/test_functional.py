@@ -86,13 +86,13 @@ def test_restored_file_content(host):
     f = host.file(f"{RESTAURE}/file1.txt")
     assert f.exists, message(
         en=f"{RESTAURE}/file1.txt is missing. The archive was not extracted, "
-           f"or it was extracted with its full path: remote_src: true tells "
-           f"unarchive the archive is already on the target, and creates: "
-           f"keeps the task idempotent.",
+           f"or it kept its parent directory: remote_src: true tells "
+           f"unarchive the archive is already on the target, and the trailing "
+           f"slash of path: decides whether data-source/ is kept.",
         fr=f"{RESTAURE}/file1.txt est absent. L'archive n'a pas été extraite, "
-           f"ou l'a été avec son chemin complet : remote_src: true dit à "
-           f"unarchive que l'archive est déjà sur la cible, et creates: rend "
-           f"la tâche idempotente.",
+           f"ou elle a gardé son dossier parent : remote_src: true dit à "
+           f"unarchive que l'archive est déjà sur la cible, et le slash final "
+           f"de path: décide si data-source/ est gardé.",
     )
     assert "Donnee 1" in f.content_string, message(
         en="The restored file does not hold « Donnee 1 »: the archive was "
