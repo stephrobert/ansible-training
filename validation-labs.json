@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-31 15:40:35",
+  "genere_le": "2026-12-31 21:13:35",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1185,10 +1185,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "8/8",
-      "duree_s": 92.5,
+      "duree_s": 81.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-31"
     },
     "modules-rhel-firewalld": {
       "id": "modules-rhel-firewalld",
@@ -1197,10 +1197,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "10/10",
-      "duree_s": 102.9,
+      "duree_s": 104.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-31"
     },
     "modules-rhel-lvm-storage": {
       "id": "modules-rhel-lvm-storage",
