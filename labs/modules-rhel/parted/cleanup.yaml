@@ -30,7 +30,7 @@
         for p in /dev/vdb[0-9]*; do test -b "$p" && wipefs -af "$p" || true; done
         wipefs -af /dev/vdb || true
         # Vide aussi le contenu : sans cela, parted affiche le système de
-        # fichiers d'un lab précédent sur une partition neuve (mesuré : xfs).
+        # fichiers du lab précédent sur une partition neuve (mesuré : xfs).
         blkdiscard -f /dev/vdb || true
         sgdisk --zap-all /dev/vdb || true
         partprobe /dev/vdb || true
