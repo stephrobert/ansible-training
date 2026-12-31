@@ -50,15 +50,17 @@ dsoxlab run vault-integration-hashicorp   # Vault 2.2.3 dev on 127.0.0.1:8201
 ```
 
 `dsoxlab run` creates the demo secrets in `secret/lab82`. The dev root token is
-`lab82-root`. The lab publishes Vault on port 8201, not on the lesson's 8200,
-so that it never talks to another course's Vault.
+`lab82-root`. Export it in your terminal before running the playbook, as in
+the course (`export VAULT_TOKEN=lab82-root`): it is not written in the YAML. The
+lab publishes Vault on port 8201, not on the lesson's 8200, so that it never
+talks to another course's Vault.
 
 ### 🧩 Expected contract
 
 | Element | Expectation |
 | --- | --- |
 | Target | `localhost`, `connection: local`, without `become` |
-| Address and token | read from the environment (`VAULT_ADDR`, `VAULT_TOKEN`), with `http://127.0.0.1:8201` and `lab82-root` as defaults |
+| Address and token | read from the environment (`VAULT_ADDR`, `VAULT_TOKEN`). The address defaults to `http://127.0.0.1:8201`; the token has no default and appears nowhere in the YAML |
 | Lookup | `community.hashi_vault.vault_kv2_get`, path `lab82`, explicit `engine_mount_point` |
 | Proof | `/tmp/lab82-vault-lookup.txt`, mode `0600`, containing exactly the two lines `db_password length: <n>` and `api_key length: <n>` |
 | Forbidden | any cleartext secret value, in the YAML as in the proof file |
@@ -76,7 +78,7 @@ so that it never talks to another course's Vault.
   vars:
     ansible_ssh_private_key_file: null   # localhost n'a pas besoin de la clé SSH du lab
     vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('???', true) }}"
-    vault_token: "{{ lookup('env', 'VAULT_TOKEN') | default('???', true) }}"
+    vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
     secrets: "{{ lookup('community.hashi_vault.vault_kv2_get',
                         '???',
                         engine_mount_point='???',
@@ -130,9 +132,9 @@ dsoxlab check vault-integration-hashicorp
 
 The tests read the secrets **directly in Vault** (HTTP API) and
 compare: exact lengths in the proof, no cleartext value either
-in the proof or in your YAML, the playbook run again without `VAULT_ADDR`
-and `VAULT_TOKEN` (the defaults must lead to the lab's Vault), and
-idempotence on the second run.
+in the proof or in your YAML, no token written in the YAML, the playbook run
+again without `VAULT_ADDR` (the default address must lead to the lab's Vault),
+and idempotence on the second run.
 
 ### 🧹 Reset
 

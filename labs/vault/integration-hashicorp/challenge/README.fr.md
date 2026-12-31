@@ -50,15 +50,17 @@ dsoxlab run vault-integration-hashicorp   # Vault 2.2.3 dev sur 127.0.0.1:8201
 ```
 
 `dsoxlab run` pose les secrets de démo dans `secret/lab82`. Le jeton root de
-dev est `lab82-root`. Le lab publie Vault sur le port 8201, et non sur le 8200
-de la leçon, pour ne pas tomber sur le Vault d'une autre formation.
+dev est `lab82-root`. Exportez-le dans votre terminal avant de lancer le
+playbook, comme dans le cours (`export VAULT_TOKEN=lab82-root`) : il ne s'écrit
+pas dans le YAML. Le lab publie Vault sur le port 8201, et non sur le 8200 de la
+leçon, pour ne pas tomber sur le Vault d'une autre formation.
 
 ### 🧩 Contrat attendu
 
 | Élément | Attente |
 | --- | --- |
 | Cible | `localhost`, `connection: local`, sans `become` |
-| Adresse et token | lus depuis l'environnement (`VAULT_ADDR`, `VAULT_TOKEN`), avec `http://127.0.0.1:8201` et `lab82-root` en défauts |
+| Adresse et token | lus depuis l'environnement (`VAULT_ADDR`, `VAULT_TOKEN`). L'adresse a `http://127.0.0.1:8201` pour défaut ; le token n'a pas de défaut et n'apparaît nulle part dans le YAML |
 | Lookup | `community.hashi_vault.vault_kv2_get`, chemin `lab82`, `engine_mount_point` explicite |
 | Preuve | `/tmp/lab82-vault-lookup.txt`, mode `0600`, contenant exactement les deux lignes `db_password length: <n>` et `api_key length: <n>` |
 | Interdit | toute valeur de secret en clair, dans le YAML comme dans le fichier preuve |
@@ -76,7 +78,7 @@ de la leçon, pour ne pas tomber sur le Vault d'une autre formation.
   vars:
     ansible_ssh_private_key_file: null   # localhost n'a pas besoin de la clé SSH du lab
     vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('???', true) }}"
-    vault_token: "{{ lookup('env', 'VAULT_TOKEN') | default('???', true) }}"
+    vault_token: "{{ lookup('env', 'VAULT_TOKEN') }}"
     secrets: "{{ lookup('community.hashi_vault.vault_kv2_get',
                         '???',
                         engine_mount_point='???',
@@ -130,8 +132,8 @@ dsoxlab check vault-integration-hashicorp
 
 Les tests lisent les secrets **directement dans Vault** (API HTTP) et
 comparent : longueurs exactes dans la preuve, aucune valeur en clair ni
-dans la preuve ni dans votre YAML, playbook rejoué sans `VAULT_ADDR` ni
-`VAULT_TOKEN` (les valeurs par défaut doivent mener au Vault du lab), et
+dans la preuve ni dans votre YAML, aucun token écrit dans le YAML, playbook
+rejoué sans `VAULT_ADDR` (l'adresse par défaut doit mener au Vault du lab), et
 idempotence au second passage.
 
 ### 🧹 Reset
