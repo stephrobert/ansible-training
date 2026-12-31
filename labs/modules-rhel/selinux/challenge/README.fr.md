@@ -3,10 +3,12 @@
 ## La situation
 
 L'application déployée sur **db1.lab** vit en dehors de la racine web par
-défaut, et nginx renvoie 403 sur chaque fichier alors que les permissions sont
-correctes. Elle doit aussi joindre une API backend, et ces appels sortants sont
+défaut, et le serveur web ne peut pas lire son dossier : le dossier est fermé
+aux autres utilisateurs, et SELinux refuse lui aussi au serveur web des
+fichiers qui n'ont pas le bon contexte. Il faut corriger les deux.
+L'application doit aussi joindre une API backend, et ces appels sortants sont
 refusés eux aussi. Un collègue a appliqué le correctif le plus rapide : SELinux
-désactivé. Ce n'est pas un correctif, c'est un constat au prochain audit, et
+passé en `permissive`. Ce n'est pas un correctif, c'est un constat au prochain audit, et
 l'examen RHCE le note comme un échec. Vous remettez la protection et faites
 fonctionner l'application **avec**, depuis **control-node.lab**.
 
@@ -21,7 +23,7 @@ Votre mission :
 3. Déclarer le bon **contexte de fichier sur le répertoire applicatif custom**,
    sous forme de motif couvrant toute l'arborescence, pas seulement le dossier.
 4. **Appliquer ce contexte aux fichiers déjà présents** : le déclarer dans la
-   politique les laisse intacts, et nginx continue de renvoyer 403.
+   politique les laisse intacts, et le serveur web ne peut toujours pas les lire.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-selinux/
@@ -34,7 +36,7 @@ Sur **db1.lab**, préparer **SELinux** pour que le serveur web (nginx) puisse :
 
 1. Faire des **connexions réseau sortantes** (booléen
    `httpd_can_network_connect`).
-2. **Servir** des fichiers depuis un dossier **custom** (`/var/www/myapp/`)
+2. **Servir** des fichiers depuis un dossier **custom** (`/srv/myapp/`)
    en posant le contexte SELinux `httpd_sys_content_t`.
 
 C'est un cas RHCE classique : déployer une app dans un dossier qui n'est pas
@@ -55,10 +57,11 @@ la racine web par défaut (`/usr/share/nginx/html/` pour nginx sur RHEL).
    binaires côté managed node).
 2. **SELinux enforcing** : `state: enforcing`, `policy: targeted`.
 3. **Activer le booléen** `httpd_can_network_connect` (persistant).
-4. **Créer le dossier** `/var/www/myapp/` (mode 0755).
-5. **Définir le contexte** `httpd_sys_content_t` sur `/var/www/myapp(/.*)?`
+4. **Mettre `/srv/myapp` en 0755** : le dossier existe déjà, en 0750,
+   avec un `index.html`.
+5. **Définir le contexte** `httpd_sys_content_t` sur `/srv/myapp(/.*)?`
    via `community.general.sefcontext` (regex de chemin).
-6. **Appliquer le contexte** avec `restorecon -R /var/www/myapp` (sans cette
+6. **Appliquer le contexte** avec `restorecon -Rv /srv/myapp` (sans cette
    étape, le contexte est dans la **policy** mais pas sur les **fichiers**
    existants).
 
@@ -96,7 +99,7 @@ la racine web par défaut (`/usr/share/nginx/html/` pour nginx sur RHEL).
         state: ???
         persistent: ???
 
-    - name: Créer /var/www/myapp
+    - name: Mettre /srv/myapp en 0755
       ansible.builtin.file:
         path: ???
         state: directory
@@ -104,13 +107,14 @@ la racine web par défaut (`/usr/share/nginx/html/` pour nginx sur RHEL).
 
     - name: Définir le contexte httpd_sys_content_t
       community.general.sefcontext:
-        target: ???        # regex : '/var/www/myapp(/.*)?'
+        target: ???        # regex : '/srv/myapp(/.*)?'
         setype: ???
         state: present
 
     - name: Appliquer le contexte avec restorecon
-      ansible.builtin.command: restorecon -R /var/www/myapp
-      changed_when: false
+      ansible.builtin.command: restorecon -Rv /srv/myapp
+      register: ???
+      changed_when: ???
 ```
 
 > 💡 **Pièges** :
@@ -131,7 +135,7 @@ la racine web par défaut (`/usr/share/nginx/html/` pour nginx sur RHEL).
 ansible-playbook labs/modules-rhel/selinux/challenge/solution.yml
 ansible db1.lab -m ansible.builtin.command -a "getenforce"
 ansible db1.lab -m ansible.builtin.command -a "getsebool httpd_can_network_connect"
-ansible db1.lab -m ansible.builtin.command -a "ls -dZ /var/www/myapp"
+ansible db1.lab -m ansible.builtin.command -a "ls -dZ /srv/myapp"
 ```
 
 ### 🧪 Validation automatisée

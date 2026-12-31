@@ -3,9 +3,11 @@
 ## The situation
 
 The application deployed on **db1.lab** lives outside the default web root, and
-nginx returns 403 on every file even though the permissions are right. It also
+the web server cannot read its folder: the folder is closed to other users, and
+SELinux also denies the web server files that lack the right context. Both
+need fixing. The application also
 needs to reach a backend API, and those outbound calls are refused too. A
-colleague found the fastest fix and applied it: SELinux disabled. That is not a
+colleague found the fastest fix and applied it: SELinux switched to `permissive`. That is not a
 fix, that is a finding on the next audit, and the RHCE exam scores it as a
 failure. You put the protection back and make the app work **with** it, from
 **control-node.lab**.
@@ -20,7 +22,7 @@ Your mission:
 3. Declare the correct **file context on the custom application directory**, as
    a path pattern covering the tree and not just the directory itself.
 4. **Apply that context to the files already there**: declaring it in the policy
-   leaves existing files untouched, and nginx keeps returning 403.
+   leaves existing files untouched, and the web server still cannot read them.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-selinux/ (in French)
@@ -33,7 +35,7 @@ On **db1.lab**, prepare **SELinux** so that the web server (nginx) can:
 
 1. Make **outbound network connections** (boolean
    `httpd_can_network_connect`).
-2. **Serve** files from a **custom** directory (`/var/www/myapp/`)
+2. **Serve** files from a **custom** directory (`/srv/myapp/`)
    by setting the SELinux context `httpd_sys_content_t`.
 
 This is a classic RHCE case: deploy an app in a directory that is not
@@ -54,10 +56,11 @@ the default web root (`/usr/share/nginx/html/` for nginx on RHEL).
    binaries on the managed node).
 2. **SELinux enforcing**: `state: enforcing`, `policy: targeted`.
 3. **Enable the boolean** `httpd_can_network_connect` (persistent).
-4. **Create the directory** `/var/www/myapp/` (mode 0755).
-5. **Define the context** `httpd_sys_content_t` on `/var/www/myapp(/.*)?`
+4. **Set `/srv/myapp` to 0755**: the folder already exists, in 0750, with
+   an `index.html`.
+5. **Define the context** `httpd_sys_content_t` on `/srv/myapp(/.*)?`
    via `community.general.sefcontext` (path regex).
-6. **Apply the context** with `restorecon -R /var/www/myapp` (without this
+6. **Apply the context** with `restorecon -Rv /srv/myapp` (without this
    step, the context is in the **policy** but not on the existing **files**).
 
 ### 🧩 Modules to use
@@ -94,7 +97,7 @@ the default web root (`/usr/share/nginx/html/` for nginx on RHEL).
         state: ???
         persistent: ???
 
-    - name: Créer /var/www/myapp
+    - name: Mettre /srv/myapp en 0755
       ansible.builtin.file:
         path: ???
         state: directory
@@ -102,13 +105,14 @@ the default web root (`/usr/share/nginx/html/` for nginx on RHEL).
 
     - name: Définir le contexte httpd_sys_content_t
       community.general.sefcontext:
-        target: ???        # regex: '/var/www/myapp(/.*)?'
+        target: ???        # regex: '/srv/myapp(/.*)?'
         setype: ???
         state: present
 
     - name: Appliquer le contexte avec restorecon
-      ansible.builtin.command: restorecon -R /var/www/myapp
-      changed_when: false
+      ansible.builtin.command: restorecon -Rv /srv/myapp
+      register: ???
+      changed_when: ???
 ```
 
 > 💡 **Traps**:
@@ -129,7 +133,7 @@ the default web root (`/usr/share/nginx/html/` for nginx on RHEL).
 ansible-playbook labs/modules-rhel/selinux/challenge/solution.yml
 ansible db1.lab -m ansible.builtin.command -a "getenforce"
 ansible db1.lab -m ansible.builtin.command -a "getsebool httpd_can_network_connect"
-ansible db1.lab -m ansible.builtin.command -a "ls -dZ /var/www/myapp"
+ansible db1.lab -m ansible.builtin.command -a "ls -dZ /srv/myapp"
 ```
 
 ### 🧪 Automated validation
