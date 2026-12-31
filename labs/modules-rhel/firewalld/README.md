@@ -1,334 +1,361 @@
-# Lab 44 — Module `firewalld:` (manage the RHEL firewall)
+# Lab: the `firewalld` module (manage the RHEL firewall)
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
+> **Standalone lab.** Prerequisites: the lab VMs answer the Ansible ping, and
+> the `ansible.posix` collection is installed
+> (`ansible-galaxy collection install -r requirements.yml --no-deps` from the
+> root of the repository).
 >
 > ```bash
 > cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
+> ansible all -m ansible.builtin.ping
 > ```
->
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
 
-## 🧠 Recap
+## Reminder
 
-🔗 [**Ansible firewalld module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-firewalld/) (in French)
+[**Ansible firewalld module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-firewalld/)
 
-`ansible.posix.firewalld:` manages **firewalld**, the default firewall on RHEL 7+,
-AlmaLinux, RockyLinux. It is the #1 RHCE 2026 module to open/close
-**ports**, allow predefined **services** (http, https, ssh), and manage the
-**zones** (`public`, `internal`, `dmz`).
+`ansible.posix.firewalld` drives firewalld, the default firewall of AlmaLinux,
+Rocky Linux and RHEL. It allows a predefined service (`service:`), opens a
+port (`port:`), creates a zone or puts a rule in a zone (`zone:`).
 
-Module from the **`ansible.posix`** collection (not builtin): `ansible-galaxy collection install -r requirements.yml --no-deps` (from the repository root).
+firewalld keeps two configurations. The **runtime** is what filters right
+now; it is lost on reload and on reboot. The **permanent** configuration is
+written in `/etc/firewalld/`; it is read again on reload and at boot. The
+`permanent:` and `immediate:` options say which of the two the task changes.
 
-Critical options: **`service:`** (predefined service name) or **`port:`**
-(format `8080/tcp`), **`state:`** (`enabled` / `disabled`), **`permanent: true`**
-+ **`immediate: true`** (otherwise the classic trap), **`zone:`**.
+## Objectives
 
-## 🎯 Objectives
+By the end of this lab, you will be able to:
 
-By the end of this lab, you will know how to:
+1. Read the firewall state of a machine.
+2. Allow a predefined service and check its effect from the network.
+3. Predict what `permanent:` and `immediate:` do, alone or together.
+4. Reload firewalld from Ansible, and know when it is needed.
+5. Create a zone and put a rule in it.
+6. Remove a rule, and know what the module can do when firewalld is stopped.
 
-1. **Allow** a predefined service (http, https, ssh) with `service:`.
-2. **Open** a custom port with `port:` (format `8080/tcp`).
-3. **Understand** the **`permanent: true` + `immediate: true`** trap (and why
-   both).
-4. **Distinguish** the firewalld **zones** (`public`, `internal`, `dmz`).
-5. **Reload** firewalld via `systemd_service:` when necessary.
+## Setup
 
-## 🔧 Preparation
-
-```bash
-cd $ANSIBLE_TRAINING
-ansible-galaxy collection install -r requirements.yml --no-deps
-ansible web1.lab -m ping
-ansible web1.lab -b -m systemd_service -a "name=firewalld state=started enabled=true"
-ansible web1.lab -b -m shell -a "firewall-cmd --remove-port=8080/tcp 2>/dev/null; firewall-cmd --remove-port=8443/tcp 2>/dev/null; firewall-cmd --remove-service=https 2>/dev/null; firewall-cmd --runtime-to-permanent; true"
-```
-
-## 📚 Exercise 1 — The `permanent` vs `immediate` trap
-
-`firewalld` distinguishes **two states**:
-
-- **runtime**: rules active **now** (lost at reboot).
-- **permanent**: rules persisted in `/etc/firewalld/`, **loaded at reboot**.
-
-Without `permanent:`, you open now but lose it at reboot. Without
-`immediate:` (with `permanent: true`), you persist but **nothing is applied
-now**.
-
-```yaml
-# ❌ Trap: opens now, lost at reboot
-- ansible.posix.firewalld:
-    service: http
-    state: enabled
-    # No permanent → runtime only
-
-# ❌ Trap: persists but not applied now
-- ansible.posix.firewalld:
-    service: http
-    state: enabled
-    permanent: true
-    # No immediate → reload needed to apply
-
-# ✅ Good: applies now AND persists
-- ansible.posix.firewalld:
-    service: http
-    state: enabled
-    permanent: true
-    immediate: true
-```
-
-**Absolute rule**: **always** set `permanent: true` + `immediate: true`.
-
-## 📚 Exercise 2 — Allow a predefined service
-
-Create `lab.yml`:
-
-```yaml
----
-- name: Demo firewalld
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Autoriser HTTP (service predefini)
-      ansible.posix.firewalld:
-        service: http
-        state: enabled
-        permanent: true
-        immediate: true
-
-    - name: Autoriser HTTPS
-      ansible.posix.firewalld:
-        service: https
-        state: enabled
-        permanent: true
-        immediate: true
-
-    - name: Lister les services autorises
-      ansible.builtin.command: firewall-cmd --list-services
-      register: fw_services
-      changed_when: false
-
-    - name: Afficher
-      ansible.builtin.debug:
-        var: fw_services.stdout
-        # → "ssh dhcpv6-client cockpit http https"
-```
-
-**Run it**:
+The course works on **web2.lab**; the challenge is about web1.lab.
+`dsoxlab run modules-rhel-firewalld` puts the firewall of both machines back
+in its starting state. Write your playbooks in
+`labs/modules-rhel/firewalld/lab.yml`, and run them from the root of the
+repository:
 
 ```bash
 ansible-playbook labs/modules-rhel/firewalld/lab.yml
 ```
 
-🔍 **Observation**: `http` and `https` are added to the list of allowed
-services. **Idempotence**: 2nd run → `changed=0`.
+## Exercise 1: read the firewall state
 
-`firewall-cmd --get-services` lists all the available predefined services
-(more than 100). Prefer a service over a port when possible: the intent is
-clearer (`http` rather than `80/tcp`).
-
-## 📚 Exercise 3 — Open a custom port
-
-```yaml
-- name: Ouvrir le port 8080/tcp (app custom)
-  ansible.posix.firewalld:
-    port: 8080/tcp
-    state: enabled
-    permanent: true
-    immediate: true
-
-- name: Ouvrir le port 8443/tcp (HTTPS custom)
-  ansible.posix.firewalld:
-    port: 8443/tcp
-    state: enabled
-    permanent: true
-    immediate: true
+```bash
+ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --list-all"
 ```
 
-**Format**: `<port>/<protocol>`: `tcp`, `udp`. For ranges: `8000-8100/tcp`.
+The output starts with `public (active)`: `public` is the default zone, and it
+applies to the `eth0` interface. The `services:` line gives what is allowed:
+`cockpit dhcpv6-client ssh`. Everything else is refused.
 
-**When to use `port:` rather than `service:`**:
+`firewall-cmd --list-all` reads the runtime. Add `--permanent` to read the
+permanent configuration. Both are identical for now.
 
-- Custom app with no predefined service.
-- Non-standard port (8080 instead of 80).
-- Internal stack with private ports (Prometheus 9090, Grafana 3000, etc.).
+## Exercise 2: Apache behind the firewall
 
-## 📚 Exercise 4 — firewalld zones
-
-```yaml
-- name: Autoriser SSH dans la zone internal uniquement
-  ansible.posix.firewalld:
-    service: ssh
-    zone: internal
-    state: enabled
-    permanent: true
-    immediate: true
-
-- name: Bloquer SSH dans la zone public
-  ansible.posix.firewalld:
-    service: ssh
-    zone: public
-    state: disabled
-    permanent: true
-    immediate: true
-```
-
-🔍 **Observation**: firewalld lets you **segment** rules by zone.
-Use case: a multi-interface server (eth0 public, eth1 internal) with
-different rules per interface.
-
-**Default zones** on RHEL: `public` (most of the traffic), `internal`,
-`trusted`, `dmz`, `block`, `drop`.
-
-`firewall-cmd --get-default-zone` shows the default zone. To change it:
+This playbook installs Apache on web2 and starts it:
 
 ```yaml
-- name: Changer la zone par defaut
-  ansible.builtin.command: firewall-cmd --set-default-zone=internal
-  changed_when: true
-```
-
-## 📚 Exercise 5 — Removing a rule
-
-```yaml
-- name: Retirer le port 8080
-  ansible.posix.firewalld:
-    port: 8080/tcp
-    state: disabled
-    permanent: true
-    immediate: true
-```
-
-There is no `state: absent` for firewalld: it is `state: disabled`. The rule is
-removed from the permanent files and from the runtime rules.
-
-## 📚 Exercise 6 — Complete pattern: web stack
-
-```yaml
-- name: Stack web complete
-  hosts: web1.lab
+---
+- name: Servir une page sur web2
+  hosts: web2.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Installer nginx
+    - name: Installer Apache
       ansible.builtin.dnf:
-        name: nginx
+        name: httpd
         state: present
 
-    - name: Demarrer nginx
+    - name: Poser une page
+      ansible.builtin.copy:
+        dest: /var/www/html/index.html
+        content: "Apache sur web2\n"
+        mode: "0644"
+
+    - name: Démarrer Apache
       ansible.builtin.systemd_service:
-        name: nginx
+        name: httpd
         state: started
         enabled: true
+```
 
-    - name: Ouvrir HTTP et HTTPS
+Run it. Apache is running. Before running the next command from your
+workstation, write down what it will display:
+
+```bash
+curl -m 5 http://web2.lab/
+```
+
+<details><summary>Answer</summary>
+
+```text
+curl: (7) Failed to connect to web2.lab port 80 after 0 ms: Could not connect to server
+```
+
+Apache is listening, but firewalld refuses the connection: the `http` service
+is not allowed in the `public` zone.
+
+</details>
+
+Add a task that allows the predefined `http` service, in the runtime and in
+the permanent configuration:
+
+```yaml
+    - name: Autoriser HTTP
       ansible.posix.firewalld:
-        service: "{{ item }}"
+        service: ???
+        state: enabled
+        permanent: ???
+        immediate: ???
+```
+
+Run the playbook, then run `curl` again: it displays `Apache sur web2`. Run
+the playbook again: the task answers `ok`.
+
+<details><summary>A solution</summary>
+
+```yaml
+        service: http
         state: enabled
         permanent: true
         immediate: true
-      loop: [http, https]
 ```
 
-🔍 **Observation**: `loop:` on the service lets you open several ports in
-one task. **Order**: install → start → open the firewall (otherwise the
-service would be unreachable during the configuration).
+</details>
 
-## 📚 Exercise 7 — The trap: firewalld disabled
+A predefined service groups ports under a name: `http` is `80/tcp`.
+`firewall-cmd --get-services` lists them all. A service name reads more easily
+than a port number.
 
-If firewalld is **not started**, the module **fails**:
+## Exercise 3: `permanent` alone, then the reload
+
+Replace the playbook's tasks with this one, which opens port `8008/tcp`:
 
 ```yaml
-- name: Tenter d ouvrir un port
-  ansible.posix.firewalld:
-    port: 8080/tcp
-    state: enabled
-    permanent: true
-    immediate: true
+    - name: Ouvrir 8008 en permanent seulement
+      ansible.posix.firewalld:
+        port: 8008/tcp
+        state: enabled
+        permanent: true
 ```
 
-Error: `firewalld is not running`.
-
-**Solution**: start firewalld first:
-
-```yaml
-- name: S assurer que firewalld tourne
-  ansible.builtin.systemd_service:
-    name: firewalld
-    state: started
-    enabled: true
-
-- name: Maintenant on peut ouvrir un port
-  ansible.posix.firewalld:
-    port: 8080/tcp
-    state: enabled
-    permanent: true
-    immediate: true
-```
-
-On minimal Docker images or custom installs, firewalld may be absent
-or replaced by `iptables`/`nftables`. The module assumes firewalld.
-
-## 🔍 Observations to note
-
-- **Module `ansible.posix.firewalld:`** (not builtin, collection required).
-- **`permanent: true` + `immediate: true`** = golden rule, always both.
-- **`service:`** > **`port:`** when a predefined service exists (readability).
-- **`zone:`** to segment rules by interface.
-- **`state: disabled`** to remove (not `absent`).
-- **firewalld must be running** (`systemd_service:`) before the module.
-
-## 🤔 Reflection questions
-
-1. You open port 8080 with **only `permanent: true`**. At the next
-   `firewall-cmd --list-ports`, does the port appear? And after a reboot?
-
-2. You have 50 webservers and you want to **close SSH from the internet**
-   (zone `public`) while **keeping it open from the LAN** (zone `internal`).
-   Which pattern?
-
-3. Why is `firewalld` preferred over direct `iptables` on RHEL 8+?
-   (hint: richness of the rules, persistence, rich-rules).
-
-## 🚀 Final challenge
-
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
-
-## 💡 Going further
-
-- **Rich rules**: advanced rules (limit-rate, log, masquerade) via
-  the module's `rich_rule:` parameter.
-- **Custom service**: create a custom firewalld service via `template:` on
-  `/etc/firewalld/services/<name>.xml`, then `firewalld: service:` on it.
-- **`source:`**: allow only from an IP or a range
-  (`source: 192.168.1.0/24` + `service: ssh`).
-- **`masquerade: true`**: enable NAT/SNAT (useful for a Linux router or
-  a DMZ zone).
-- **Lab 45 (selinux)**: complement the firewall with SELinux contexts for
-  complete security.
-
-## 🔍 Linting with `ansible-lint`
-
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+Before running it, write down where the port will show up: in the runtime, in
+the permanent configuration, or in both. Run it, then check:
 
 ```bash
-# Lint your lab file (guided tutorial)
-ansible-lint labs/modules-rhel/firewalld/lab.yml
-
-# Lint your challenge solution
-ansible-lint labs/modules-rhel/firewalld/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
-ansible-lint --profile production labs/modules-rhel/firewalld/challenge/solution.yml
+ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --list-ports"
+ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --permanent --list-ports"
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task,
-file modes as strings, idempotence respected, deprecated modules avoided.
+<details><summary>Answer</summary>
 
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+The runtime holds nothing, the permanent configuration holds `8008/tcp`. The
+port is therefore not open: it will be after a reload or a reboot.
+
+</details>
+
+Reload firewalld from the playbook. The `systemd_service` module does it with
+the `reloaded` state, which reads the permanent configuration again without
+cutting current connections:
+
+```yaml
+    - name: Recharger firewalld
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: ???
+```
+
+Run both commands again: `8008/tcp` is now in both.
+
+<details><summary>A solution</summary>
+
+```yaml
+        state: reloaded
+```
+
+The task answers `changed` on every run: a reload always runs. In a real
+playbook, it goes in a handler, notified only when a permanent rule changed.
+
+</details>
+
+## Exercise 4: `immediate` alone
+
+Add a task that opens `8009/tcp` with `immediate: true` and without
+`permanent:`, then run the playbook.
+
+Before reading both port lists again, write down where `8009/tcp` shows up.
+Write down too where it will be after the reload of the next task.
+
+<details><summary>Answer</summary>
+
+After the task, `8009/tcp` is in the runtime only. The reload reads the
+permanent configuration and replaces the runtime: `8009/tcp` disappears. A
+reboot would do the same. A task with neither `permanent:` nor `immediate:`
+behaves like this one: the module answers
+`Non-permanent operation, Changed port ... to enabled`.
+
+This is the trap that loses rules at reboot: everything works until the next
+maintenance. For a rule that must last, write `permanent: true` and
+`immediate: true`.
+
+</details>
+
+## Exercise 5: create a zone
+
+A zone groups rules that apply to interfaces or source addresses. The module
+creates a zone with `zone:` and `state: present`:
+
+```yaml
+    - name: Créer la zone atelier
+      ansible.posix.firewalld:
+        zone: atelier
+        state: present
+        permanent: true
+```
+
+Add after it a task that allows `http` in this zone, with `zone: atelier`,
+`permanent: true` and `immediate: true`. Before running the playbook, write
+down what this second task will answer.
+
+<details><summary>Answer</summary>
+
+It fails:
+
+```text
+ERROR: Exception caught: org.fedoraproject.FirewallD1.Exception: INVALID_ZONE: atelier
+```
+
+The zone only exists in the permanent configuration. `immediate: true` asks to
+change the runtime, where it does not exist yet. A zone is only created in
+permanent: with `immediate: true` on the creation task, the module refuses
+with `Zone operations must be permanent`.
+
+</details>
+
+Put the reload task between the zone creation and the rule, then run again.
+Check:
+
+```bash
+ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --zone=atelier --list-all"
+```
+
+The `services:` line displays `http`. The zone has neither interface nor
+source yet: it filters no traffic. The module's `source:` option gives it one,
+for example `source: 10.10.20.0/24`.
+
+Do not change the default zone of a remote machine without a way back: the
+default zone applies to interfaces that belong to no zone, and Ansible's SSH
+connection depends on it.
+
+## Exercise 6: remove a rule
+
+The module has no `absent` state for a rule: you remove it with
+`state: disabled`. Write a task that closes `8008/tcp` in the runtime and in
+the permanent configuration, run it, then check both port lists.
+
+<details><summary>A solution</summary>
+
+```yaml
+    - name: Fermer 8008
+      ansible.posix.firewalld:
+        port: 8008/tcp
+        state: disabled
+        permanent: true
+        immediate: true
+```
+
+</details>
+
+## Exercise 7: firewalld stopped
+
+Stop firewalld on web2:
+
+```bash
+ansible web2.lab -m ansible.builtin.systemd_service -a "name=firewalld state=stopped"
+```
+
+Run a task that opens `7000/tcp` with `permanent: true` and
+`immediate: true`. It fails:
+
+```text
+firewall is not currently running, unable to perform immediate actions without a running firewall daemon
+```
+
+Remove `immediate: true` and run again. Before that, write down what the task
+will answer.
+
+<details><summary>Answer</summary>
+
+It answers `changed`, with `(offline operation)` in its message: the module
+writes the permanent configuration without firewalld. Start firewalld again:
+
+```bash
+ansible web2.lab -m ansible.builtin.systemd_service -a "name=firewalld state=started enabled=true"
+```
+
+`firewall-cmd --list-ports` displays `7000/tcp`: at startup, firewalld read
+the permanent configuration.
+
+</details>
+
+In a playbook, start and enable firewalld before the first rule, with
+`ansible.builtin.systemd_service` and `state: started`, `enabled: true`.
+
+## Cleanup
+
+```bash
+dsoxlab clean modules-rhel-firewalld
+```
+
+The command removes Apache, the `atelier` zone and the ports opened by the
+course on web2, and puts web1 back in its starting state.
+
+## Key points
+
+- `permanent: true` writes the configuration read at boot; `immediate: true`
+  changes the runtime. For a rule that must last: both.
+- A runtime-only rule disappears on reload and on reboot.
+- `systemd_service` with `state: reloaded` reads the permanent configuration
+  again.
+- A zone is created in permanent only, and only exists in the runtime after a
+  reload.
+- A rule is removed with `state: disabled`.
+- firewalld stopped: `immediate: true` fails, `permanent: true` alone passes.
+
+## Questions
+
+1. A colleague opened a port with `permanent: true` only. The service cannot
+   be reached, but the port shows up in `--permanent --list-ports`. What
+   happened, and what are the two ways to fix it?
+2. Your playbook creates a zone then adds a rule to it. Where do you put the
+   reload, and why not in a handler?
+3. Why does a test that reads `--permanent` not prove that a rule will survive
+   a reboot, while a reboot followed by `--list-ports` does?
+
+## Final challenge
+
+The brief is in [`challenge/README.md`](challenge/README.md).
+
+## Going further
+
+- `rich_rule:` writes detailed rules: source address, rate limit, logging.
+- `ansible.posix.firewalld_info` reads the state of zones without changing
+  anything. It is for checking, not for creating.
+- A custom service is declared in `/etc/firewalld/services/<name>.xml`, then
+  allowed with `service:`.
+
+## Lint with `ansible-lint`
+
+```bash
+ansible-lint labs/modules-rhel/firewalld/lab.yml
+ansible-lint labs/modules-rhel/firewalld/challenge/solution.yml
+```

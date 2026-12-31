@@ -11,3 +11,58 @@
         firewall-cmd --permanent --remove-service=http; firewall-cmd --permanent --remove-service=https; firewall-cmd --permanent --remove-port=8080/tcp; firewall-cmd --permanent --remove-port=8443/tcp; firewall-cmd --reload; true
       changed_when: false
       failed_when: false
+
+# Le cours travaille sur web2 : Apache, zone atelier, ports 7000 à 9000.
+# Remis à zéro ici, pour que le cours se rejoue et que le lab suivant parte propre.
+- name: Remettre web2 dans son état de départ (firewalld)
+  hosts: lab_web2
+  become: true
+  gather_facts: false
+  tasks:
+    - name: firewalld démarré et activé
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Fermer le service http du cours
+      ansible.posix.firewalld:
+        service: http
+        state: disabled
+        permanent: true
+        immediate: true
+
+    - name: Fermer les ports du cours
+      ansible.posix.firewalld:
+        port: "{{ item }}"
+        state: disabled
+        permanent: true
+        immediate: true
+      loop:
+        - 7000/tcp
+        - 8008/tcp
+        - 8009/tcp
+        - 9000/tcp
+
+    - name: Retirer la zone atelier
+      ansible.posix.firewalld:
+        zone: atelier
+        state: absent
+        permanent: true
+      register: zone_atelier
+
+    - name: Recharger firewalld si la zone a été retirée
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: reloaded
+      when: zone_atelier is changed
+
+    - name: Retirer Apache
+      ansible.builtin.dnf:
+        name: httpd
+        state: absent
+
+    - name: Retirer la page du cours
+      ansible.builtin.file:
+        path: /var/www/html/index.html
+        state: absent
