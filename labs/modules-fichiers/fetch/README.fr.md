@@ -271,7 +271,8 @@ annonce son retrait pour la version 2.24. Lisez les faits dans
 ## Exercice 6 : `slurp`, lire sans écrire
 
 `ansible.builtin.slurp` lit un fichier distant et le rend dans une variable,
-encodé en base64. Il n'écrit rien sur le control node.
+encodé en base64. Il n'écrit rien sur le control node. Pour retrouver le texte,
+on passe la valeur au filtre Jinja `b64decode`, qui décode le base64.
 
 ```yaml
 ---
@@ -289,7 +290,7 @@ encodé en base64. Il n'écrit rien sur le control node.
         msg: "{{ contenu.content | ??? }}"
 ```
 
-Complétez le filtre qui décode le base64, puis jouez le playbook. Chaque hôte
+Remplacez `???` par ce filtre, puis jouez le playbook. Chaque hôte
 doit afficher son nom.
 
 <details><summary>Une solution</summary>

@@ -269,7 +269,8 @@ and announces its removal for version 2.24. Read facts from `ansible_facts`.
 ## Exercise 6: `slurp`, read without writing
 
 `ansible.builtin.slurp` reads a remote file and returns it in a variable,
-base64-encoded. It writes nothing on the control node.
+base64-encoded. It writes nothing on the control node. To get the text back,
+pass the value to the Jinja filter `b64decode`, which decodes base64.
 
 ```yaml
 ---
@@ -287,7 +288,7 @@ base64-encoded. It writes nothing on the control node.
         msg: "{{ contenu.content | ??? }}"
 ```
 
-Fill in the filter that decodes base64, then run the playbook. Each host must
+Replace `???` with this filter, then run the playbook. Each host must
 display its name.
 
 <details><summary>A solution</summary>

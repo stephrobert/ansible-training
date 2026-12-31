@@ -18,6 +18,8 @@ Your mission:
    control node as well: the same play both pushes and retrieves.
 3. Make the destination paths **derive from the inventory**, not from a
    hand-written list of hostnames.
+4. Make the playbook **idempotent**: a test runs it again, and this second run
+   must show `changed=0` everywhere.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/ (in French)

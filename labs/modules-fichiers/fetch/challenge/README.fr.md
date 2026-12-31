@@ -19,6 +19,8 @@ Votre mission :
    fichier lui aussi : le même play pousse et récupère.
 3. Faire **dériver les chemins de destination de l'inventaire**, et non d'une
    liste de hostnames écrite à la main.
+4. Rendre un playbook **idempotent** : un test le rejoue, et ce second passage
+   doit afficher `changed=0` partout.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/
