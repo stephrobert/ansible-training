@@ -1,169 +1,400 @@
-# Lab — Module `filesystem:` (créer un système de fichiers)
+# Lab : le module `filesystem` (créer un système de fichiers, puis s'en servir)
 
-> ⚠️ **Lab destructif.** Manipule un **disque réel**. Toujours sur **VM jetable**.
+> **Lab autonome.** Pré-requis : les VM du lab répondent au ping Ansible, et les
+> collections `community.general` et `ansible.posix` sont installées
+> (`ansible-galaxy collection install -r requirements.yml --no-deps` depuis la
+> racine du dépôt).
 >
-> 💡 **Lab autonome.** Pré-requis : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt). Le `setup.yaml` du lab partitionne le
-> disque secondaire **`/dev/vdb`** de **db1.lab** en 2 : `/dev/vdb1` (1 GiB)
-> et `/dev/vdb2` (le reste). Les deux dépassent largement les **300 MiB**
-> qu'exige xfs.
+> ```bash
+> cd $ANSIBLE_TRAINING
+> ansible all -m ansible.builtin.ping
+> ```
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module filesystem Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-filesystem/)
+[**Module filesystem Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-filesystem/)
 
-`community.general.filesystem:` crée un **système de fichiers** sur une
-partition ou un volume logique : `ext4`, `xfs`, `btrfs`, `f2fs`, `swap`. C'est
-l'étape **après la partition** et **avant le mount**.
+`community.general.filesystem` crée un système de fichiers (`ext4`, `xfs`,
+`btrfs`, `swap`…) sur une partition, un volume logique ou un simple fichier. Il
+vient après le partitionnement et avant le montage. Il ne détruit jamais un
+système de fichiers existant, sauf si on lui donne `force: true`.
 
-**Important** : le module ne **détruit jamais** un fs existant par défaut —
-protection contre la perte de données. Il faut `force: true` pour forcer.
+Un système de fichiers créé ne sert à rien tant qu'il n'est pas monté. Le
+montage se fait avec `ansible.posix.mount`, qui écrit aussi la ligne de
+`/etc/fstab` relue au démarrage. Un swap, lui, ne se monte pas : il s'active
+avec `swapon`, et sa ligne de `/etc/fstab` porte `none` comme point de montage.
 
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Créer** un fs ext4 et xfs sur 2 partitions.
-2. **Choisir** le bon fstype selon le cas d'usage.
-3. **Comprendre** le minimum 300 MiB de xfs (validé en lab).
-4. **Forcer** la recréation avec `force: true`.
+1. Créer un système de fichiers et vérifier son type.
+2. Prévoir ce que fait `force: true`, et pourquoi on ne le laisse pas dans un
+   playbook.
+3. Monter un système de fichiers et l'inscrire dans `/etc/fstab` en une tâche.
+4. Formater, activer et inscrire un swap, sans casser l'idempotence.
+5. Prouver par un redémarrage que le montage et le swap reviennent seuls.
 
-## 🔧 Préparation
+## Préparation
 
-Le `setup.yaml` du lab, joué par `dsoxlab run`, remet `/dev/vdb` à zéro puis
-pose les 2 partitions de travail. Vérifiez qu'elles sont là :
+Tout se passe sur **db1.lab**. `dsoxlab run modules-rhel-filesystem` partitionne
+son second disque `/dev/vdb` en deux : `/dev/vdb1` (1 Gio) et `/dev/vdb2` (le
+reste). Ces deux partitions sont réservées au challenge : le cours n'y touche
+pas. Il travaille sur deux fichiers de `/var/tmp`, que le module traite comme
+des disques.
+
+Écrivez vos playbooks dans `labs/modules-rhel/filesystem/lab.yml`, et lancez-les
+depuis la racine du dépôt :
 
 ```bash
-ansible db1.lab -b -m shell -a "lsblk /dev/vdb"
+ansible-playbook labs/modules-rhel/filesystem/lab.yml
 ```
 
-> ⚠️ **xfs refuse les filesystems < 300 MiB** (`Filesystem must be larger than
-> 300MB`). Les partitions posées par le setup (1 GiB et ~4 GiB) sont
-> dimensionnées pour passer sans y penser.
+## Exercice 1 : lire l'état du disque
 
-## 📚 Exercice 1 — Créer ext4 + xfs
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "lsblk -f /dev/vdb"
+```
+
+```text
+NAME   FSTYPE FSVER LABEL UUID FSAVAIL FSUSE% MOUNTPOINTS
+vdb
+├─vdb1
+└─vdb2
+```
+
+La colonne `FSTYPE` est vide : les partitions existent, mais ne portent aucun
+système de fichiers. `swapon --show` ne renvoie rien non plus : db1 n'a aucun
+swap actif.
+
+## Exercice 2 : un système de fichiers dans un fichier image
 
 ```yaml
 ---
-- name: Demo filesystem
+- name: Un système de fichiers dans un fichier image
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Créer ext4
+    - name: Réserver 400 Mio dans un fichier
+      community.general.filesize:
+        path: /var/tmp/essai.img
+        size: 400MiB
+
+    - name: Créer un ext4 dans ce fichier
       community.general.filesystem:
+        dev: /var/tmp/essai.img
         fstype: ext4
-        dev: /dev/vdb1
-        state: present
+```
 
-    - name: Créer xfs
-      community.general.filesystem:
+`community.general.filesize` crée un fichier de la taille demandée.
+`filesystem` y écrit un ext4, comme il le ferait sur une partition. Jouez le
+playbook deux fois : le premier passage affiche `changed=2`, le second
+`changed=0`. Vérifiez le type :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "blkid /var/tmp/essai.img"
+```
+
+```text
+/var/tmp/essai.img: UUID="8d1bf0b7-669e-45f2-8a47-75087f8c7fed" TYPE="ext4"
+```
+
+L'UUID sera différent chez vous : il est tiré au hasard à chaque création.
+
+## Exercice 3 : changer de type, et le piège de `force`
+
+Remplacez `ext4` par `xfs` dans la seconde tâche, puis jouez le playbook.
+
+<details><summary>Réponse</summary>
+
+```text
+fatal: [db1.lab]: FAILED! => {"changed": false, "err": "", "msg": "'/var/tmp/essai.img' is already used as ext4, use force=true to overwrite", "rc": 0}
+```
+
+Le module refuse : changer de type efface tout ce que le fichier contient. Il
+ne le fait que sur demande explicite.
+
+</details>
+
+Ajoutez `force: true` à la tâche, jouez le playbook, puis relancez `blkid` :
+`TYPE="xfs"`. Avant de rejouer le même playbook, notez ce qu'il va afficher
+pour la tâche `Passer en xfs`, et si l'UUID va changer.
+
+<details><summary>Réponse</summary>
+
+`changed` à chaque passage, et un nouvel UUID à chaque fois. Avec `force: true`,
+le module recrée le système de fichiers même quand le type est déjà le bon :
+tout ce qu'il contenait est perdu, à chaque lancement.
+
+</details>
+
+Retirez `force: true` et rejouez : `changed=0`. `force` sert une fois, pour une
+conversion voulue. Laissé dans un playbook, il efface les données à chaque
+passage.
+
+## Exercice 4 : monter, et inscrire dans `/etc/fstab`
+
+```yaml
+---
+- name: Déclarer le montage de l'image
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Inscrire /mnt/essai dans fstab
+      ansible.posix.mount:
+        src: /var/tmp/essai.img
+        path: /mnt/essai
         fstype: xfs
-        dev: /dev/vdb2
         state: present
 ```
 
-Lancez 2 fois et vérifiez l'idempotence (2e run = `ok`).
-Vérifiez : `blkid /dev/vdb1 /dev/vdb2` retourne `TYPE="ext4"` et `TYPE="xfs"`.
+Jouez-le, puis lancez ces deux commandes. Notez d'abord ce que vous attendez de
+chacune :
 
-> 💡 Le **challenge** de ce lab demande un **swap** sur `/dev/vdb1`, pas un
-> ext4 : cet exercice sert à voir le module à l'œuvre sur 2 fstypes.
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "grep essai /etc/fstab"
+ansible db1.lab -b -m ansible.builtin.command -a "findmnt /mnt/essai"
+```
 
-## 📚 Exercice 2 — Protection contre la destruction
+<details><summary>Réponse</summary>
 
-Tentez de changer le fstype sans `force` :
+```text
+/var/tmp/essai.img /mnt/essai xfs defaults 0 0
+```
+
+La ligne est dans `/etc/fstab`, mais `findmnt` sort en erreur (`rc=1`) : rien
+n'est monté. `state: present` écrit seulement la ligne de `/etc/fstab`. Le
+montage n'aurait lieu qu'au prochain démarrage.
+
+</details>
+
+Changez l'état pour que le montage ait lieu tout de suite, sans perdre la ligne
+de `/etc/fstab`. Jouez deux fois, puis relancez `findmnt`.
+
+<details><summary>Une solution</summary>
+
+`state: mounted` monte le système de fichiers, crée le point de montage s'il
+manque et écrit la ligne de `/etc/fstab`. Le second passage affiche
+`changed=0`.
+
+```text
+TARGET     SOURCE     FSTYPE OPTIONS
+/mnt/essai /dev/loop0 xfs    rw,relatime,seclabel,attr2,inode64,logbufs=8,logbsize=32k,noquota
+```
+
+`SOURCE` vaut `/dev/loop0` : pour monter un fichier, `mount` l'attache à un
+périphérique loop. Sur une partition, vous verriez la partition elle-même.
+
+</details>
+
+## Exercice 5 : un fichier de swap
+
+Un swap se prépare en trois temps : le formater, l'activer, l'inscrire dans
+`/etc/fstab`. Commencez par la partie la plus simple :
 
 ```yaml
-- community.general.filesystem:
-    fstype: xfs       # alors que vdb1 est en ext4
-    dev: /dev/vdb1
+---
+- name: Un fichier de swap
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Réserver 256 Mio pour le swap
+      community.general.filesize:
+        path: /var/tmp/essai.swap
+        size: 256MiB
+        mode: "0600"
+
+    - name: Formater le fichier en swap
+      community.general.filesystem:
+        dev: /var/tmp/essai.swap
+        fstype: swap
 ```
 
-**Observer** : task **`failed`** — le module refuse d'écraser un fs existant.
+Le mode `0600` compte : la mémoire des processus est recopiée dans ce fichier.
+Sur un fichier lisible par tous, `mkswap` et `swapon` affichent
+`insecure permissions 0644, 0600 suggested`, puis activent quand même le swap.
 
-Pour forcer (perte de données acceptée) :
+Aucun module n'active un swap. Ajoutez une tâche qui lance
+`swapon /var/tmp/essai.swap` avec `ansible.builtin.command`, jouez le playbook
+deux fois, et regardez le second passage.
+
+<details><summary>Réponse</summary>
+
+```text
+fatal: [db1.lab]: FAILED! => {"changed": true, "cmd": ["swapon", "/var/tmp/essai.swap"], ... "stderr": "swapon: /var/tmp/essai.swap: swapon failed: Device or resource busy" ...}
+```
+
+Le premier passage active le swap. Le second relance `swapon` sur un swap déjà
+actif, qui refuse. Une commande ne sait pas si son travail est déjà fait : c'est
+à vous de le lui dire.
+
+</details>
+
+Faites en sorte que `swapon` ne soit lancé que si le swap n'est pas encore
+actif. Lisez d'abord la liste des swaps actifs avec
+`swapon --show=NAME --noheadings`, gardez le résultat avec `register:`, puis
+conditionnez l'activation avec `when:`.
+
+<details><summary>Une solution</summary>
 
 ```yaml
-- community.general.filesystem:
-    fstype: xfs
-    dev: /dev/vdb1
-    force: true
+    - name: Lire les swaps actifs
+      ansible.builtin.command: swapon --show=NAME --noheadings
+      register: swaps_actifs
+      changed_when: false
+
+    - name: Activer le swap s'il ne l'est pas
+      ansible.builtin.command: swapon /var/tmp/essai.swap
+      changed_when: true
+      when: "'/var/tmp/essai.swap' not in swaps_actifs.stdout_lines"
 ```
 
-## 🔍 Observations à noter
+La lecture ne change rien, d'où `changed_when: false`. L'activation, quand elle
+a lieu, change bien quelque chose : `changed_when: true` le dit, et contente
+ansible-lint. Au second passage, la tâche est `skipping`.
 
-- **Idempotence** : un second run du playbook doit afficher `changed=0` sur
-  toutes les tâches du module `community.general.filesystem`. Si une tâche reste `changed=1`, c'est
-  que la regex/condition n'est pas ancrée correctement (cf. exercices).
-- **FQCN explicite** : `community.general.filesystem` (et non son nom court) — `ansible-lint
-  --profile production` le vérifie.
-- **`validate:`** quand c'est disponible (lineinfile, copy, template) : un
-  binaire externe contrôle la syntaxe du fichier avant écriture, ce qui évite
-  de casser un service avec une config invalide.
-- **Convention de ciblage** : ce lab cible **db1.lab** (un seul host pour
-  isoler l'impact destructif).
+</details>
 
-## 🤔 Questions de réflexion
+Il reste à inscrire le swap dans `/etc/fstab`. Ajoutez une tâche
+`ansible.posix.mount` avec `src:`, `fstype: swap`, le point de montage `none`
+et un état qui écrit la ligne **sans** chercher à monter quoi que ce soit.
 
-1. Quand utiliser `community.general.filesystem` plutôt que `command: mkfs.<fstype>` (non idempotent — il faut tester si déjà formaté) ? Listez 2 cas où chaque
-   alternative serait préférable (lisibilité, idempotence, performance).
+<details><summary>Une solution</summary>
 
-2. Si vous deviez créer un filesystem (ext4, xfs, swap) sur un device block sur **50 serveurs en parallèle**, quels
-   paramètres Ansible (`forks`, `serial`, `strategy`) ajusteriez-vous pour
-   tenir un SLA de 5 minutes ?
+```yaml
+    - name: Inscrire le swap dans fstab
+      ansible.posix.mount:
+        src: /var/tmp/essai.swap
+        path: none
+        fstype: swap
+        state: present
+```
 
-3. Comment gérer le cas où le module échoue **partiellement** (succès sur
-   certaines tâches, échec sur d'autres) ? Quelles stratégies permettent de
-   reprendre sans tout rejouer (`block/rescue`, `--start-at-task`, marqueur
-   d'état) ?
+`state: mounted` n'a pas de sens ici : un swap ne se monte pas sur un
+répertoire. `state: present` écrit la ligne, et c'est elle qui active le swap au
+démarrage.
 
-## 🚀 Challenge final
+</details>
 
-Une fois les exercices ci-dessus digérés, lancez le **challenge autonome** :
+Jouez le playbook complet deux fois. Le second passage affiche `changed=0`.
+Vérifiez :
 
 ```bash
-$ANSIBLE_TRAINING/bin/dsoxlab lab modules-rhel/filesystem --challenge
-# ou
-cat labs/modules-rhel/filesystem/challenge/README.md
+ansible db1.lab -b -m ansible.builtin.command -a "swapon --show"
+ansible db1.lab -b -m ansible.builtin.command -a "grep essai /etc/fstab"
 ```
 
-Le challenge demande d'écrire votre `challenge/solution.yml` sans regarder
-les exercices. Validation par `pytest` :
+```text
+NAME                TYPE SIZE USED PRIO
+/var/tmp/essai.swap file 256M   0B   -2
+```
+
+```text
+/var/tmp/essai.img /mnt/essai xfs defaults 0 0
+/var/tmp/essai.swap none swap defaults 0 0
+```
+
+## Exercice 6 : la preuve par le redémarrage
+
+Une ligne dans `/etc/fstab` ne prouve rien : une faute de frappe, un mauvais
+UUID, et la machine redémarre sans le montage. Redémarrez db1 :
 
 ```bash
-pytest -v labs/modules-rhel/filesystem/challenge/tests/
+ansible db1.lab -b -m ansible.builtin.reboot
 ```
 
-## 💡 Pour aller plus loin
+Puis relancez `findmnt /mnt/essai` et `swapon --show`. Le montage et le swap
+sont revenus seuls, sans qu'Ansible soit repassé. C'est la seule preuve qui
+compte. Le challenge la fait aussi : un de ses tests redémarre db1.
 
-- Combinez `community.general.filesystem` avec **`backup: true`** pour conserver une copie
-  horodatée du fichier original avant modification — utile pour rollback.
-- Étudiez **`check_mode: true`** + `--diff` : Ansible vous montre ce qu'il
-  ferait sans rien appliquer. Indispensable en production.
-- Comparez la **performance** entre 1 tâche `community.general.filesystem` × 10 et 1 tâche
-  `template:` qui génère le fichier complet en une fois — souvent le
-  template est plus rapide ET plus lisible quand le nombre de modifs grossit.
+## Nettoyage
 
-## 🧹 Cleanup
+Retirez les essais du cours avant le challenge. Ce playbook défait les
+exercices dans l'ordre inverse :
 
-```bash
-`dsoxlab clean <id-du-lab>`
+```yaml
+---
+- name: Retirer les essais du cours
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Démonter /mnt/essai et retirer sa ligne de fstab
+      ansible.posix.mount:
+        path: /mnt/essai
+        state: absent
+
+    - name: Lire les swaps actifs
+      ansible.builtin.command: swapon --show=NAME --noheadings
+      register: swaps_actifs
+      changed_when: false
+
+    - name: Désactiver le swap d'essai
+      ansible.builtin.command: swapoff /var/tmp/essai.swap
+      changed_when: true
+      when: "'/var/tmp/essai.swap' in swaps_actifs.stdout_lines"
+
+    - name: Retirer la ligne de swap de fstab
+      ansible.posix.mount:
+        src: /var/tmp/essai.swap
+        path: none
+        fstype: swap
+        state: absent
+
+    - name: Supprimer les deux fichiers
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/tmp/essai.img
+        - /var/tmp/essai.swap
 ```
 
-## 📂 Solution
+`state: absent` démonte, retire la ligne de `/etc/fstab` et supprime le point de
+montage. Un second passage affiche `changed=0`.
 
-Voir `solution/modules-rhel/filesystem/solution.yml` (validée sur le disque
-secondaire réel `/dev/vdb`, AlmaLinux 9, ansible-core 2.18,
-community.general 12.x).
+## À retenir
 
-## 🔍 Linter avec `ansible-lint`
+- `filesystem` crée un système de fichiers sur une partition, un volume logique
+  ou un fichier. Il refuse de changer un type existant sans `force: true`.
+- `force: true` recrée le système de fichiers à chaque passage : on ne le laisse
+  jamais dans un playbook.
+- `ansible.posix.mount` avec `state: mounted` monte et écrit `/etc/fstab` en une
+  tâche ; `state: present` écrit seulement la ligne.
+- Un swap se formate avec `filesystem` (`fstype: swap`), s'active avec `swapon`
+  sous condition, et s'inscrit avec `path: none` et `state: present`.
+- Seul un redémarrage prouve la persistance.
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+## Questions de réflexion
+
+1. Un playbook garde `force: true` sur la partition d'une base de données.
+   Que se passe-t-il au prochain lancement, et comment l'auriez-vous vu venir
+   dans la sortie du playbook ?
+2. Pourquoi l'activation du swap demande-t-elle deux tâches, alors que le
+   montage n'en demande qu'une ?
+3. Votre swap figure dans `/etc/fstab` mais n'est pas actif. Il le sera au
+   prochain démarrage : pourquoi n'est-ce pas suffisant pour un serveur à court
+   de mémoire aujourd'hui ?
+
+## Challenge final
+
+L'énoncé est dans [`challenge/README.fr.md`](challenge/README.fr.md).
+
+## Pour aller plus loin
+
+- `resizefs: true` agrandit le système de fichiers après l'agrandissement de la
+  partition ou du volume logique qui le porte.
+- `opts:` passe des options à `mkfs`, par exemple une étiquette (`-L donnees`),
+  qu'une ligne de `/etc/fstab` peut ensuite désigner avec `LABEL=donnees`.
+- Le lab `modules-rhel-lvm-storage` empile un volume logique entre la partition et le
+  système de fichiers.
+
+## Linter avec `ansible-lint`
 
 ```bash
 ansible-lint labs/modules-rhel/filesystem/lab.yml
 ansible-lint labs/modules-rhel/filesystem/challenge/solution.yml
-ansible-lint --profile production labs/modules-rhel/filesystem/challenge/solution.yml
 ```
-
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques RHCE 2026.

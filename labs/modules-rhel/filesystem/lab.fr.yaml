@@ -1,4 +1,4 @@
 ---
 id: modules-rhel-filesystem
 title: "Module filesystem : créer un système de fichiers"
-description: "Formater des partitions en ext4 et xfs, choisir le bon fstype selon l'usage et forcer une recréation avec force: true."
+description: "Créer des systèmes de fichiers et un swap, savoir pourquoi force: true ne reste jamais dans un playbook, les monter par /etc/fstab et prouver par un redémarrage qu'ils reviennent."
