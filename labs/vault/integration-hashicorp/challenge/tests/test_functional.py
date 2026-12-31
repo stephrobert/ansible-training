@@ -237,6 +237,44 @@ def test_aucun_secret_en_clair():
         )
 
 
+def test_valeurs_par_defaut_du_lab():
+    """Sans VAULT_ADDR ni VAULT_TOKEN, le playbook trouve le Vault du lab.
+
+    Le contrat fixe les défauts sur le serveur du lab : 8201 et lab82-root.
+    Un apprenant qui a exporté VAULT_ADDR dans son terminal passe le premier
+    run même avec un défaut faux (le cours disait 8200, l'énoncé aussi) :
+    seul un run sans ces deux variables montre la valeur par défaut écrite.
+    """
+    if VAULT_ADDR != "http://127.0.0.1:8201":
+        # Le testeur a déplacé le serveur : le défaut du lab ne peut pas y mener.
+        return
+    PROOF.unlink(missing_ok=True)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("VAULT_ADDR", "VAULT_TOKEN")
+    }
+    playbook, vault_args = lab_playbook(__file__)
+    resultat = subprocess.run(
+        ["ansible-playbook", *vault_args, str(playbook)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultat.returncode == 0 and PROOF.exists(), message(
+        en="Without VAULT_ADDR and VAULT_TOKEN in the environment, the playbook "
+        "does not reach the lab's Vault. The defaults must be "
+        "http://127.0.0.1:8201 and lab82-root (the lab publishes Vault on 8201, "
+        f"not 8200).\n{resultat.stdout[-800:]}",
+        fr="Sans VAULT_ADDR ni VAULT_TOKEN dans l'environnement, le playbook "
+        "n'atteint pas le Vault du lab. Les valeurs par défaut doivent être "
+        "http://127.0.0.1:8201 et lab82-root (le lab publie Vault sur 8201, "
+        f"pas sur 8200).\n{resultat.stdout[-800:]}",
+    )
+
+
 def test_solution_idempotente():
     """Le second passage du playbook ne doit rien changer (critère RHCE).
 

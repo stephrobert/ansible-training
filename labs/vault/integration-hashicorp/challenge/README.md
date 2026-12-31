@@ -19,8 +19,8 @@ Your mission, from the project directory:
    written in the YAML**, ever.
 3. Keep the setup swappable between the two implementations: the API is the same,
    and the licence question should not rewrite your playbooks.
-4. Compare the ways to authenticate (token, AppRole, JWT) and say which belongs
-   to a human, which to CI, and why the dev token belongs to neither.
+4. Be able to say why the dev root token has no place in a pipeline, and what
+   AppRole gives instead.
 
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/integration-hashicorp-vault/ (in French)
@@ -37,27 +37,28 @@ into a local file.
 
 The tests require a **running Vault**: they query its
 API themselves to check that what your playbook wrote matches the secrets
-actually stored. Without a server, they `skip` with the steps
-to follow: nothing passes "empty".
+actually stored. Without a server, they fail and tell you how to start it:
+nothing passes "empty".
 
 ### 🔧 Prerequisites (the lab infrastructure)
 
 ```bash
-cd labs/vault/integration-hashicorp/
-dsoxlab run vault-integration-hashicorp   # dev Vault on 127.0.0.1:8201, secrets included
-ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
-pipx inject ansible hvac                  # Python Vault client
+cd $ANSIBLE_TRAINING
+mise install                              # ansible-core and the hvac Python client
+ansible-galaxy collection install -r requirements.yml --no-deps
+dsoxlab run vault-integration-hashicorp   # Vault 2.2.3 dev on 127.0.0.1:8201
 ```
 
-The script creates the demo secrets in `secret/lab82` and displays the dev
-token (`lab82-root`).
+`dsoxlab run` creates the demo secrets in `secret/lab82`. The dev root token is
+`lab82-root`. The lab publishes Vault on port 8201, not on the lesson's 8200,
+so that it never talks to another course's Vault.
 
 ### 🧩 Expected contract
 
 | Element | Expectation |
 | --- | --- |
 | Target | `localhost`, `connection: local`, without `become` |
-| Address and token | read from the environment (`VAULT_ADDR`, `VAULT_TOKEN`), with `http://127.0.0.1:8200` and `lab82-root` as defaults |
+| Address and token | read from the environment (`VAULT_ADDR`, `VAULT_TOKEN`), with `http://127.0.0.1:8201` and `lab82-root` as defaults |
 | Lookup | `community.hashi_vault.vault_kv2_get`, path `lab82`, explicit `engine_mount_point` |
 | Proof | `/tmp/lab82-vault-lookup.txt`, mode `0600`, containing exactly the two lines `db_password length: <n>` and `api_key length: <n>` |
 | Forbidden | any cleartext secret value, in the YAML as in the proof file |
@@ -101,12 +102,14 @@ token (`lab82-root`).
 >   installs it.
 > - **`.secret`**: the lookup returns a dictionary; the key/value
 >   pairs of the KV v2 live under its `secret` key.
-> - **`engine_mount_point`**: in dev mode the KV v2 is mounted on `secret/`.
->   Without the explicit mount point, the lookup searches in the wrong place.
+> - **Path**: it starts after the mount point. `lab82`, not `secret/lab82`:
+>   the lookup adds `secret/data/` itself. `engine_mount_point` defaults to
+>   `secret`; the contract asks you to write it so that readers see it.
 > - **Mode `0600`**: the proof only contains lengths, but the
 >   reflex remains: a file derived from a secret is never deposited as `0644`.
 > - **Dev root token**: accepted here only because the server is
->   disposable. In production: AppRole or JWT/OIDC, never the root token.
+>   disposable. In production, a pipeline uses AppRole (exercise 4 of the
+>   course), never the root token.
 > - **`ansible_ssh_private_key_file: null`**: the lab inventory defines
 >   the SSH key via `inventory_dir`, which the implicit `localhost` cannot
 >   resolve. Without this neutralization, the play crashes before its 1st task.
@@ -116,17 +119,20 @@ token (`lab82-root`).
 ```bash
 ansible-playbook labs/vault/integration-hashicorp/challenge/solution.yml
 cat /tmp/lab82-vault-lookup.txt
+ansible-playbook labs/vault/integration-hashicorp/challenge/solution.yml   # expect changed=0
 ```
 
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/vault/integration-hashicorp/challenge/tests/
+dsoxlab check vault-integration-hashicorp
 ```
 
 The tests read the secrets **directly in Vault** (HTTP API) and
 compare: exact lengths in the proof, no cleartext value either
-in the proof or in your YAML, and idempotence on the second run.
+in the proof or in your YAML, the playbook run again without `VAULT_ADDR`
+and `VAULT_TOKEN` (the defaults must lead to the lab's Vault), and
+idempotence on the second run.
 
 ### 🧹 Reset
 
@@ -137,9 +143,6 @@ rm -f /tmp/lab82-vault-lookup.txt
 
 ### 💡 Going further
 
-- **OpenBao**: `dsoxlab clean vault-integration-hashicorp && IMAGE=openbao/openbao:latest
-  the `image:` in lab.yaml`, then run the playbook and tests again: nothing to change,
-  the API is compatible.
-- **AppRole**: replace the token with `auth_method='approle'` with
-  `role_id`/`secret_id` (cf. the lab README, exercise 4).
+- **AppRole**: add `auth_method='approle'` to the lookup, with a policy that
+  allows `secret/data/lab82` (see exercise 4 of the course).
 - **`ansible-lint --profile production labs/vault/integration-hashicorp/challenge/solution.yml`**.

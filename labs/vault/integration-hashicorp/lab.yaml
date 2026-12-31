@@ -1,7 +1,7 @@
 ---
 id: vault-integration-hashicorp
 title: "Fetch secrets from HashiCorp Vault or OpenBao"
-description: "Start a local Vault, store a secret in it, read it from Ansible with community.hashi_vault, and compare token, AppRole and JWT authentication."
+description: "Start a local Vault, store a secret in it, read it from Ansible with community.hashi_vault, then switch from the root token to AppRole."
 section: vault
 level: l3
 difficulty: advanced
@@ -11,7 +11,6 @@ skills:
   - hashi-vault
   - kv-v2
   - approle-auth
-  - dynamic-secrets
 distros:
   - alma9
 doc_url: https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/integration-hashicorp-vault/
@@ -26,7 +25,9 @@ runtime:
   # l'a pas fait, et ses dépendances ne sont alors jamais exercées.
   services:
     - name: vault
-      image: hashicorp/vault:1.21
+      # Même version que la leçon, épinglée par digest : un tag se republie,
+      # un digest désigne toujours la même image.
+      image: hashicorp/vault:2.2.3@sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f
       # 8201 côté hôte, pas 8200 : le port par défaut de Vault est occupé dès
       # qu'une autre formation monte le sien, et le lab dialoguait alors avec le
       # serveur du voisin — token refusé, quatre tests rouges pour une cause
