@@ -16,8 +16,12 @@
 
 `community.general.filesystem` creates a filesystem (`ext4`, `xfs`, `btrfs`,
 `swap`…) on a partition, a logical volume or a plain file. It comes after
-partitioning and before mounting. It never destroys an existing filesystem,
-unless you give it `force: true`.
+partitioning and before mounting. Before writing, it reads the type returned by
+`blkid`: when the device already holds another filesystem, it refuses without
+`force: true`. It sees nothing else. A whole disk split into partitions has no
+type of its own: `filesystem` with `dev: /dev/vdb` erases its partition table,
+and everything the partitions held, even without `force`. Always target the
+partition (`/dev/vdb1`), never the disk.
 
 A filesystem is useless until it is mounted. Mounting is done with
 `ansible.posix.mount`, which also writes the `/etc/fstab` line read at boot. A
@@ -117,7 +121,7 @@ does it when asked explicitly.
 
 Add `force: true` to the task, run the playbook, then run `blkid` again:
 `TYPE="xfs"`. Before you run the same playbook again, write down what it will
-show for the `Passer en xfs` task, and whether the UUID will change.
+show for the second task, and whether the UUID will change.
 
 <details><summary>Answer</summary>
 

@@ -193,7 +193,10 @@ Add a task that opens `8009/tcp` with `immediate: true` and without
 `permanent:`, then run the playbook.
 
 Before reading both port lists again, write down where `8009/tcp` shows up.
-Write down too where it will be after the reload of the next task.
+
+Then move the reload task of exercise 3 after this task, run the playbook
+again, and read both lists again. Write down where `8009/tcp` is before you
+read them.
 
 <details><summary>Answer</summary>
 
@@ -250,7 +253,13 @@ ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --zone=atelier --li
 
 The `services:` line displays `http`. The zone has neither interface nor
 source yet: it filters no traffic. The module's `source:` option gives it one,
-for example `source: 10.10.20.0/24`.
+for example `source: 192.0.2.0/24`.
+
+Choose the source with care: an address bound to a zone that does not allow
+`ssh` can no longer open a new SSH connection to the machine. Sessions already
+open keep working, which hides the cut until the next connection. Never bind
+the control node's address, or the lab network (`10.10.20.0/24`), to such a
+zone.
 
 Do not change the default zone of a remote machine without a way back: the
 default zone applies to interfaces that belong to no zone, and Ansible's SSH

@@ -102,7 +102,8 @@ dsoxlab clean modules-rhel-firewalld
   en permanent seulement, puis un rechargement. `ansible.posix.firewalld_info`
   ne fait que lire l'état des zones.
 - `rich_rule:` filtre par adresse source ou limite le débit.
-- `source:` range un sous-réseau dans une zone (`source: 10.10.20.0/24`).
+- `source:` range un sous-réseau dans une zone (`source: 192.0.2.0/24`). Une
+  source rattachée à une zone sans `ssh` ne peut plus ouvrir de connexion SSH.
 - Lint :
 
   ```bash

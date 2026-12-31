@@ -195,8 +195,11 @@ règle permanente a changé.
 Ajoutez une tâche qui ouvre `8009/tcp` avec `immediate: true` et sans
 `permanent:`, puis jouez le playbook.
 
-Avant de relire les deux listes de ports, notez où apparaît `8009/tcp`. Notez
-aussi où il sera après le rechargement de la tâche suivante.
+Avant de relire les deux listes de ports, notez où apparaît `8009/tcp`.
+
+Placez ensuite la tâche de rechargement de l'exercice 3 après cette tâche,
+rejouez le playbook, puis relisez les deux listes. Notez où est `8009/tcp`
+avant de les relire.
 
 <details><summary>Réponse</summary>
 
@@ -253,7 +256,13 @@ ansible web2.lab -m ansible.builtin.command -a "firewall-cmd --zone=atelier --li
 
 La ligne `services:` affiche `http`. La zone n'a encore ni interface ni source :
 elle ne filtre aucun trafic. L'option `source:` du module lui en donne une, par
-exemple `source: 10.10.20.0/24`.
+exemple `source: 192.0.2.0/24`.
+
+Attention au choix de la source : une adresse rattachée à une zone qui
+n'autorise pas `ssh` ne peut plus ouvrir de nouvelle connexion SSH vers la
+machine. Les sessions déjà ouvertes tiennent, ce qui cache la coupure jusqu'à
+la connexion suivante. Ne rattachez jamais l'adresse du control node, ni le
+réseau du lab (`10.10.20.0/24`), à une telle zone.
 
 Ne changez pas la zone par défaut d'une machine distante sans plan de retour :
 la zone par défaut s'applique aux interfaces qui ne sont rangées nulle part, et
