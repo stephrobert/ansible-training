@@ -19,6 +19,8 @@ Votre mission :
    fichier lui aussi : le même play pousse et récupère.
 3. Faire **dériver les chemins de destination de l'inventaire**, et non d'une
    liste de hostnames écrite à la main.
+4. Rendre un playbook **idempotent** : un test le rejoue, et ce second passage
+   doit afficher `changed=0` partout.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/
@@ -44,13 +46,19 @@ nommé d'après le hostname court (sans `.lab`) :
 | `web1.lab` | `collected/web1-os-release.txt` |
 | `db1.lab` | `collected/db1-os-release.txt` |
 
+`collected/` est le dossier de la **racine du dépôt**, pas un dossier à côté de
+votre playbook : un `dest:` relatif part du dossier du playbook, et les tests ne
+le trouveraient pas. Ancrez la destination sur l'inventaire, comme dans
+l'exercice 3 du cours.
+
 #### Play 2 — Tag spécifique web1
 
 Cible : `hosts: web1.lab` uniquement.
 
 1. Écrire (`copy: content:`) le fichier `/etc/lab-tag.txt` sur web1 avec le
    contenu `RHCE-LAB-2026`.
-2. Le rapatrier (`fetch:`) côté control node dans `collected/web1-tag.txt`.
+2. Le rapatrier (`fetch:`) côté control node dans `collected/web1-tag.txt`,
+   le même dossier `collected/` à la racine du dépôt.
 
 ### 🧩 Bloqué ?
 
@@ -70,7 +78,7 @@ dernier débloque.
   become: true
 
   tasks:
-    - name: Rapatrier /etc/os-release vers ./collected/<host>-os-release.txt
+    - name: Rapatrier /etc/os-release dans collected/ à la racine du dépôt
       ansible.builtin.fetch:
         src: ???
         dest: ???
@@ -100,8 +108,10 @@ dernier débloque.
 >   de `copy:`). Pour les sauvegardes, audits, debug.
 > - **`flat: true`** : pas de sous-dossier par hôte (le fichier est posé
 >   directement dans `dest`). Sans, `dest/<hostname>/<src>` est créé.
-> - **`fail_on_missing: true`** : échec si le fichier source absent. Par
->   défaut `false` — la tâche est marquée `skipped`.
+> - **`fail_on_missing`** vaut `true` par défaut : un fichier source absent
+>   fait échouer la tâche.
+> - **`dest:` relatif** : il part du dossier du playbook, pas de la racine du
+>   dépôt.
 > - **`dest/<hostname>/`** : permet de différencier les fetch de plusieurs
 >   hôtes. Ne pas combiner avec `flat: true`.
 
