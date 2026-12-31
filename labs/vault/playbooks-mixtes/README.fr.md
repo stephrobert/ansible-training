@@ -1,186 +1,267 @@
-# Lab 80 — Playbooks mixtes : main.yml + vault.yml par groupe
+# Lab 80 : playbooks mixtes, un main.yml et un vault.yml par groupe
 
-> 💡 **Pré-requis** : `ansible all -m ansible.builtin.ping` répond `pong` sur les 4 VMs.
+> **Pré-requis** : `ansible all -m ansible.builtin.ping` répond `pong` sur les
+> 4 VMs.
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Playbooks mixtes (clair + chiffré)**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/playbooks-mixtes/)
+[**Playbooks mixtes (clair + chiffré)**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/playbooks-mixtes/)
 
-**Pattern recommandé 2026** : séparer les **variables publiques** (clair) des **secrets** (chiffrés) dans deux fichiers distincts au sein de chaque `group_vars/<groupe>/` :
+Chaque groupe de l'inventaire reçoit deux fichiers dans
+`group_vars/<groupe>/` :
 
-```text
-inventory/group_vars/
-├── all/
-│   ├── main.yml        ← variables publiques partagées (port, version, env)
-│   └── vault.yml       ← secrets partagés (chiffré)
-├── webservers/
-│   ├── main.yml        ← config publique webservers
-│   └── vault.yml       ← secrets webservers (chiffré)
-└── dbservers/
-    ├── main.yml
-    └── vault.yml
-```
+- `main.yml`, en clair, pour la configuration publique (port, version,
+  environnement) ;
+- `vault.yml`, chiffré en entier par `ansible-vault`, pour les secrets.
 
-**Convention de nommage** : préfixer les variables vault par **`vault_*`** (ex: `vault_admin_token`, `vault_db_password`). Permet un coup d'œil rapide pour distinguer une variable sensible.
+Ansible lit tous les fichiers du répertoire d'un groupe pour les hôtes de ce
+groupe, chiffrés ou non. Le playbook n'a rien à charger : il utilise
+`{{ http_port }}` et `{{ vault_admin_token }}` de la même façon.
 
-**Avantages** :
+Les variables des fichiers chiffrés portent le préfixe **`vault_`**. En
+lisant un playbook, on sait sans rien ouvrir qu'une variable vient d'un
+fichier chiffré.
 
-- **Diff Git lisibles** sur les variables publiques (`main.yml` change souvent, `vault.yml` rarement).
-- **Lecture du main.yml sans déchiffrer** — pas besoin du mot de passe vault pour comprendre la config.
-- **Secrets isolés** : un seul fichier à protéger par groupe.
+Ce découpage a trois effets concrets. On lit et on relit les changements de
+`main.yml` dans Git sans le mot de passe. Un secret qui fuit se change dans le
+seul fichier de son groupe. Et le mot de passe ne sert qu'à ceux qui lancent
+les playbooks ou modifient les secrets.
 
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. Structurer **`group_vars/<groupe>/main.yml + vault.yml`**.
-2. **Ne chiffrer que les secrets**, pas les configurations publiques.
-3. Adopter la convention **`vault_*`** pour les variables sensibles.
-4. Voir Ansible **fusionner automatiquement** main.yml et vault.yml (même variable globale).
-5. **Référencer** les vault_* depuis le playbook comme des variables normales.
+1. Créer un mot de passe vault dans un fichier protégé et exclu de Git.
+2. Donner à un groupe un `main.yml` en clair et un `vault.yml` chiffré en
+   entier.
+3. Utiliser les deux dans un playbook, sans `vars_files`.
+4. Prévoir ce qui se passe sans le mot de passe, et quand une variable est
+   définie dans les deux fichiers.
 
-## 🔧 Préparation
-
-```bash
-cd $ANSIBLE_TRAINING/labs/vault/playbooks-mixtes/
-ls inventory/group_vars/all/        # main.yml + vault.yml
-ls inventory/group_vars/webservers/ # main.yml + vault.yml
-```
-
-## ⚙️ Arborescence cible
-
-```text
-labs/vault/playbooks-mixtes/
-├── README.md
-├── .vault_password                 ← mot de passe vault unique (mode 0600)
-├── inventory/
-│   ├── hosts.yml
-│   └── group_vars/
-│       ├── all/
-│       │   ├── main.yml            ← deployment_environment (clair)
-│       │   └── vault.yml           ← vault_admin_token (chiffré)
-│       └── webservers/
-│           ├── main.yml            ← http_port, worker_count (clair)
-│           └── vault.yml           ← vault_web_secret, vault_web_db_password (chiffré)
-├── playbook.yml
-└── challenge/
-    ├── solution.yml
-    └── tests/
-```
-
-## 📚 Exercice 1 — Inspecter la structure mixte
+## Préparation
 
 ```bash
+dsoxlab run vault-playbooks-mixtes
+cd $ANSIBLE_TRAINING/labs/vault/playbooks-mixtes
+ls inventory/group_vars/*
 cat inventory/group_vars/all/main.yml
-# → deployment_environment: lab80 (clair)
-
-cat inventory/group_vars/all/vault.yml | head -3
-# → $ANSIBLE_VAULT;1.1;AES256 (chiffré)
 ```
 
-🔍 **Observation** : les **2 fichiers** sont **fusionnés** automatiquement par Ansible — un host du groupe `all` voit **toutes** les variables (claires + chiffrées) comme un seul namespace.
+Le lab livre l'inventaire (`inventory/hosts.yml`) et les `main.yml` des
+groupes `all` et `webservers`. Les `vault.yml` n'existent pas encore : les
+écrire fait partie du travail.
 
-## 📚 Exercice 2 — Lancer le playbook
+Toutes les commandes de ce lab se lancent depuis ce répertoire. Le cours
+travaille sur le groupe `dbservers` (db1.lab). Le challenge travaille sur les
+groupes `all` et `webservers` (web1.lab).
+
+## Exercice 1 : le mot de passe vault
+
+Ansible lit le mot de passe dans un fichier passé par
+`--vault-password-file`. Vous ne le tapez jamais sur la ligne de commande.
 
 ```bash
-ansible-playbook -i inventory/hosts.yml \
-  --vault-password-file=.vault_password \
-  playbook.yml
+openssl rand -base64 32 > .vault_password
+chmod 600 .vault_password
 ```
 
-Sortie : `changed=1` sur web1.lab. Le playbook accède à 5 variables (3 claires, 3 chiffrées) **sans distinction** dans les `{{ var }}`.
-
-## 📚 Exercice 3 — Vérifier le résultat
+Ce fichier ne doit jamais partir dans Git. Vérifiez qu'il est ignoré, et par
+quelle règle :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab "sudo cat /tmp/lab80-mixte.txt"
+git check-ignore -v .vault_password
 ```
 
-Sortie :
+La commande affiche la ligne du `.gitignore` du dépôt qui l'exclut. Si elle
+n'affichait rien, le fichier serait commitable.
+
+## Exercice 2 : un groupe, deux fichiers
+
+Créez le répertoire `inventory/group_vars/dbservers/`, puis deux fichiers.
+
+`main.yml`, la configuration publique :
+
+```yaml
+db_port: 5432
+db_name: cours
+```
+
+`vault.yml`, le secret, avec le préfixe `vault_` :
+
+```yaml
+vault_db_password: "CoursDbPass-2026"
+```
+
+Ce `vault.yml` est encore en clair. Chiffrez-le avec `ansible-vault encrypt`
+et votre fichier de mot de passe, puis comparez la première ligne des deux
+fichiers avec `head -1`.
+
+<details><summary>Réponse</summary>
+
+```bash
+ansible-vault encrypt --vault-password-file=.vault_password inventory/group_vars/dbservers/vault.yml
+head -1 inventory/group_vars/dbservers/vault.yml
+head -1 inventory/group_vars/dbservers/main.yml
+```
 
 ```text
-=== Lab 80 — playbook mixte ===
-
-Variables PUBLIQUES (group_vars/<group>/main.yml) :
-  deployment_environment: lab80
-  http_port: 80
-  worker_count: 4
-
-Secrets CHIFFRÉS (group_vars/<group>/vault.yml) :
-  vault_admin_token starts: lab80
-  vault_web_secret starts: web_s
-  vault_web_db_password length: 17
+$ANSIBLE_VAULT;1.1;AES256
+db_port: 5432
 ```
 
-🔍 **Observation** : les 6 variables sont accessibles transparentement. Le **préfixe `vault_*`** permet de distinguer **visuellement** dans le code les valeurs sensibles.
+</details>
 
-## 📚 Exercice 4 — Lire le main.yml SANS déchiffrer
+Relisez le secret sans le déchiffrer sur le disque :
 
 ```bash
-cat inventory/group_vars/webservers/main.yml
-# → http_port, worker_count visibles
+ansible-vault view --vault-password-file=.vault_password inventory/group_vars/dbservers/vault.yml
 ```
 
-🔍 **Observation crucial** : un **développeur sans mot de passe vault** peut lire le main.yml et comprendre la config (ports, versions). C'est exactement le bénéfice du pattern : **séparation lecture publique / lecture sensible**.
+La valeur ci-dessus est fictive. Pour un vrai secret, `ansible-vault create`
+ouvre un éditeur et enregistre directement un fichier chiffré : la valeur ne
+passe ni par un fichier en clair ni par l'historique du shell.
 
-## 📚 Exercice 5 — Diff Git typique
+## Exercice 3 : un playbook qui mélange les deux
 
-Modifier le port http :
+Créez `playbook.yml` dans le répertoire du lab et complétez-le. Il écrit sur
+db1.lab les valeurs publiques et seulement la **longueur** du secret.
+
+```yaml
+---
+- name: Playbook mixte du cours
+  hosts: ???
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Poser un fichier qui combine variables claires et chiffrées
+      ansible.builtin.copy:
+        dest: /tmp/playbook-mixte.txt
+        mode: "0600"
+        content: |
+          deployment_environment: {{ deployment_environment }}
+          db_name: {{ ??? }}
+          db_port: {{ ??? }}
+          vault_db_password length: {{ ??? }}
+      no_log: true
+```
+
+`deployment_environment` vient de `group_vars/all/main.yml`. `no_log: true`
+masque le détail du résultat de la tâche, y compris avec `-v`.
+
+Lancez-le deux fois :
 
 ```bash
-sed -i 's/http_port: 80/http_port: 8080/' inventory/group_vars/webservers/main.yml
-git diff
+ansible-playbook -i inventory/hosts.yml --vault-password-file=.vault_password playbook.yml
 ```
 
-Diff Git **lisible et clair**. Avec un fichier complet chiffré, le diff serait **incompréhensible** (juste des changements hex aléatoires).
+Le premier passage répond `changed`, le second `ok`. Affichez le fichier
+posé :
 
 ```bash
-# Restaurer
-sed -i 's/http_port: 8080/http_port: 80/' inventory/group_vars/webservers/main.yml
+ansible db1.lab -i inventory/hosts.yml --vault-password-file=.vault_password -b -m ansible.builtin.command -a "cat /tmp/playbook-mixte.txt"
 ```
 
-## 🔍 Observations à noter
+<details><summary>Une solution</summary>
 
-- **Idempotence** : un second run de votre solution doit afficher `changed=0`
-  partout dans le `PLAY RECAP`. C'est le signal mécanique d'un playbook
-  conforme aux bonnes pratiques.
-- **FQCN explicite** : préférez toujours `ansible.builtin.<module>` (ou la
-  collection appropriée) plutôt que le nom court — `ansible-lint --profile
-  production` le vérifie.
-- **Convention de ciblage** : ce lab cible web1.lab ; pour adapter à un
-  autre groupe, ajustez `hosts:` dans `lab.yml`/`solution.yml` puis relancez.
-- **Reset isolé** : `dsoxlab clean <id-du-lab>` à la racine du lab désinstalle proprement
-  ce que la solution a posé pour pouvoir rejouer le scénario.
+```yaml
+  hosts: dbservers
+  ...
+          db_name: {{ db_name }}
+          db_port: {{ db_port }}
+          vault_db_password length: {{ vault_db_password | length }}
+```
 
-## 🤔 Questions de réflexion
+Le fichier contient `deployment_environment: production`, `db_name: cours`,
+`db_port: 5432` et `vault_db_password length: 16`. Le playbook ne cite aucun
+fichier de variables : Ansible a lu les trois fichiers qui concernent db1.lab.
 
-1. Pourquoi préfixer les variables sensibles par **`vault_*`** plutôt que par `_secret_*` ou autre ?
+</details>
 
-2. Que se passe-t-il si **`main.yml`** et **`vault.yml`** définissent la même variable ? (Test : ajouter `vault_admin_token: clair` dans main.yml)
+## Exercice 4 : sans le mot de passe
 
-3. Comment **rotater UNIQUEMENT** les secrets de `webservers/` sans toucher à `all/vault.yml` ?
-
-4. Pourquoi **séparer** par groupe (`all/`, `webservers/`) plutôt que tout dans `all/` ?
-
-## 🚀 Challenge final
-
-Le challenge ([`challenge/solution.yml`](challenge/solution.yml)) déploie sur webservers et prouve que les variables main.yml + vault.yml fusionnent correctement. Tests automatisés (4 tests).
+Avant de lancer, prévoyez le résultat de ces deux commandes, qui n'ont pas
+`--vault-password-file`. La seconde n'utilise aucune variable.
 
 ```bash
-pytest -v challenge/tests/
+ansible-playbook -i inventory/hosts.yml playbook.yml
+ansible db1.lab -i inventory/hosts.yml -m ansible.builtin.ping
 ```
 
-## 💡 Pour aller plus loin
+<details><summary>Réponse</summary>
 
-- **Pattern dans les rôles** (lab 81) : `defaults/main.yml` + `vars/vault.yml` du rôle.
-- **Multi vault-id** (lab 79) : appliquer ce pattern par environnement (dev/prod).
-- **gitignore .vault_password** : `.vault_password*` dans `.gitignore` racine du repo (le mot de passe ne doit JAMAIS être commit).
-- **`ansible.cfg [defaults] vault_password_file`** pour fixer le mot de passe par défaut sans `--vault-password-file` à chaque commande.
+Les deux échouent, avec le code retour 4 :
 
-## 🔍 Linter avec `ansible-lint`
+```text
+[ERROR]: Attempting to decrypt but no vault secrets found.
+```
+
+Ansible charge les variables de l'hôte avant d'exécuter quoi que ce soit, donc
+il déchiffre `dbservers/vault.yml` même pour un `ping`. Lire `main.yml` ne
+demande pas le mot de passe. Lancer quoi que ce soit sur un hôte dont un
+groupe a un `vault.yml`, si.
+
+</details>
+
+## Exercice 5 : la même variable dans les deux fichiers
+
+Un collègue ajoute par erreur cette ligne à `dbservers/main.yml` :
+
+```yaml
+vault_db_password: "clair"
+```
+
+Prévoyez la longueur que va afficher cette commande, puis lancez-la :
 
 ```bash
-ansible-lint --profile=production .
+ansible db1.lab -i inventory/hosts.yml --vault-password-file=.vault_password -m ansible.builtin.debug -a "msg={{ vault_db_password | length }}"
 ```
 
-Le linter **ne touche pas** aux fichiers vault. Il vérifie le code Ansible classique (FQCN, mode, no_log).
+<details><summary>Réponse</summary>
+
+`16`, la longueur de la valeur de `vault.yml`. Ansible lit les fichiers d'un
+répertoire `group_vars/<groupe>/` dans l'ordre alphabétique, et le dernier lu
+l'emporte : `vault.yml` passe après `main.yml`. Rien ne signale le doublon,
+d'où l'intérêt du préfixe `vault_`, qui n'a rien à faire dans un `main.yml`.
+
+</details>
+
+Retirez la ligne ajoutée.
+
+## Nettoyage
+
+```bash
+ansible db1.lab -i inventory/hosts.yml --vault-password-file=.vault_password -b -m ansible.builtin.file -a "path=/tmp/playbook-mixte.txt state=absent"
+rm -r inventory/group_vars/dbservers
+rm playbook.yml
+```
+
+Gardez `.vault_password` : le challenge s'en sert.
+
+## Questions de réflexion
+
+1. Pourquoi préfixer les variables chiffrées par `vault_`, alors qu'Ansible
+   n'en tient aucun compte ?
+2. Un secret des serveurs web a fuité. Quels fichiers changez-vous, et
+   qu'est-ce qui ne change pas ?
+3. Pourquoi un fichier par groupe, plutôt que tous les secrets dans
+   `all/vault.yml` ?
+
+## Challenge final
+
+Le challenge ([`challenge/README.fr.md`](challenge/README.fr.md)) applique le
+même découpage aux groupes `all` et `webservers`, et prouve sur web1.lab que
+les quatre sources de variables arrivent dans le même play.
+
+```bash
+dsoxlab challenge vault-playbooks-mixtes
+dsoxlab check vault-playbooks-mixtes
+```
+
+## Pour aller plus loin
+
+- **Rotation** : `ansible-vault edit` modifie un `vault.yml` sans le laisser
+  en clair sur le disque. `ansible-vault rekey` change le mot de passe de
+  fichiers déjà chiffrés.
+- **Plusieurs mots de passe** (lab 79) : un mot de passe par environnement
+  avec `--vault-id`.
+- **Dans un rôle** (lab 81) : `defaults/main.yml` et `vars/vault.yml`.

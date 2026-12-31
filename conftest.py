@@ -245,8 +245,9 @@ _EXTRA_ARGS = {
         "--vault-id", "prod@labs/vault/id-multiples/.vault_password_prod",
         "-i", "labs/vault/id-multiples/inventory/hosts.yml",
     ],
+    # Le mot de passe de l'apprenant n'est passé que s'il existe : voir
+    # _mot_de_passe_du_lab, enregistré plus bas.
     "vault/playbooks-mixtes": [
-        "--vault-password-file", "labs/vault/playbooks-mixtes/.vault_password",
         "-i", "labs/vault/playbooks-mixtes/inventory/hosts.yml",
     ],
     "vault/dans-roles": [
@@ -1637,3 +1638,20 @@ def _mot_de_passe_de_l_apprenant(lab_name: str, lab_root: Path) -> list[str]:
 
 
 _INVENTORY_LABS["premiers-pas/ansible-vault"] = _mot_de_passe_de_l_apprenant
+
+
+def _mot_de_passe_du_lab(lab_name: str, lab_root: Path) -> list[str]:
+    """`--vault-password-file` posé par l'apprenant à la racine du lab, s'il existe.
+
+    vault/playbooks-mixtes fait créer `.vault_password` à l'apprenant (cours,
+    étape 1). Le passer sans condition rendait la référence injouable sur un
+    clone neuf : ansible-playbook refuse de démarrer sur un fichier de mot de
+    passe absent. La référence, elle, se déchiffre avec .vault-pass.
+    """
+    fichier = lab_root / ".vault_password"
+    if not fichier.exists():
+        return []
+    return ["--vault-password-file", str(fichier.relative_to(REPO_ROOT))]
+
+
+_INVENTORY_LABS["vault/playbooks-mixtes"] = _mot_de_passe_du_lab

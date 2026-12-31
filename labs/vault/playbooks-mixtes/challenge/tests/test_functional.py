@@ -6,9 +6,17 @@ pas exister en deux versions, son nom étant imposé par le contrat, il suit le
 modèle de `hints.yaml` et porte ses deux langues avec `message(en=, fr=)`.
 """
 
+from pathlib import Path
+
 import pytest
 
 from conftest import assert_idempotent, lab_host, message
+
+LAB_ROOT = Path(__file__).resolve().parents[2]
+
+#: Les valeurs que l'énoncé fait chiffrer. Elles sont fictives et publiques
+#: (l'énoncé les donne) : le test s'en sert pour vérifier qu'elles ne fuient pas.
+SECRETS = ("lab80-admin-token-2026", "web_secret_lab80_xyz", "WebDbPassLab80!")
 
 #: Le geste manquant est presque toujours le même sur les labs vault : le mot
 #: de passe n'a pas été fourni, donc rien n'a pu être déchiffré.
@@ -55,8 +63,9 @@ def test_clair_variables(host):
 def test_vault_admin_token(host):
     """vault_admin_token (group_vars/all/vault.yml) déchiffré."""
     content = host.file("/tmp/lab80-challenge.txt").content_string
-    # 10 premiers chars
-    assert "Admin token starts: lab80_admi" in content, message(
+    # 'lab80-admin-token-2026' = 22 caractères. La preuve porte une longueur :
+    # elle en écrivait les 10 premiers caractères, soit un morceau du secret.
+    assert "Admin token length: 22" in content, message(
         en="The admin token is not decrypted. It is in "
            "group_vars/all/vault.yml: a clear file and an encrypted file "
            "coexist in the same directory, and Ansible loads both.",
@@ -77,6 +86,47 @@ def test_vault_web_secret(host):
         fr="La longueur du secret web ne vaut pas 20. Il vit dans "
            "group_vars/webservers/vault.yml, qui ne s'applique qu'aux hôtes "
            "de ce groupe : vérifie que web1.lab appartient bien à webservers.",
+    )
+
+
+def test_aucun_secret_dans_la_preuve(host):
+    """La preuve ne contient que des longueurs, aucun secret ni morceau de secret."""
+    content = host.file("/tmp/lab80-challenge.txt").content_string
+    for valeur in SECRETS:
+        for morceau in (valeur, valeur[:10]):
+            assert morceau not in content, message(
+                en="/tmp/lab80-challenge.txt contains a secret, or its first "
+                   "characters. The proof carries lengths only: "
+                   "{{ vault_admin_token | length }}.",
+                fr="/tmp/lab80-challenge.txt contient un secret, ou ses premiers "
+                   "caractères. La preuve ne porte que des longueurs : "
+                   "{{ vault_admin_token | length }}.",
+            )
+
+
+@pytest.mark.parametrize("groupe", ["all", "webservers"])
+def test_vault_yml_chiffre(groupe):
+    """Chaque vault.yml est chiffré EN ENTIER, comme le demande le pattern.
+
+    Un fichier en clair, ou dont seules les valeurs sont chiffrées, passe les
+    autres tests : Ansible lit les deux formes. Seule la première ligne dit si
+    le fichier peut être commité.
+    """
+    fichier = LAB_ROOT / "inventory" / "group_vars" / groupe / "vault.yml"
+    assert fichier.is_file(), message(
+        en=f"inventory/group_vars/{groupe}/vault.yml is missing: create it with "
+           "the values given in the challenge, then encrypt it.",
+        fr=f"inventory/group_vars/{groupe}/vault.yml est absent : créez-le avec "
+           "les valeurs données par l'énoncé, puis chiffrez-le.",
+    )
+    premiere = fichier.read_text(encoding="utf-8").splitlines()[:1]
+    assert premiere and premiere[0].startswith("$ANSIBLE_VAULT;"), message(
+        en=f"inventory/group_vars/{groupe}/vault.yml is not encrypted as a whole "
+           "(its first line is not $ANSIBLE_VAULT;…): ansible-vault encrypt "
+           "--vault-password-file=.vault_password <file>.",
+        fr=f"inventory/group_vars/{groupe}/vault.yml n'est pas chiffré en entier "
+           "(sa première ligne n'est pas $ANSIBLE_VAULT;…) : ansible-vault "
+           "encrypt --vault-password-file=.vault_password <fichier>.",
     )
 
 
