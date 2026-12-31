@@ -1,19 +1,24 @@
 ---
 # Mise en place du lab playbooks-mixtes : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
-- name: Setup playbooks-mixtes lab (lab_db1)
-  hosts: lab_db1
+#
+# web1 porte la preuve du challenge (celle que lisent les tests), db1 celle du
+# cours. Les deux partent d'un état sans fichier.
+- name: Setup playbooks-mixtes lab (web1 et db1)
+  hosts: lab_web1:lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (playbooks-mixtes)
+    - name: Retirer les preuves d'un passage précédent
       ansible.builtin.file:
-        path: "/tmp/lab80-challenge.txt"
-        state: "absent"
-      failed_when: false
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/lab80-challenge.txt
+        - /tmp/playbook-mixte.txt
 
 - name: Brief the learner (playbooks-mixtes)
-  hosts: lab_db1
+  hosts: lab_web1
   gather_facts: false
   tasks:
     - name: What this lab expects from you

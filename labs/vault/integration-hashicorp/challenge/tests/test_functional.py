@@ -43,6 +43,12 @@ PROOF = Path("/tmp/lab82-vault-lookup.txt")
 # autre formation qui occuperait le port par défaut.
 VAULT_ADDR = os.environ.get("VAULT_ADDR", "http://127.0.0.1:8201")
 VAULT_TOKEN = os.environ.get("VAULT_TOKEN", "lab82-root")
+#: Le playbook lit son jeton dans l'environnement, et seulement là : aucun jeton
+#: ne s'écrit dans le YAML (test_aucun_jeton_dans_le_yaml). L'apprenant l'exporte
+#: dans son terminal, comme le cours le fait faire ; pour une correction
+#: automatique sans terminal, le module fournit le jeton de dev du lab, public
+#: dans l'énoncé, par le même chemin.
+os.environ.setdefault("VAULT_TOKEN", VAULT_TOKEN)
 
 
 def _vault_du_lab() -> str | None:
@@ -235,6 +241,53 @@ def test_aucun_secret_en_clair():
             "solution.yml : tout l'intérêt de la lookup est de ne jamais "
             "poser le secret dans le YAML.",
         )
+
+
+def test_aucun_jeton_dans_le_yaml():
+    """Le jeton du lab n'est écrit nulle part dans le playbook.
+
+    Même un jeton de dev ne s'écrit pas en valeur par défaut : le geste
+    enseigné est de le lire dans l'environnement, et un défaut écrit en dur
+    survit au jour où le jeton change.
+    """
+    assert "lab82-root" not in lab_solution_text(__file__), message(
+        en="The lab's token is written in solution.yml. Read it from the "
+        "environment only: lookup('env', 'VAULT_TOKEN'), with no default.",
+        fr="Le jeton du lab est écrit dans solution.yml. Lisez-le dans "
+        "l'environnement seulement : lookup('env', 'VAULT_TOKEN'), sans valeur "
+        "par défaut.",
+    )
+
+
+def test_adresse_par_defaut_du_lab():
+    """Sans VAULT_ADDR, le playbook trouve le Vault du lab, sur 8201.
+
+    Un apprenant qui a exporté VAULT_ADDR dans son terminal passe le premier
+    run même avec un défaut faux (le cours disait 8200, l'énoncé aussi) :
+    seul un run sans cette variable montre la valeur par défaut écrite.
+    """
+    if VAULT_ADDR != "http://127.0.0.1:8201":
+        # Le testeur a déplacé le serveur : le défaut du lab ne peut pas y mener.
+        return
+    PROOF.unlink(missing_ok=True)
+    env = {k: v for k, v in os.environ.items() if k != "VAULT_ADDR"}
+    playbook, vault_args = lab_playbook(__file__)
+    resultat = subprocess.run(
+        ["ansible-playbook", *vault_args, str(playbook)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert resultat.returncode == 0 and PROOF.exists(), message(
+        en="Without VAULT_ADDR in the environment, the playbook does not reach "
+        "the lab's Vault. The default address must be http://127.0.0.1:8201 "
+        f"(the lab publishes Vault on 8201, not 8200).\n{resultat.stdout[-800:]}",
+        fr="Sans VAULT_ADDR dans l'environnement, le playbook n'atteint pas le "
+        "Vault du lab. L'adresse par défaut doit être http://127.0.0.1:8201 "
+        f"(le lab publie Vault sur 8201, pas sur 8200).\n{resultat.stdout[-800:]}",
+    )
 
 
 def test_solution_idempotente():

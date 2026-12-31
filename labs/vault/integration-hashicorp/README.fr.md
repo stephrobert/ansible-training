@@ -1,262 +1,297 @@
-# Lab 82 — Intégration HashiCorp Vault / OpenBao
+# Lab 82 : lire des secrets dans HashiCorp Vault ou OpenBao
 
-> 💡 **Pré-requis** :
-> - Podman ou Docker installé.
-> - Collection `community.hashi_vault` : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt).
-> - Le module Python `hvac` : `pip install hvac` (ou `pipx inject ansible hvac`).
+> **Pré-requis** : Docker, et la chaîne Ansible du dépôt (`mise install` à la
+> racine, qui installe aussi le module Python `hvac`).
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**HashiCorp Vault / OpenBao avec Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/integration-hashicorp-vault/)
+[**HashiCorp Vault / OpenBao avec Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/integration-hashicorp-vault/)
 
-**Limites d'Ansible Vault** (labs 77-81) :
+Ansible Vault chiffre un fichier avec un mot de passe. Qui détient ce mot de
+passe lit tout, et rien ne dit qui a lu quoi ni quand. Un serveur de secrets
+comme **HashiCorp Vault** garde les secrets chez lui, journalise chaque accès,
+et ne donne à chaque client que les chemins que sa politique autorise.
 
-- Mot de passe vault stocké quelque part (fichier, env var) — risque humain.
-- Pas de **rotation centralisée** des secrets.
-- Pas d'**audit logs** détaillés (qui a accédé à quel secret quand).
-- Pas de **leases** ou de TTL sur les secrets.
+**OpenBao** est un fork de Vault. Son API est la même pour ce que fait ce lab
+(moteur KV v2, jeton, AppRole), donc un playbook écrit pour l'un marche avec
+l'autre. Ils se distinguent par la licence : Vault est sous **BSL 1.1**, qui
+autorise l'usage en production sauf pour proposer à des tiers une offre
+concurrente des produits payants d'HashiCorp ; OpenBao est sous **MPL-2.0**.
 
-**HashiCorp Vault** (et son fork open-source **OpenBao**) résolvent ces problèmes : centralisation, rotation, audit, TTL, intégrations Cloud (AWS IAM, Azure AD, K8s service accounts).
+Côté Ansible, la collection `community.hashi_vault` fournit la lookup
+`vault_kv2_get`. Elle s'exécute sur le poste qui lance Ansible, et y importe
+`hvac`.
 
-**API quasi identique** entre HashiCorp Vault et OpenBao — un même playbook Ansible fonctionne avec les deux. Choix selon contexte :
-
-- **HashiCorp Vault** : licence BSL (commerciale au-delà d'un seuil), enterprise features.
-- **OpenBao** : fork 100 % open-source (MPL-2.0), gouvernance Linux Foundation.
-
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Démarrer** un Vault local en mode dev (Docker/Podman).
-2. **Stocker** un secret via `vault kv put`.
-3. **Récupérer** le secret depuis Ansible avec **`community.hashi_vault.vault_kv2_get`**.
-4. Comprendre la **différence** entre `vault_kv1_get` et `vault_kv2_get`.
-5. **Authentification** : token, AppRole, JWT, Kubernetes.
-6. **Workflow CI/CD** : utiliser Vault pour ne pas stocker de secrets dans Git.
+1. Écrire un secret dans le moteur KV v2 et relire une ancienne version.
+2. Lire ce secret depuis un playbook avec `vault_kv2_get`, sans aucune valeur
+   dans le YAML.
+3. Reconnaître l'erreur d'un chemin qui inclut le point de montage.
+4. Remplacer le jeton root par AppRole, avec une politique qui ne donne qu'un
+   chemin.
 
-## 🔧 Préparation
+## Préparation
 
 ```bash
-cd $ANSIBLE_TRAINING/labs/vault/integration-hashicorp/
-
-# hvac et la collection sont déclarés par le dépôt : rien à installer à la main
-mise install                       # hvac voyage avec ansible-core (mise.toml)
-ansible-galaxy collection install -r $ANSIBLE_TRAINING/requirements.yml --no-deps
-
-# Démarrer Vault : c'est dsoxlab qui s'en charge
+cd $ANSIBLE_TRAINING
+mise install
+ansible-galaxy collection install -r requirements.yml --no-deps
 dsoxlab run vault-integration-hashicorp
 ```
 
-Le serveur est déclaré dans `runtime.services` du `lab.yaml` : `dsoxlab run` le
-démarre, attend qu'il réponde, y pose `secret/lab82`, et `dsoxlab clean`
-l'arrête. Il écoute sur **8201**, pas sur le 8200 par défaut, pour cohabiter
-avec un autre Vault déjà présent sur le poste.
+`dsoxlab run` démarre le serveur déclaré dans le `lab.yaml` : Vault 2.2.3 en
+mode développement, conteneur `dsoxlab-ansible-training-vault`, jeton root
+`lab82-root`. Il y pose aussi le secret `secret/lab82`, que lira le challenge.
 
-Pour OpenBao, changez l'`image:` du service dans le `lab.yaml`.
+Le serveur répond sur **`http://127.0.0.1:8201`**. La leçon utilise 8200, le
+port par défaut de Vault. Le lab en prend un autre pour ne pas tomber sur le
+Vault d'une autre formation déjà lancé sur ce port.
 
-## ⚙️ Arborescence cible
+Le mode développement garde tout en mémoire, sans TLS, déverrouillé, avec un
+jeton root connu. Il ne sert qu'à apprendre.
 
-```text
-labs/vault/integration-hashicorp/
-├── README.md
-├── lab.yaml                      ← déclare le service Vault (image, port, secrets)
-└── challenge/
-    ├── README.md                 ← contrat du challenge
-    ├── solution.yml              ← à écrire : lookup vault_kv2_get + preuve
-    └── tests/
-        └── test_functional.py    ← tests contre le Vault qui tourne
-```
-
-## 📚 Exercice 1 — Démarrer Vault local
+Exportez l'adresse et le jeton : le client `vault`, comme la lookup Ansible,
+les lisent dans l'environnement.
 
 ```bash
-dsoxlab run vault-integration-hashicorp
+export VAULT_ADDR=http://127.0.0.1:8201
+export VAULT_TOKEN=lab82-root
 ```
 
-Le lab déclare son serveur, dsoxlab l'exécute :
+Pour taper moins, les commandes `vault` passent par un alias vers le
+conteneur :
+
+```bash
+alias vault='docker exec -i dsoxlab-ansible-training-vault vault'
+vault status
+```
+
+`vault status` doit afficher `Sealed  false` et `Version  2.2.3`.
+
+Les exercices utilisent le secret `secret/cours/app`. Le challenge utilise
+`secret/lab82`. Écrivez vos playbooks d'exercice dans
+`labs/vault/integration-hashicorp/challenge/work/`.
+
+## Exercice 1 : écrire un secret et relire une version
+
+Écrivez un secret avec deux clés, `user` et `password` :
+
+```bash
+vault kv put secret/cours/app user=app_cours password=Cours-Vault-2026
+```
+
+La sortie affiche `secret/data/cours/app` et `version 1`. Le chemin que vous
+tapez est `secret/cours/app`, mais l'API range les données sous
+`secret/data/…` : c'est la marque du moteur KV v2.
+
+Changez maintenant le mot de passe avec la même commande et une autre valeur.
+Puis affichez le mot de passe actuel, et celui de la version 1, avec l'option
+`-field=password` de `vault kv get`. Trouvez dans `vault kv get -help`
+l'option qui choisit la version.
+
+<details><summary>Réponse</summary>
+
+```bash
+vault kv get -field=password secret/cours/app
+vault kv get -version=1 -field=password secret/cours/app
+```
+
+KV v2 garde les anciennes versions. `vault kv metadata get secret/cours/app`
+affiche `current_version 2` et l'historique des deux versions.
+
+</details>
+
+## Exercice 2 : lire le secret depuis Ansible
+
+Complétez ce playbook pour qu'il affiche l'utilisateur, la **longueur** du mot
+de passe et le numéro de version, sans jamais afficher le mot de passe.
 
 ```yaml
-services:
-  - name: vault
-    image: hashicorp/vault:1.21
-    ports: ["8201:8200"]          # 8201 côté hôte : le 8200 est souvent pris
-    ready_exec: vault status      # attendre qu'il RÉPONDE, pas que le port ouvre
-    post_start:
-      - vault kv put secret/lab82 db_password=… api_key=…
+---
+- name: Lire un secret du cours dans Vault
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_ssh_private_key_file: null
+    app: "{{ lookup('community.hashi_vault.vault_kv2_get', '???') }}"
+  tasks:
+    - name: Afficher ce qui n'est pas secret
+      ansible.builtin.debug:
+        msg:
+          - "utilisateur : {{ ??? }}"
+          - "longueur du mot de passe : {{ ??? }}"
+          - "version : {{ app.metadata.version }}"
 ```
 
-À l'issue : `http://127.0.0.1:8201`, token `lab82-root`, secrets dans
-`secret/lab82`. Rien à exporter, le playbook a les mêmes valeurs par défaut.
-
-🔍 **Observation** : Vault dev mode = **non sécurisé** (pas de TLS, pas de seal, root token statique). **Strictement** pour développement local. En prod : Vault HA + TLS + auto-unseal.
-
-## 📚 Exercice 2 — Stocker des secrets dans Vault
+`ansible_ssh_private_key_file: null` neutralise la clé SSH de l'inventaire du
+dépôt, que `localhost` ne sait pas résoudre. La lookup trouve l'adresse et le
+jeton dans `VAULT_ADDR` et `VAULT_TOKEN`.
 
 ```bash
-# Le post_start du service a déjà posé secret/lab82
-docker exec dsoxlab-ansible-training-vault vault kv get secret/lab82
-
-# Pour ajouter un secret manuellement :
-docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault \
-  vault kv put secret/lab82-app \
-    db_url=postgres://... \
-    db_password=DemoPass123
+ansible-playbook labs/vault/integration-hashicorp/challenge/work/lire.yml
 ```
 
-🔍 **Observation** : `kv v2` versionne automatiquement les secrets (history, rollback). `kv v1` est le mode legacy (sans versioning).
+<details><summary>Une solution</summary>
 
-## 📚 Exercice 3 — Lookup depuis Ansible
-
-Écrivez le playbook du challenge (cf. [`challenge/README.md`](challenge/README.md)),
-puis :
-
-```bash
-export VAULT_ADDR=http://localhost:8200
-export VAULT_TOKEN=lab82-root
-
-ansible-playbook challenge/solution.yml
+```yaml
+    app: "{{ lookup('community.hashi_vault.vault_kv2_get', 'cours/app') }}"
+  tasks:
+    - name: Afficher ce qui n'est pas secret
+      ansible.builtin.debug:
+        msg:
+          - "utilisateur : {{ app.secret.user }}"
+          - "longueur du mot de passe : {{ app.secret.password | length }}"
+          - "version : {{ app.metadata.version }}"
 ```
 
-Sortie :
+La lookup rend un dictionnaire : les clés du secret sont sous `secret`, les
+informations de version sous `metadata`. Le playbook affiche `version : 2` et
+la longueur du mot de passe que vous avez posé en dernier.
+
+</details>
+
+Le chemin `cours/app` ne contient pas `secret/`. L'option
+`engine_mount_point` dit où est monté le moteur, et elle vaut `secret` par
+défaut. L'écrire quand même rend le playbook lisible, et devient obligatoire
+quand le moteur est monté ailleurs, ce qui est courant en production.
+
+## Exercice 3 : la panne du chemin complet
+
+Un collègue a écrit la lookup avec le chemin qu'il tape dans le terminal :
+
+```yaml
+    app: "{{ lookup('community.hashi_vault.vault_kv2_get', 'secret/cours/app') }}"
+```
+
+Avant de lancer, notez l'URL que la lookup va interroger. Modifiez votre
+playbook, lancez-le, et comparez avec l'URL qui termine le message d'erreur.
+
+<details><summary>Réponse</summary>
 
 ```text
-TASK [debug] **************
-ok: [localhost] =>
-  msg: "DB password length: 14"
-
-PLAY RECAP ****************
-localhost : ok=2 changed=1 unreachable=0 failed=0
+Invalid or missing path ['secret/cours/app'] with secret version 'latest'.
+Check the path or secret version: None, on get
+http://127.0.0.1:8201/v1/secret/data/secret/cours/app
 ```
 
-🔍 **Observation** : le playbook **ne contient aucun secret en clair**. La `lookup` récupère le secret au runtime depuis Vault. Audit logs Vault tracent qui a accédé.
+La lookup ajoute elle-même le point de montage et `data/`. Le chemin donné
+doit partir **du point de montage**, pas de la racine. Remettez `cours/app`.
 
-## 📚 Exercice 4 — Authentification AppRole (production)
+</details>
 
-En prod, **on n'utilise pas le token root**. Pattern recommandé : **AppRole**.
+## Exercice 4 : remplacer le jeton root par AppRole
 
-```bash
-# Activer AppRole
-docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault vault auth enable approle
+Le jeton root peut tout lire et tout modifier. Un pipeline n'a besoin que de
+lire un chemin. **AppRole** donne à une machine deux identifiants :
 
-# Créer une policy "ansible-readonly"
-docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault sh -c '
-  cat << EOF | vault policy write ansible-readonly -
-path "secret/data/lab82" {
+- le `role_id` désigne le rôle, comme un nom d'utilisateur. Seul, il ne permet
+  pas de se connecter ;
+- le `secret_id` tient lieu de mot de passe. Il est sensible, et ici il expire
+  au bout de 15 minutes.
+
+Vault les échange contre un jeton limité par une **politique**.
+
+Créez le fichier `ansible-readonly.hcl` dans `challenge/work/`. La politique
+doit donner le seul droit `read` sur les données de `secret/cours/app`. Pensez
+au `data/` vu à l'exercice 1.
+
+<details><summary>Une solution</summary>
+
+```hcl
+path "secret/data/cours/app" {
   capabilities = ["read"]
 }
-EOF
-'
-
-# Créer un AppRole
-docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault \
-  vault write auth/approle/role/ansible-app \
-    token_policies="ansible-readonly" \
-    token_ttl=1h \
-    token_max_ttl=4h
-
-# Récupérer role_id et secret_id
-ROLE_ID=$(docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault \
-  vault read -field=role_id auth/approle/role/ansible-app/role-id)
-SECRET_ID=$(docker exec -e VAULT_TOKEN=lab82-root dsoxlab-ansible-training-vault \
-  vault write -field=secret_id -f auth/approle/role/ansible-app/secret-id)
-
-echo "role_id=$ROLE_ID, secret_id=$SECRET_ID"
 ```
 
-Le playbook utilise alors `auth_method: approle` :
+</details>
 
-```yaml
-- name: Lookup avec AppRole
-  vars:
-    db_password: "{{ lookup('community.hashi_vault.vault_kv2_get',
-                            'lab82',
-                            engine_mount_point='secret',
-                            url=vault_url,
-                            auth_method='approle',
-                            role_id=role_id,
-                            secret_id=secret_id).secret.db_password }}"
-```
-
-🔍 **Observation** : le `secret_id` peut être **éphémère** (TTL court). Le `role_id` est **publique** (peut être commité). Pattern recommandé en CI/CD.
-
-## 📚 Exercice 5 — Différences HashiCorp Vault vs OpenBao
-
-Lancer le même playbook avec **OpenBao** :
+Chargez la politique, activez AppRole et créez le rôle. Le `-` dit à `vault`
+de lire la politique sur son entrée standard, d'où le `-i` de l'alias :
 
 ```bash
-# Changez l'image du service dans lab.yaml pour openbao/openbao:latest, puis :
-dsoxlab clean vault-integration-hashicorp && dsoxlab run vault-integration-hashicorp
-
-# Le playbook fonctionne IDENTIQUEMENT
-ansible-playbook challenge/solution.yml
+cd labs/vault/integration-hashicorp/challenge/work
+vault policy write ansible-readonly - < ansible-readonly.hcl
+vault auth enable approle
+vault write auth/approle/role/ansible-app \
+  token_policies=ansible-readonly secret_id_ttl=15m token_ttl=1h
 ```
 
-🔍 **Observation** : aucune modification du playbook. **API compatible**. Choisir Vault ou OpenBao selon licensing — pas selon fonctionnalités (95 % identiques).
-
-## 🔍 Observations à noter
-
-- **Idempotence** : un second run de votre solution doit afficher `changed=0`
-  partout dans le `PLAY RECAP`. C'est le signal mécanique d'un playbook
-  conforme aux bonnes pratiques.
-- **FQCN explicite** : préférez toujours `ansible.builtin.<module>` (ou la
-  collection appropriée) plutôt que le nom court — `ansible-lint --profile
-  production` le vérifie.
-- **Convention de ciblage** : ce lab cible db1.lab + un serveur HashiCorp Vault ; pour adapter à un
-  autre groupe, ajustez `hosts:` dans `lab.yml`/`solution.yml` puis relancez.
-- **Reset isolé** : `dsoxlab clean <id-du-lab>` à la racine du lab désinstalle proprement
-  ce que la solution a posé pour pouvoir rejouer le scénario.
-
-## 🤔 Questions de réflexion
-
-1. Pourquoi **Vault > Ansible Vault fichier** en production ?
-
-2. Quelle est la **différence concrète** entre HashiCorp Vault et OpenBao en 2026 ?
-
-3. Pourquoi **AppRole** plutôt que **token root** en CI/CD ? Que se passe-t-il si le token root fuite ?
-
-4. Qu'est-ce qu'un **secret lease** en Vault ? Comment Ansible doit-il gérer les leases ?
-
-## 🚀 Challenge final
-
-Le challenge ([`challenge/README.md`](challenge/README.md)) exige un Vault
-qui tourne : les tests lisent les secrets via l'API et vérifient que la
-preuve déposée par votre playbook y correspond (longueurs exactes, aucun
-secret en clair, idempotence). Sans serveur, ils se mettent en `skip`.
+Placez les deux identifiants dans les variables que lit la collection, sans
+les afficher :
 
 ```bash
-pytest -v challenge/tests/
+export ANSIBLE_HASHI_VAULT_ROLE_ID=$(vault read -field=role_id auth/approle/role/ansible-app/role-id)
+export ANSIBLE_HASHI_VAULT_SECRET_ID=$(vault write -f -field=secret_id auth/approle/role/ansible-app/secret-id)
 ```
 
-## 💡 Pour aller plus loin
+Dans votre playbook de l'exercice 2, ajoutez `auth_method='approle'` à la
+lookup, puis relancez-le depuis ce répertoire avec
+`ansible-playbook lire.yml`. Il doit afficher les mêmes valeurs.
 
-- **Auth Kubernetes** : Vault s'intègre avec les service accounts K8s pour rotation auto.
-- **Auth AWS IAM / Azure AD / GCP** : pas de credentials à stocker.
-- **Dynamic secrets** : Vault génère des credentials DB éphémères (PostgreSQL, MySQL, MongoDB).
-- **Vault + Ansible Tower / AAP** : Vault Credential Type intégré.
-- **Lab 83** : alternative team-friendly avec Passbolt (gestionnaire de mots de passe d'équipe).
+Changez ensuite le chemin pour `lab82`, le secret du challenge. Avant de
+lancer, prédisez le résultat.
 
-## 🔍 Sécurité — bonnes pratiques 2026
+<details><summary>Réponse</summary>
 
-- **Pas de token en clair** dans `playbook.yml` — toujours via env vars (`VAULT_TOKEN`).
-- **AppRole** en CI/CD avec `secret_id` éphémère (renouvelé par job).
-- **TLS mandatory** en production (`https://`, certificat pinné).
-- **Audit log** activé sur tous les Vault prod (`vault audit enable file file_path=...`).
-- **Rotation périodique** des `secret_id` AppRole.
+```text
+Forbidden: Permission Denied to path ['lab82']: 1 error occurred:
+	* permission denied
+, on get http://127.0.0.1:8201/v1/secret/data/lab82
+```
 
-## 🔍 Linter avec `ansible-lint`
+Le jeton obtenu par AppRole ne porte que la politique `ansible-readonly`.
+`VAULT_TOKEN` contient toujours le jeton root, mais `auth_method='approle'`
+fait passer la lookup par AppRole. En intégration continue, le pipeline
+fournit ces deux variables masquées, et ne les passe jamais avec `-e`, qui les
+rendrait visibles dans la liste des processus.
 
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+</details>
+
+Remettez `cours/app` dans votre playbook.
+
+## Nettoyage
 
 ```bash
-ansible-lint labs/vault/integration-hashicorp/lab.yml
-ansible-lint labs/vault/integration-hashicorp/challenge/solution.yml
-ansible-lint --profile production labs/vault/integration-hashicorp/challenge/solution.yml
+unset ANSIBLE_HASHI_VAULT_ROLE_ID ANSIBLE_HASHI_VAULT_SECRET_ID
+unalias vault
+cd $ANSIBLE_TRAINING
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
+Le serveur garde tout en mémoire : `dsoxlab clean vault-integration-hashicorp`
+l'arrête, et le prochain `dsoxlab run` repart d'un serveur vide où seul
+`secret/lab82` est reposé. Gardez-le démarré pour le challenge.
 
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un
-> hook pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+## Questions de réflexion
+
+1. Qu'apporte Vault par rapport à un fichier chiffré par Ansible Vault, quand
+   une personne qui avait accès quitte l'équipe ?
+2. Pourquoi le `secret_id` doit-il expirer vite, alors que le `role_id` peut
+   rester le même ?
+3. Que perd-on si le jeton root d'un vrai serveur fuite ? Et un `secret_id`
+   de 15 minutes ?
+
+## Challenge final
+
+Le challenge ([`challenge/README.fr.md`](challenge/README.fr.md)) fait lire
+`secret/lab82` par un playbook qui n'écrit que la longueur des deux secrets
+dans un fichier protégé. Les tests relisent les secrets dans Vault, comparent
+les longueurs, cherchent une valeur laissée en clair et rejouent le playbook
+sans `VAULT_ADDR` ni `VAULT_TOKEN`.
+
+```bash
+dsoxlab challenge vault-integration-hashicorp
+dsoxlab check vault-integration-hashicorp
+```
+
+## Pour aller plus loin
+
+- **OpenBao** : la leçon montre le même serveur lancé avec l'image OpenBao.
+  Le playbook du challenge marche sans changement.
+- **Journal d'audit** : `vault audit enable file file_path=…` trace chaque
+  lecture. C'est lui qui répond à « qui a lu ce secret ».
+- **Lab 83** : Passbolt, un gestionnaire de mots de passe d'équipe.

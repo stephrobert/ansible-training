@@ -9,7 +9,7 @@ required handing over the vault password. The team's config and the team's
 secrets are living in the same file, and the secret is setting the access rules
 for both.
 
-Your mission, from **control-node.lab**:
+Your mission, from the `labs/vault/playbooks-mixtes/` directory:
 
 1. Split each `group_vars/<group>/` in two: the public configuration in clear
    text, the secrets in a **separate encrypted file** loaded from the same place.
@@ -23,18 +23,39 @@ Your mission, from **control-node.lab**:
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/secrets-vault/playbooks-mixtes/ (in French)
 
-## 🎯 Challenge — Mix `main.yml` (cleartext) + `vault.yml` (encrypted) per group
+## 🎯 Challenge — Mix `main.yml` (clear text) and `vault.yml` (encrypted) per group
 
 ### ✅ Objective
 
-Demonstrate the production pattern: a `group_vars/<grp>/main.yml` with
-**non-sensitive variables in cleartext**, and a `group_vars/<grp>/vault.yml`
-**encrypted** with the passwords / tokens. Both files are
-loaded automatically by Ansible at runtime.
+The `main.yml` files of the `all` and `webservers` groups are provided. From
+`labs/vault/playbooks-mixtes/`, you write:
 
-| Target | Produced file | Expected content |
+1. `inventory/group_vars/all/vault.yml`, with:
+
+   ```yaml
+   vault_backup_key: "bkp-lab80-7Hq2xZ"
+   ```
+
+2. `inventory/group_vars/webservers/vault.yml`, with:
+
+   ```yaml
+   vault_api_token: "tok_lab80_api_93fc"
+   vault_tls_passphrase: "Tls-Lab80-Pass!"
+   ```
+
+3. Both files **encrypted as a whole** with your `.vault_password`
+   (exercise 1 of the course).
+4. `challenge/solution.yml`, a playbook on `webservers` that writes the proof
+   below, without `vars_files`: the `group_vars` bring the values.
+
+| Target | File produced | Expected content |
 | --- | --- | --- |
-| `web1.lab` | `/tmp/lab80-challenge.txt` | `Env: lab80`, `Port: 80`, `Admin token starts: lab80_admi`, `Web secret length: 20` |
+| `web1.lab` | `/tmp/lab80-challenge.txt`, mode `0600` | `Role: web`, `Nginx port: 80`, `Backup key length: 16`, `API token length: 18`, `TLS passphrase length: 15` |
+
+`Role` comes from `service_role` and `Nginx port` from `nginx_port`, both in
+`group_vars/webservers/main.yml`. Read that file: `nginx_port` is built from a
+variable of another group. The proof holds lengths only: no secret, and no part
+of a secret.
 
 ### 🧩 Stuck?
 
@@ -42,21 +63,26 @@ loaded automatically by Ansible at runtime.
 dsoxlab hint vault-playbooks-mixtes
 ```
 
-Hints are progressive and **cost points**: the first one points you in the
-right direction, the last one unblocks you.
+Hints are progressive and **cost points**: the first one points the way, the
+last one unblocks you.
 
 ### 🚀 Launch
 
 ```bash
-ansible-playbook labs/vault/playbooks-mixtes/challenge/solution.yml \
-    --vault-password-file=labs/vault/playbooks-mixtes/.vault_password
+cd $ANSIBLE_TRAINING/labs/vault/playbooks-mixtes
+ansible-playbook -i inventory/hosts.yml --vault-password-file=.vault_password challenge/solution.yml
+ansible-playbook -i inventory/hosts.yml --vault-password-file=.vault_password challenge/solution.yml   # expect changed=0
 ```
 
 ### 🧪 Validation
 
 ```bash
-pytest -v labs/vault/playbooks-mixtes/challenge/tests/
+dsoxlab check vault-playbooks-mixtes
 ```
+
+The tests read the proof on web1.lab, check that it holds no secret, that both
+`vault.yml` files start with `$ANSIBLE_VAULT;`, and that the second run changes
+nothing.
 
 ### 🧹 Reset
 
@@ -64,11 +90,12 @@ pytest -v labs/vault/playbooks-mixtes/challenge/tests/
 dsoxlab clean vault-playbooks-mixtes
 ```
 
+The reset removes the proof from web1.lab. Your files (`.vault_password`, the
+`vault.yml` files, `challenge/solution.yml`) stay: Git ignores them.
+
 ### 💡 Going further
 
-- **Convention**: prefix the vault variables with `vault_` to
-  document their sensitivity.
-- **Two files vs one inline `!vault |` file**: prefer the
-  separation on multi-team projects.
-- **Precedence**: `group_vars/<grp>/*` > `group_vars/all/*`,
-  `webservers` can override a value from `all`.
+- **Two files, or encrypted values inside `main.yml`** (`!vault |`, lab 78):
+  both work, but one `vault.yml` per group keeps `main.yml` fully readable.
+- **Precedence**: `group_vars/webservers/` wins over `group_vars/all/` for the
+  same variable.

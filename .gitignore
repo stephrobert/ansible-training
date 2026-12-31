@@ -311,6 +311,10 @@ labs/pratiques/ansible-pull-gitops/repo-pull/
 labs/vault/dans-roles/roles/secured_app/vars/main.yml
 labs/vault/playbooks-mixtes/inventory/group_vars/all/vault.yml
 labs/vault/playbooks-mixtes/inventory/group_vars/webservers/vault.yml
+# Le cours du même lab fait créer un groupe dbservers et un playbook.yml :
+# travail de l'apprenant, comme ses vault.yml.
+labs/vault/playbooks-mixtes/inventory/group_vars/dbservers/
+labs/vault/playbooks-mixtes/playbook.yml
 labs/**/challenge/vault-secret.yml
 labs/**/challenge/.vault-pass
 labs/**/challenge/.vault_password

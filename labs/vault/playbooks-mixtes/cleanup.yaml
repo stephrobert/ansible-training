@@ -1,13 +1,17 @@
 ---
-# Reset du lab playbooks-mixtes : rejouable, idempotent, jamais en échec.
-# Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
-- name: Cleanup playbooks-mixtes lab (lab_db1)
-  hosts: lab_db1
+# Nettoyage du lab playbooks-mixtes : retire ce que le cours (db1) et le
+# challenge (web1) ont posé sur les machines. Les fichiers créés par
+# l'apprenant dans le dépôt (.vault_password, vault.yml, playbook.yml) sont son
+# travail : le nettoyage n'y touche pas.
+- name: Cleanup playbooks-mixtes lab (web1 et db1)
+  hosts: lab_web1:lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (playbooks-mixtes)
+    - name: Retirer les preuves du cours et du challenge
       ansible.builtin.file:
-        path: "/tmp/lab80-challenge.txt"
-        state: "absent"
-      failed_when: false
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/lab80-challenge.txt
+        - /tmp/playbook-mixte.txt

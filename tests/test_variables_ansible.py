@@ -75,6 +75,13 @@ CONNUES_HORS_CONFIG = {
     "ANSIBLE_VERSIONS",
     "ANSIBLE_VAULT_PASSWORD_FILE_DEV",
     "ANSIBLE_VAULT_PASSWORD_FILE_PROD",
+    # Options role_id et secret_id des plugins de community.hashi_vault, lues
+    # par la collection et non par ansible-core (`ansible-config list -t all`
+    # ne les voit que si la collection est installée). Mesuré le 2026-12-31 :
+    # avec ces deux variables et auth_method='approle', vault_kv2_get
+    # s'authentifie bien par AppRole (vault/integration-hashicorp).
+    "ANSIBLE_HASHI_VAULT_ROLE_ID",
+    "ANSIBLE_HASHI_VAULT_SECRET_ID",
 }
 
 
