@@ -276,7 +276,7 @@ generated: run `python3 scripts/render-readme.py` to refresh it.
 
 <!-- LABS_LIST_START -->
 
-**114 labs** across **24 sections** (source of truth: [`meta.yml`](./meta.yml)).
+**115 labs** across **24 sections** (source of truth: [`meta.yml`](./meta.yml)).
 
 ### Bootstrap
 
@@ -295,9 +295,10 @@ First contact: declarative versus imperative, installation, the CLI, configurati
 
 ### First steps
 
-A first playbook, and first vault secrets.
+A first playbook, a first ansible-lint pass, and first vault secrets.
 
 - [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/): First playbook: serving a web page
+- [`premiers-pas-ansible-lint`](./labs/premiers-pas/ansible-lint/): ansible-lint: fix a playbook before you run it
 - [`premiers-pas-ansible-vault`](./labs/premiers-pas/ansible-vault/): First steps with ansible-vault
 
 ### Write Ansible code
