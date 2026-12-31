@@ -22,131 +22,86 @@ Your mission:
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-firewalld/ (in French)
 
-## 🎯 Challenge — Firewalld for a web stack
+## The challenge
 
-### ✅ Objective
+### Objective
 
-On **web1.lab**, configure **firewalld** to expose a web stack:
+On **web1.lab**, with a playbook written in
+`labs/modules-rhel/firewalld/challenge/solution.yml`:
 
-- **2 predefined services**: `http` (80), `https` (443)
-- **2 custom ports**: `8080/tcp` (dev app), `8443/tcp` (dev app TLS)
+- firewalld is installed, running and enabled at boot;
+- the predefined `http` and `https` services are allowed in the `public`
+  zone;
+- ports `8080/tcp` and `8443/tcp` are open in the same zone;
+- every rule is active right away and still there after a reboot;
+- a second run of the playbook changes nothing.
 
-All the rules must be **persistent** (`permanent: true`) **AND**
-**active immediately** (`immediate: true`).
-
-### 🧩 Why `permanent` AND `immediate`?
-
-| Combination | Effect |
-| --- | --- |
-| `permanent: true` alone | The rule is written into the persistent config, **but not active**. It needs a `firewall-cmd --reload` to apply. |
-| `immediate: true` alone | The rule is active now, **but lost at reboot**. |
-| **Both** | Active now **and** persistent, which is what you want almost always. |
-
-### 🧩 Skeleton
+### Starting point
 
 ```yaml
 ---
 - name: Challenge - firewalld web stack
   hosts: web1.lab
   become: true
-
   tasks:
     - name: Installer firewalld
-      ansible.builtin.dnf:
-        name: ???
-        state: present
+      # to complete
 
     - name: Démarrer et activer firewalld
-      ansible.builtin.systemd_service:
-        name: ???
-        state: ???
-        enabled: ???
+      # to complete
 
-    - name: Autoriser http + https (services prédéfinis)
-      ansible.posix.firewalld:
-        service: ???
-        state: enabled
-        permanent: ???
-        immediate: ???
-        zone: public
-      loop: ???
+    - name: Autoriser les services web
+      # to complete
 
-    - name: Ouvrir les ports custom 8080/tcp + 8443/tcp
-      ansible.posix.firewalld:
-        port: ???
-        state: enabled
-        permanent: ???
-        immediate: ???
-        zone: public
-      loop:
-        - 8080/tcp
-        - 8443/tcp
+    - name: Ouvrir les ports du staging
+      # to complete
 ```
 
-> 💡 **Traps**:
->
-> - **`permanent: true` + `immediate: true`** together: rule
->   persistent across reboot AND active now. **Always** both for
->   a normal lab/prod.
-> - **`permanent` alone**: modifies only the persistent config,
->   not the runtime table. It needs a `firewall-cmd --reload` afterwards.
-> - **`zone:`**: without it, uses the default zone (`public` on AlmaLinux).
->   To compartmentalize, use `internal`, `dmz`, `trusted` depending on the
->   topology.
-> - **`service:` vs `port:`**: prefer `service: http` (more readable,
->   portable) rather than `port: 80/tcp`. The service is defined in
->   `/usr/lib/firewalld/services/`.
+The modules and options are the ones from the course. Read exercises 3 and 4
+again if you are unsure what survives a reboot.
 
-### 🚀 Run
+### Run
 
 ```bash
 ansible-playbook labs/modules-rhel/firewalld/challenge/solution.yml
-ansible web1.lab -b -m ansible.builtin.command -a "firewall-cmd --list-all"
+ansible web1.lab -m ansible.builtin.command -a "firewall-cmd --list-all"
+ansible web1.lab -m ansible.builtin.command -a "firewall-cmd --permanent --list-all"
 ```
 
-🔍 **Manual checks**:
+Both lists must show the same services and the same ports.
+
+### Automated validation
+
+One test **reboots web1** (about 90 s). It is marked `slow`. It is there on
+purpose: only a reboot proves that a rule survives, reading the permanent
+configuration proves nothing about it. While you iterate, you can leave it
+out:
 
 ```bash
-# Runtime (--query-service)
-ansible web1.lab -b -m ansible.builtin.shell -a "firewall-cmd --query-service=http && firewall-cmd --query-service=https"
-# Permanent
-ansible web1.lab -b -m ansible.builtin.shell -a "firewall-cmd --permanent --query-port=8080/tcp && firewall-cmd --permanent --query-port=8443/tcp"
+pytest -m 'not slow' labs/modules-rhel/firewalld/challenge/tests/
 ```
 
-### 🧪 Automated validation
-
-> ⏱️ **One test reboots db1** (about 90 s). It is marked `slow`, and it is
-> there on purpose: persistence after a restart is the trap that fails RHCSA
-> and RHCE candidates, and reading the config file proves nothing about it.
-> While you iterate, you can leave it out:
->
-> ```bash
-> pytest -m 'not slow' labs/modules-rhel/firewalld/challenge/tests/
-> ```
->
-> Run the full suite at least once before considering the challenge done.
+Run the full suite at least once before considering the challenge done:
 
 ```bash
-pytest -v labs/modules-rhel/firewalld/challenge/tests/
+dsoxlab check modules-rhel-firewalld
 ```
 
-### 🧹 Reset
+### Reset
 
 ```bash
 dsoxlab clean modules-rhel-firewalld
 ```
 
-### 💡 Going further
+### Going further
 
-- **Creating a custom zone**: `zone: dmz` accepts an existing zone
-  but does not create it. To create one, use `community.general.firewalld_info`
-  or a `/etc/firewalld/zones/<zone>.xml` file via `template:`.
-- **Rich rules**: `rich_rule:` lets you filter by source IP, do
-  rate-limits, etc.
-- **`source:`**: allow a subnet instead of a service
-  (`source: 10.10.20.0/24`).
-- **Lint**:
+- A zone is created with `ansible.posix.firewalld`, `zone:` and
+  `state: present`, in permanent only, then a reload.
+  `ansible.posix.firewalld_info` only reads the state of zones.
+- `rich_rule:` filters by source address or limits the rate.
+- `source:` puts a subnet in a zone (`source: 10.10.20.0/24`).
+- Lint:
 
-   ```bash
-   ansible-lint labs/modules-rhel/firewalld/challenge/solution.yml
-   ```
+  ```bash
+  ansible-lint labs/modules-rhel/firewalld/challenge/solution.yml
+  ```
