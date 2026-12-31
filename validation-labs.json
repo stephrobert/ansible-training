@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-30 19:31:00",
+  "genere_le": "2026-12-31 03:57:11",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1244,11 +1244,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 96.7,
+      "tests": "8/8",
+      "duree_s": 98.3,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-31"
     },
     "modules-rhel-sysctl": {
       "id": "modules-rhel-sysctl",
