@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-31 21:13:35",
+  "genere_le": "2026-12-31 21:41:04",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1077,10 +1077,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "4/4",
-      "duree_s": 31.8,
+      "duree_s": 33.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2026-12-31"
     },
     "modules-fichiers-file": {
       "id": "modules-fichiers-file",
