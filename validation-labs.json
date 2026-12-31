@@ -1,5 +1,5 @@
 {
-  "genere_le": "2026-12-31 03:57:11",
+  "genere_le": "2026-12-31 10:41:18",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1657,11 +1657,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "4/4",
-      "duree_s": 11.2,
+      "tests": "6/6",
+      "duree_s": 20.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-31"
     },
     "vault-integration-passbolt": {
       "id": "vault-integration-passbolt",
@@ -1693,11 +1693,14 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "5/5",
-      "duree_s": 29.6,
-      "traces": [],
+      "tests": "9/9",
+      "duree_s": 62.2,
+      "traces": [
+        "retiré : labs/vault/playbooks-mixtes/inventory/group_vars/all/vault.yml",
+        "retiré : labs/vault/playbooks-mixtes/inventory/group_vars/webservers/vault.yml"
+      ],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2026-12-31"
     }
   }
 }
