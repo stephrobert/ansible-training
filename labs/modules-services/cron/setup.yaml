@@ -1,15 +1,58 @@
 ---
 # Mise en place du lab cron : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
+#
+# Départ voulu, pour qu'aucun test ne passe avant le travail :
+# - crond arrêté et désactivé (la mission le rend) ;
+# - /etc/cron.d/maintenance-db ne porte qu'un ancien job, « Purge exports »,
+#   que la mission remplace par « Purge des exports » ;
+# - rien du cours : ni la crontab de student, ni /etc/cron.d/cours-releve.
 - name: Setup cron lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (cron)
+    - name: Retirer les jobs du cours dans la crontab de student
+      ansible.builtin.cron:
+        name: "{{ item }}"
+        user: student
+        state: absent
+      loop:
+        - Sauvegarde des notes
+        - Sauvegarde nocturne
+
+    - name: Retirer les fichiers du cours, du challenge et des anciennes versions
       ansible.builtin.file:
-        path: "/etc/cron.d/lab-rhce"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/cron.d/cours-releve
+        - /etc/cron.d/maintenance-db
+        - /etc/cron.d/lab-rhce
+        - /etc/cron.d/monitoring
+
+    - name: Dossier des exports
+      ansible.builtin.file:
+        path: /var/tmp/exports
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Poser l'ancien job de purge
+      ansible.builtin.cron:
+        name: Purge exports
+        minute: "0"
+        hour: "4"
+        job: find /var/tmp/exports -type f -mtime +7 -delete
+        cron_file: maintenance-db
+        user: root
+
+    - name: Arrêter et désactiver crond
+      ansible.builtin.systemd_service:
+        name: crond
+        state: stopped
+        enabled: false
 
 - name: Brief the learner (cron)
   hosts: lab_db1
@@ -18,5 +61,6 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Schedule idempotent cron jobs via a user crontab or /etc/cron.d, with environment variables and clean disabling
+          Give crond back, then rebuild /etc/cron.d/maintenance-db: a MAILTO, two
+          jobs, and no trace of the old purge job
       run_once: true

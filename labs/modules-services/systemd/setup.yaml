@@ -1,25 +1,93 @@
 ---
 # Mise en place du lab systemd : état de départ propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
+#
+# Départ voulu, pour qu'aucun test ne passe avant le travail :
+# - chrony absent (la mission l'installe) ;
+# - lab-marker en version 1, active et activée : la mission la remplace par la
+#   version 2, et c'est tout le piège de l'unité modifiée ;
+# - rpcbind actif et activé (la mission le masque) ;
+# - rien du cours : ni httpd, ni page-etat.
 - name: Setup systemd lab (lab_web1)
   hosts: lab_web1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset state (systemd)
-      ansible.builtin.shell: |
-        systemctl disable --now lab-marker 2>/dev/null; rm -f /etc/systemd/system/lab-marker.service /var/run/lab-marker.flag; systemctl daemon-reload; true
-      changed_when: false
+    - name: Arrêter les unités du cours et du challenge
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - page-etat
+        - lab-marker
       failed_when: false
 
+    - name: Retirer les unités du cours et du challenge
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/page-etat.service
+        - /etc/systemd/system/lab-marker.service
+        - /srv/page-etat
+        - /run/lab-marker.flag
+        - /run/lab-marker-v1.flag
+
+    - name: Démasquer httpd et rpcbind
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        masked: false
+      loop:
+        - httpd
+        - rpcbind.socket
+        - rpcbind
+      failed_when: false
+
+    - name: Retirer httpd, que le cours installe
+      ansible.builtin.dnf:
+        name: httpd
+        state: absent
+        autoremove: true
+
     # La mission commence par INSTALLER chrony puis démarrer chronyd : il ne
-    # doit donc pas être là au départ. AlmaLinux l'installe d'office, et les
-    # deux tests étaient verts avant tout travail. Retirer le paquet arrête
-    # aussi le service. Le cleanup le réinstalle.
+    # doit donc pas être là au départ. AlmaLinux l'installe d'office. Retirer
+    # le paquet arrête aussi le service. Le cleanup le réinstalle.
     - name: Retirer chrony, que la mission doit installer
       ansible.builtin.dnf:
-        name: "chrony"
-        state: "absent"
+        name: chrony
+        state: absent
+
+    - name: Remettre rpcbind en route
+      ansible.builtin.systemd_service:
+        name: rpcbind
+        state: started
+        enabled: true
+
+    - name: Déposer lab-marker en version 1
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/lab-marker.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Lab Marker Service v1
+
+          [Service]
+          Type=oneshot
+          ExecStart=/bin/touch /run/lab-marker-v1.flag
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Démarrer et activer lab-marker version 1
+      ansible.builtin.systemd_service:
+        name: lab-marker
+        state: started
+        enabled: true
+        daemon_reload: true
 
 - name: Brief the learner (systemd)
   hosts: lab_web1
@@ -28,5 +96,6 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Start, enable, reload and mask services, drop a custom unit file with daemon_reload, and notify a service from a handler
+          Install and enable chronyd, replace lab-marker version 1 with version 2 so
+          that version 2 really runs, and mask rpcbind
       run_once: true

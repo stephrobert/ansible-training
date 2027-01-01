@@ -1,352 +1,396 @@
-# Lab 38 — Module `systemd_service:` (gérer les services systemd)
+# Lab : gérer des services avec `systemd_service`
 
-> 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
-> ```
->
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.fr.md#installation) pour les détails).
+> **Lab autonome.** Pré-requis : les 4 VM du lab répondent au ping Ansible
+> (`ansible all -m ansible.builtin.ping`). Sinon, lancez `dsoxlab provision` à
+> la racine du dépôt.
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module systemd_service Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-systemd/)
+[**Module systemd_service Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-systemd/)
 
-Sur les distributions modernes (RHEL 7+, Ubuntu 16.04+), **tous les services**
-sont gérés par **systemd**. Le module `ansible.builtin.systemd_service:`
-(alias `systemd`) est plus puissant que le legacy `service:` :
+`ansible.builtin.systemd_service` pilote systemd. Chaque option répond à une
+question différente :
 
-- **Connaît `daemon_reload:`** (recharger systemd après modif d'un `.service`).
-- **Distingue `state:`** (état immédiat) et **`enabled:`** (au boot) — deux
-  options indépendantes.
-- **Gère les unit files masqués** (`masked: true`).
-- **Sait recharger sans redémarrer** (`state: reloaded`).
+- `state:` décide de l'état **maintenant** : `started`, `stopped`,
+  `restarted`, `reloaded` ;
+- `enabled:` décide du **prochain démarrage** de la machine ;
+- `daemon_reload: true` fait relire à systemd les fichiers d'unité ;
+- `masked: true` interdit tout démarrage du service, même à la main.
 
-C'est le module n°1 pour les opérations services en RHCE 2026.
+`state:` et `enabled:` sont indépendants : l'un ne règle jamais l'autre.
 
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Distinguer** `state:` vs `enabled:` (état actuel vs boot).
-2. **Recharger** un service sans coupure (`reloaded` vs `restarted`).
-3. **Déposer un unit file custom** + `daemon_reload: true`.
-4. **Masquer** un service dangereux (`masked: true`).
-5. **Notifier** un service depuis un handler (pattern reload-on-change).
+1. Démarrer un service et le faire revenir après un redémarrage.
+2. Choisir entre `reloaded` et `restarted`, et savoir quand `reloaded` échoue.
+3. Déposer votre propre fichier d'unité.
+4. Faire tourner la nouvelle version d'une unité modifiée.
+5. Masquer un service, puis le rendre.
 
-## 🔧 Préparation
+## Préparation
+
+`dsoxlab run modules-services-systemd` joue le `setup.yaml` du lab sur
+**web1.lab**. Le cours travaille sur Apache (`httpd`) et sur une petite page
+d'état servie par Python. Le challenge portera sur d'autres services.
+
+Écrivez vos playbooks dans `labs/modules-services/systemd/lab.yml`. Deux
+commandes lisent l'état d'un service :
 
 ```bash
-cd $ANSIBLE_TRAINING
-ansible web1.lab -m ping
-ansible web1.lab -b -m shell -a "rm -f /etc/systemd/system/lab-marker.service /var/run/lab-marker.flag; systemctl daemon-reload"
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl is-active httpd"
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl is-enabled httpd"
 ```
 
-## 📚 Exercice 1 — `state:` vs `enabled:` (deux options indépendantes)
-
-Créez `lab.yml` :
+## Exercice 1 : démarrer ne suffit pas
 
 ```yaml
 ---
-- name: Demo systemd state vs enabled
+- name: Apache sur web1
   hosts: web1.lab
   become: true
   tasks:
-    - name: Installer chrony
+    - name: Paquet httpd
       ansible.builtin.dnf:
-        name: chrony
+        name: httpd
         state: present
 
-    - name: Demarrer MAINTENANT (mais pas au boot)
+    - name: Démarrer httpd
       ansible.builtin.systemd_service:
-        name: chronyd
+        name: httpd
         state: started
-
-    - name: Verifier le statut
-      ansible.builtin.command: systemctl is-active chronyd
-      register: chronyd_active
-      changed_when: false
-
-    - name: Verifier si enabled au boot
-      ansible.builtin.command: systemctl is-enabled chronyd
-      register: chronyd_enabled
-      changed_when: false
-      failed_when: false
-
-    - name: Resume
-      ansible.builtin.debug:
-        msg: |
-          active : {{ chronyd_active.stdout }}
-          enabled : {{ chronyd_enabled.stdout }}
 ```
 
-**Lancez** :
+Jouez le playbook, puis lisez `is-active` et `is-enabled`. Redémarrez ensuite
+web1 et relisez les deux :
 
 ```bash
-ansible-playbook labs/modules-services/systemd/lab.yml
+ansible web1.lab -b -m ansible.builtin.reboot
 ```
 
-🔍 **Observation** : le service est **active** (running maintenant) mais peut être
-**disabled** (pas au boot) selon l'état initial. **`state:`** et **`enabled:`**
-sont **indépendants**.
+Avant de lancer le redémarrage, prédisez : Apache tournera-t-il après ?
 
-**Configuration normale** : les deux ensemble.
+<details><summary>Réponse</summary>
 
-```yaml
-- ansible.builtin.systemd_service:
-    name: chronyd
-    state: started
-    enabled: true
-```
+Avant le redémarrage : `active` et `disabled`. Après : `inactive` et
+`disabled`. `state: started` a lancé Apache, mais rien ne le relance au
+démarrage suivant.
 
-## 📚 Exercice 2 — `reloaded` vs `restarted`
+</details>
 
-```yaml
-- name: Modifier la conf chrony
-  ansible.builtin.lineinfile:
-    path: /etc/chrony.conf
-    regexp: '^server '
-    line: 'server 0.fr.pool.ntp.org iburst'
+Ajoutez `enabled: true` sous `state: started`, jouez deux fois, puis relisez.
 
-- name: Recharger SANS coupure
-  ansible.builtin.systemd_service:
-    name: chronyd
-    state: reloaded
+<details><summary>Réponse</summary>
 
-# Alternative : restarted (avec coupure)
-- name: Redemarrer (coupure breve)
-  ansible.builtin.systemd_service:
-    name: chronyd
-    state: restarted
-```
+Le premier passage répond `changed`, le second `ok`. Apache est `active` et
+`enabled` : il reviendra au prochain démarrage.
 
-| `state:` | Effet | Coupure |
-|---|---|---|
-| `restarted` | `systemctl restart` (stop + start) | Oui — brève (ms à secondes) |
-| `reloaded` | `systemctl reload` (SIGHUP, recharge config) | Non — pas d'arrêt |
+</details>
 
-🔍 **Observation** : préférer **`reloaded`** quand le service le supporte (`nginx`,
-`sshd`, `firewalld`, `chronyd`) : pas de coupure pour les clients connectés.
+## Exercice 2 : recharger ou redémarrer
 
-**`restarted`** reste nécessaire pour :
-
-- Changement d'**unit file** (le binaire ou les arguments changent).
-- Changement majeur que SIGHUP ne couvre pas.
-
-## 📚 Exercice 3 — `daemon_reload:` après nouveau unit file
-
-```yaml
-- name: Deposer un unit file custom
-  ansible.builtin.copy:
-    content: |
-      [Unit]
-      Description=Lab Marker Service
-      After=network.target
-
-      [Service]
-      Type=oneshot
-      ExecStart=/bin/touch /var/run/lab-marker.flag
-      RemainAfterExit=yes
-
-      [Install]
-      WantedBy=multi-user.target
-    dest: /etc/systemd/system/lab-marker.service
-    mode: "0644"
-
-- name: Recharger systemd ET activer le service
-  ansible.builtin.systemd_service:
-    name: lab-marker
-    state: started
-    enabled: true
-    daemon_reload: true
-```
-
-🔍 **Observation** :
-
-- **Sans `daemon_reload: true`**, systemd **ne voit pas** le nouveau unit file →
-  `start` échouerait avec "unit not found".
-- **Avec `daemon_reload: true`**, systemd recharge ses unit files **avant**
-  d'agir sur le service.
-
-**Quand l'utiliser** : **uniquement** quand vous **déposez ou modifiez** un unit
-file. Pas besoin sur un `state: started` d'un service système standard.
-
-**Vérifier le fonctionnement** :
+Certains services savent relire leur configuration sans s'arrêter, d'autres
+non. systemd le dit dans la propriété `CanReload` :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config web1.lab 'systemctl status lab-marker && cat /var/run/lab-marker.flag'
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p CanReload httpd tuned"
 ```
 
-## 📚 Exercice 4 — `masked: true` (interdire le start)
+Remplacez la tâche de démarrage par une tâche qui recharge Apache :
 
 ```yaml
-- name: Masquer rpcbind (durcissement)
-  ansible.builtin.systemd_service:
-    name: rpcbind
-    state: stopped
-    enabled: false
-    masked: true
+    - name: Recharger httpd
+      ansible.builtin.systemd_service:
+        name: httpd
+        state: reloaded
 ```
 
-🔍 **Observation** : **`masked: true`** lie l'unit file à `/dev/null` — toute
-commande `systemctl start rpcbind` échoue silencieusement, **même par un humain**.
-Pattern de **durcissement** absolu pour des services qu'on **interdit**.
-
-**Différence avec `enabled: false`** :
-
-- **`disabled`** = pas au boot, mais `systemctl start` manuel marche.
-- **`masked`** = interdit toute forme de démarrage.
-
-**Pour démasquer** :
-
-```yaml
-- ansible.builtin.systemd_service:
-    name: rpcbind
-    masked: false
-    state: started
-```
-
-## 📚 Exercice 5 — Pattern handler (notification)
-
-```yaml
-- name: Modifier sshd_config
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: '^#?PermitRootLogin'
-    line: 'PermitRootLogin no'
-  notify: Reload sshd
-
-# Plus loin dans le play (handlers section)
-handlers:
-  - name: Reload sshd
-    ansible.builtin.systemd_service:
-      name: sshd
-      state: reloaded
-```
-
-🔍 **Observation** : le handler `Reload sshd` ne tourne que **si la tâche
-`lineinfile:` a notifié** (=changement effectif), et **à la fin du play**.
-
-**Avantages** :
-
-- Pas de reload inutile si rien n'a changé.
-- Reload en **fin de play** : si plusieurs tâches notifient le même handler,
-  il tourne **une seule fois**.
-
-Voir [Lab 06 - Handlers](../../ecrire-code/handlers/) pour les détails.
-
-## 📚 Exercice 6 — Boucle sur plusieurs services
-
-```yaml
-- name: Demarrer la stack monitoring
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    state: started
-    enabled: true
-  loop:
-    - chronyd
-    - sshd
-    - rsyslog
-```
-
-🔍 **Observation** : chaque itération est **une opération systemd indépendante**.
-Pour 50 services, c'est lent — mais c'est rare d'avoir 50 services à démarrer
-en parallèle.
-
-**Pas de bénéfice à mettre `state: [...]`** : `name:` n'accepte qu'un service.
-
-## 📚 Exercice 7 — Le piège : `[Install]` manquant
-
-Si votre unit file custom n'a **pas de section `[Install]`**, `enabled: true`
-**échoue silencieusement** — le service ne sera pas démarré au boot.
-
-```ini
-# ❌ Mauvais : pas de [Install]
-[Unit]
-Description=Mon service
-
-[Service]
-ExecStart=/usr/local/bin/myapp
-
-# ✅ Bon : [Install] avec WantedBy
-[Unit]
-Description=Mon service
-
-[Service]
-ExecStart=/usr/local/bin/myapp
-
-[Install]
-WantedBy=multi-user.target
-```
-
-🔍 **Observation** : sans `[Install]`, `systemctl enable` retourne `Created
-symlink ... → ...` mais **rien n'est créé dans `/etc/systemd/system/multi-user.target.wants/`**.
-Au reboot, le service ne démarre pas.
-
-**Toujours** vérifier qu'un unit file custom a `[Install] WantedBy=...`.
-
-## 🔍 Observations à noter
-
-- **`state:`** = état **immédiat** (started/stopped/restarted/reloaded).
-- **`enabled:`** = démarrage **au boot** (indépendant de `state:`).
-- **`reloaded`** > **`restarted`** quand le service le supporte — pas de coupure.
-- **`daemon_reload: true`** est obligatoire **après** un nouveau unit file.
-- **`masked: true`** = durcissement (interdit tout start, même manuel).
-- **Section `[Install]`** dans l'unit file est obligatoire pour `enabled: true`.
-
-## 🤔 Questions de réflexion
-
-1. Vous modifiez `nginx.conf` via `template:`. Quelle option du module
-   `systemd_service:` (avec `notify:` du `template:`) garantit zéro coupure pour
-   les clients ?
-
-2. Quelle est la différence entre `disabled` et `masked` au point de vue
-   **opérateur humain** sur un serveur ? (indice : un opérateur peut-il toujours
-   `systemctl start` ?)
-
-3. Vous voulez créer 5 services personnalisés à partir d'un même template d'unit
-   file. Quel pattern (combinaison `template`, `loop:`, `daemon_reload:`) ?
-
-## 🚀 Challenge final
-
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
-
-## 💡 Pour aller plus loin
-
-- **`force: true`** : force l'action même si elle semble idempotente. Utile pour
-  un `restarted` après détection externe d'un état dégradé.
-- **Module `service:` (legacy)** : alternative pré-systemd, encore disponible.
-  Utile uniquement sur des distros sans systemd (très rare aujourd'hui).
-- **`scope: user`** : gérer les services **utilisateur** (`systemctl --user`).
-  Avancé, peu utilisé en RHCE.
-- **Pattern `socket activation`** : déposer un `.socket` + `.service` pour
-  démarrer le service à la demande (pas en permanence).
-- **Lab 39 (`cron:`)** : pour des **tâches planifiées** plutôt que des services
-  long-living.
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Notez le PID d'Apache, jouez deux fois, puis relisez-le :
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p MainPID httpd"
+```
+
+<details><summary>Réponse</summary>
+
+`CanReload=yes` pour httpd, `CanReload=no` pour tuned. Le PID ne change pas :
+Apache a relu sa configuration sans s'arrêter. Les deux passages répondent
+`changed` : un rechargement est une action, pas un état, donc il n'est pas
+idempotent.
+
+</details>
+
+Mettez maintenant `name: tuned` dans la même tâche et jouez. Puis remettez
+`httpd` avec `state: restarted`, et relisez le PID.
+
+<details><summary>Réponse</summary>
+
+Sur tuned, la tâche échoue :
+`Unable to reload service tuned: Failed to reload tuned.service: Job type reload is not applicable for unit tuned.service.`
+Un service dont `CanReload` vaut `no` ne se recharge pas. Avec `restarted`,
+Apache a un nouveau PID : il a été arrêté puis relancé. `restarted` répond lui
+aussi `changed` à chaque passage. C'est pourquoi ces deux états vivent dans des
+handlers, pas dans des tâches.
+
+</details>
+
+## Exercice 3 : votre propre unité
+
+Une unité se dépose comme n'importe quel fichier. Celle-ci sert un dossier en
+HTTP sur le port 8090, pour la machine seule :
+
+```yaml
+---
+- name: Page d'état
+  hosts: web1.lab
+  become: true
+  tasks:
+    - name: Dossier servi
+      ansible.builtin.file:
+        path: /srv/page-etat
+        state: directory
+        mode: "0755"
+
+    - name: Unité page-etat
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/page-etat.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Page d'état interne
+
+          [Service]
+          ExecStart=/usr/bin/python3 -m http.server 8090 --bind 127.0.0.1 --directory /srv/page-etat
+          DynamicUser=yes
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Démarrer et activer page-etat
+      ansible.builtin.systemd_service:
+        name: page-etat
+        state: started
+        enabled: true
+```
+
+Jouez deux fois, puis lisez les ports ouverts :
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "ss -ltn"
+```
+
+<details><summary>Réponse</summary>
+
+Le premier passage répond `changed=3`, le second `changed=0`. La page écoute
+sur `127.0.0.1:8090`. Une unité toute neuve est trouvée sans `daemon_reload` :
+systemd la charge quand on la demande.
+
+</details>
+
+Changez le port en `8091` dans le fichier d'unité, puis jouez. Lisez les
+ports, et ce que systemd sait du fichier :
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p NeedDaemonReload page-etat"
+```
+
+<details><summary>Réponse</summary>
+
+La copie répond `changed`, mais la page écoute toujours sur 8090.
+`NeedDaemonReload=yes` : le fichier a changé sur le disque, et systemd garde
+l'ancienne version en mémoire.
+
+</details>
+
+Ajoutez `daemon_reload: true` à la tâche de démarrage, puis jouez encore.
+
+<details><summary>Réponse</summary>
+
+Le passage répond `changed=0`, `NeedDaemonReload` passe à `no`, et la page
+écoute **toujours** sur 8090. systemd a relu le fichier, mais le processus en
+marche garde l'ancienne commande. `state: started` ne fait rien sur un service
+déjà démarré. Il faut le redémarrer.
+
+</details>
+
+## Exercice 4 : relancer seulement quand le fichier change
+
+Le redémarrage ne doit avoir lieu que si le fichier d'unité a changé. C'est le
+rôle d'un handler. Ajoutez `notify:` à la tâche de copie, retirez
+`daemon_reload` de la tâche de démarrage, et ajoutez le handler à la fin du
+play :
+
+```yaml
+      notify: Relancer page-etat
+
+  handlers:
+    - name: Relancer page-etat
+      ansible.builtin.systemd_service:
+        name: page-etat
+        state: restarted
+        daemon_reload: true
+```
+
+Passez le port à `8092`, puis jouez deux fois.
+
+<details><summary>Réponse</summary>
+
+Au premier passage, la copie répond `changed` et le handler tourne : la page
+écoute sur 8092. Au second passage, rien ne change et le handler ne tourne
+pas : `changed=0`. Le handler fait les deux gestes dans l'ordre : relire le
+fichier, puis relancer le service.
+
+</details>
+
+## Exercice 5 : interdire un service
+
+`enabled: false` retire le démarrage automatique, mais n'empêche personne de
+lancer le service. Masquer va plus loin :
+
+```yaml
+---
+- name: Interdire Apache
+  hosts: web1.lab
+  become: true
+  tasks:
+    - name: Arrêter et masquer httpd
+      ansible.builtin.systemd_service:
+        name: httpd
+        state: stopped
+        masked: true
+```
+
+Jouez deux fois, lisez `is-enabled`, puis essayez de lancer Apache à la main :
+
+```bash
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl start httpd"
+```
+
+<details><summary>Réponse</summary>
+
+`changed` puis `ok`. `is-enabled` répond `masked`, et le démarrage manuel est
+refusé : `Failed to start httpd.service: Unit httpd.service is masked.`
+
+</details>
+
+Rendez Apache avec `masked: false` et `state: started`, puis relisez
+`is-enabled`. Prédisez d'abord : sera-t-il `enabled` ou `disabled` ?
+
+<details><summary>Réponse</summary>
+
+`enabled`. Masquer n'a pas retiré l'activation posée à l'exercice 1 : une fois
+démasqué, Apache retrouve l'état d'avant.
+
+</details>
+
+## Exercice 6 : retirer une unité
+
+```yaml
+---
+- name: Nettoyer
+  hosts: web1.lab
+  become: true
+  tasks:
+    - name: Arrêter et désactiver page-etat
+      ansible.builtin.systemd_service:
+        name: page-etat
+        state: stopped
+        enabled: false
+
+    - name: Retirer l'unité
+      ansible.builtin.file:
+        path: /etc/systemd/system/page-etat.service
+        state: absent
+
+    - name: Faire relire les unités à systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Arrêter et désactiver httpd
+      ansible.builtin.systemd_service:
+        name: httpd
+        state: stopped
+        enabled: false
+```
+
+Jouez une fois, puis une seconde fois.
+
+<details><summary>Réponse</summary>
+
+Le premier passage réussit. Le second échoue sur la première tâche :
+`Could not find the requested service page-etat: host`. On ne peut pas arrêter
+une unité qui n'existe plus. Ce playbook se joue une fois ; pour le rendre
+rejouable, il faudrait vérifier d'abord que l'unité existe.
+
+</details>
+
+## Nettoyage
+
+```bash
+dsoxlab clean modules-services-systemd
+```
+
+Le nettoyage retire les unités du cours et du challenge, démasque les services,
+désinstalle Apache, puis rend chronyd et rpcbind démarrés et activés.
+
+## À retenir
+
+- `state: started` agit maintenant, `enabled: true` agit au prochain
+  démarrage. Il faut souvent les deux.
+- `reloaded` exige un service qui sait recharger (`CanReload=yes`). Sinon, la
+  tâche échoue.
+- `reloaded` et `restarted` répondent `changed` à chaque passage : on les met
+  dans des handlers.
+- Après la modification d'un fichier d'unité, `daemon_reload: true` fait relire
+  le fichier, et seul un redémarrage fait tourner la nouvelle version.
+- `masked: true` interdit même le démarrage manuel. Démasquer rend l'état
+  d'avant.
+
+## Questions de réflexion
+
+1. Un handler fait `state: restarted` sans `daemon_reload: true`, après la
+   modification d'un fichier d'unité. Que tourne-t-il après le redémarrage ?
+2. Vous modifiez la configuration d'Apache avec `template:`. Pourquoi le
+   handler peut-il utiliser `reloaded` pour Apache, et pas pour tuned ?
+
+<details><summary>Réponses</summary>
+
+1. L'ancienne version. systemd relance le service avec ce qu'il a en mémoire,
+   et `NeedDaemonReload` reste à `yes`. Il faut `daemon_reload: true` dans le
+   même handler.
+2. Apache déclare une commande de rechargement (`CanReload=yes`) : il relit sa
+   configuration sans couper les connexions. tuned n'en déclare pas, et la
+   tâche échoue. Pour lui, il faut `restarted`.
+
+</details>
+
+## Challenge final
+
+```bash
+dsoxlab challenge modules-services-systemd
+```
+
+Le challenge demande d'écrire `challenge/solution.yml` à partir d'un fichier
+vide, sur d'autres services. Validation :
+
+```bash
+pytest -v labs/modules-services/systemd/challenge/tests/
+```
+
+## Pour aller plus loin
+
+- Une unité sans section `[Install]` est `static` : `enabled: true` répond `ok`
+  sans rien activer, et `systemctl enable` n'affiche qu'un avertissement. Elle
+  ne démarre alors qu'à la demande d'une autre unité.
+- `scope: user` pilote les services d'un utilisateur (`systemctl --user`).
+
+## Linter avec `ansible-lint`
+
+```bash
 ansible-lint labs/modules-services/systemd/lab.yml
-
-# Lint de votre solution challenge
-ansible-lint labs/modules-services/systemd/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
 ansible-lint --profile production labs/modules-services/systemd/challenge/solution.yml
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+Si `ansible-lint` répond `Passed: 0 failure(s), 0 warning(s)`, le fichier
+respecte les règles du profil choisi.

@@ -1,130 +1,86 @@
-# Planifier la sauvegarde et le nettoyage qui n'ont jamais tourné
+# Remettre en ordre la maintenance planifiée de db1
 
 ## La situation
 
-La partition `/tmp` de **db1.lab** a saturé dimanche et a emporté la base avec
-elle, tandis que la sauvegarde horaire que tout le monde croyait active ne
-figurait dans la crontab de personne. Les deux jobs doivent être planifiés, et
-surtout **auditables** : l'administrateur précédent éditait une crontab
-partagée à la main, et personne ne sait aujourd'hui qui a ajouté quoi. Vous
-passez à un fichier dédié et versionné, déployé depuis **control-node.lab**, et
-les échecs doivent atteindre un humain.
+Les exports nocturnes de **db1.lab** remplissent `/var/tmp/exports`, et personne
+n'a été prévenu quand le disque a frôlé la saturation. L'enquête a trouvé deux
+causes. `crond` a été arrêté lors d'une intervention, et jamais relancé.
+L'ancien job de purge s'appelait « Purge exports » ; l'équipe DBA veut
+désormais le nom « Purge des exports », et une purge à 3 h 30.
 
-Votre mission :
+Votre mission, depuis **control-node.lab** :
 
-1. Provisionner un **fichier qui vous appartient dans `/etc/cron.d/`** sur
-   **db1.lab**, plutôt que de patcher la crontab partagée, pour qu'un rôle
-   possède sa planification.
-2. Poser l'**adresse de notification** en tête de ce fichier, pour qu'un job en
-   échec écrive à quelqu'un au lieu de mourir en silence.
-3. Planifier les deux jobs en root : la **sauvegarde horaire** et le
-   **nettoyage quotidien à 3 h** des fichiers de `/tmp` vieux de plus d'une
-   semaine.
-4. Garantir l'**idempotence** : rejouer le playbook ne doit pas empiler une
-   seconde copie de chaque job.
+1. Rendre `crond`, maintenant et au prochain démarrage.
+2. Réécrire le fichier `/etc/cron.d/maintenance-db` avec un destinataire pour
+   les messages, la purge sous son nouveau nom, et un relevé d'espace disque.
+3. Ne laisser **aucune trace** de l'ancien job : deux purges qui tournent, c'est
+   une de trop.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-cron/
 
-## 🎯 Challenge — Module `cron:` (2 jobs via `cron_file:`)
+## Challenge : un fichier de maintenance propre
 
-### ✅ Objectif
+### Énoncé
 
-Sur **db1.lab**, créer un fichier dédié **`/etc/cron.d/lab-rhce`** qui
-contient :
-
-- Une variable d'environnement `MAILTO=admin@lab.local`
-- **Job 1** : `Backup horaire` à `0 * * * *` (minute 0 de chaque heure),
-  exécute `/usr/local/bin/backup.sh` en tant que `root`.
-- **Job 2** : `Cleanup quotidien` à `0 3 * * *` (3h du matin),
-  exécute `/usr/bin/find /tmp -mtime +7 -delete` en tant que `root`.
-
-> 💡 **Pourquoi `cron_file:` plutôt que la crontab utilisateur ?**
-> `/etc/cron.d/<fichier>` est versionné via Ansible, lisible directement,
-> et permet de poser une **configuration packageable** (un rôle pose son
-> fichier dédié, c'est plus propre que de patcher une crontab partagée).
-
-### 🧩 Pattern `cron_file:`
-
-Avec `cron_file: lab-rhce`, **chaque appel** à `ansible.builtin.cron`
-écrit/modifie une ligne dans `/etc/cron.d/lab-rhce`. Pour
-qu'Ansible reconnaisse une ligne déjà posée et ne duplique pas, il utilise
-le `name:` (qui devient un commentaire `#Ansible: <name>` dans le fichier).
-
-> ⚠️ **`name:`** est **obligatoire** quand vous utilisez `cron_file:` —
-> c'est l'identifiant d'idempotence.
-
-### 🧩 Squelette
-
-```yaml
----
-- name: Challenge - cron via fichier dédié
-  hosts: db1.lab
-  become: true
-
-  tasks:
-    - name: Variable d'environnement MAILTO
-      ansible.builtin.cron:
-        name: ???
-        env: ???
-        value: ???
-        cron_file: ???
-        user: root
-
-    - name: Job backup horaire
-      ansible.builtin.cron:
-        name: ???
-        minute: ???
-        # hour: par défaut "*"
-        job: ???
-        cron_file: ???
-        user: root
-
-    - name: Job cleanup quotidien
-      ansible.builtin.cron:
-        name: ???
-        minute: ???
-        hour: ???
-        job: ???
-        cron_file: ???
-        user: root
-```
-
-> 💡 **Pièges** :
->
-> - **`name:`** est le **marqueur d'idempotence** (commentaire `#Ansible:
->   <name>` dans le crontab). Sans, chaque run ajoute une nouvelle entrée.
-> - **`cron_file:`** crée `/etc/cron.d/<file>` (system-wide). Sans,
->   modifie le crontab user (`/var/spool/cron/<user>`).
-> - **`user:`** : pour `cron_file:`, c'est l'user qui exécute la tâche
->   (champ entre minute et commande). Pour crontab user, c'est le crontab
->   ciblé.
-> - **`@reboot`** comme `special_time:` : `special_time: reboot`,
->   `daily`, `weekly`, etc. Évite l'écriture manuelle de
->   `0 0 * * 0`.
-
-### 🚀 Lancement
-
-```bash
-ansible-playbook labs/modules-services/cron/challenge/solution.yml
-ansible db1.lab -m ansible.builtin.command -a "cat /etc/cron.d/lab-rhce"
-```
-
-🔍 Sortie attendue (extrait) :
+Sur **db1.lab**, au départ : `crond` est arrêté et désactivé, et
+`/etc/cron.d/maintenance-db` ne porte que l'ancien job :
 
 ```text
-#Ansible: MAILTO
-MAILTO=admin@lab.local
-#Ansible: Backup horaire
-0 * * * * root /usr/local/bin/backup.sh
-#Ansible: Cleanup quotidien
-0 3 * * * root /usr/bin/find /tmp -mtime +7 -delete
+#Ansible: Purge exports
+0 4 * * * root find /var/tmp/exports -type f -mtime +7 -delete
 ```
+
+Écrivez `challenge/solution.yml`, qui amène la machine dans cet état :
+
+1. `crond` est démarré, et activé au démarrage.
+2. `/etc/cron.d/maintenance-db` porte la variable
+   `MAILTO="dba@example.com"`.
+3. Un job nommé **`Purge des exports`** lance, en `root`, chaque nuit à
+   **3 h 30** :
+
+   ```text
+   find /var/tmp/exports -type f -mtime +7 -delete
+   ```
+
+4. Un job nommé **`Releve disque`** lance, en `root`, **toutes les 15
+   minutes** : `/usr/bin/df -h /var`.
+5. Le fichier ne contient plus ni le marqueur `#Ansible: Purge exports`, ni
+   une seconde ligne de purge.
+6. Un second passage du playbook répond `changed: 0`.
+
+> 🎯 **Pas de squelette ici, volontairement.** Vous partez d'un fichier vide.
+> Le cours a fait les mêmes gestes sur la crontab de `student` et sur le
+> fichier `cours-releve` : ici, c'est à vous de les écrire.
+
+### Critères de réussite
+
+- `systemctl is-active crond` et `systemctl is-enabled crond` répondent
+  `active` et `enabled`.
+- `cat /etc/cron.d/maintenance-db` montre la variable, et les deux jobs avec
+  leurs marqueurs :
+
+  ```text
+  30 3 * * * root find /var/tmp/exports -type f -mtime +7 -delete
+  */15 * * * * root /usr/bin/df -h /var
+  ```
+
+- Une seule ligne lance la purge.
+- Le second passage répond `changed: 0`.
+
+### 🧩 Bloqué ?
+
+```bash
+dsoxlab hint modules-services-cron
+```
+
+Les indices sont progressifs et **coûtent des points** : le premier oriente, le
+dernier débloque.
 
 ### 🧪 Validation automatisée
 
 ```bash
-pytest -v labs/modules-services/cron/challenge/tests/
+dsoxlab check modules-services-cron
 ```
 
 ### 🧹 Reset
@@ -133,16 +89,11 @@ pytest -v labs/modules-services/cron/challenge/tests/
 dsoxlab clean modules-services-cron
 ```
 
+Le nettoyage retire `/etc/cron.d/maintenance-db` et `/var/tmp/exports`, puis
+rend `crond` démarré et activé.
+
 ### 💡 Pour aller plus loin
 
-- **Crontab utilisateur** : sans `cron_file:`, `cron:` modifie la crontab de
-  l'utilisateur cible (`crontab -e`). Plus standard mais moins versionnable.
-- **`special_time:`** : raccourci pour `@reboot`, `@hourly`, `@daily`,
-  `@weekly`, `@monthly`.
-- **`disabled: true`** : commente la ligne (au lieu de la supprimer). Permet
-  de désactiver temporairement un job sans perdre sa définition.
-- **Lint** :
-
-   ```bash
-   ansible-lint labs/modules-services/cron/challenge/solution.yml
-   ```
+`-type f` limite la purge aux fichiers ordinaires. Sans lui, `find … -delete`
+lancé en `root` retire aussi les dossiers vides, les liens et les sockets de
+plus de sept jours.

@@ -14,7 +14,7 @@
 
 ## 🧠 Recap
 
-🔗 [**Ansible group module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-group/) (in French)
+🔗 [**Ansible group module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-user/) (in French)
 
 `ansible.builtin.group:` manages **Linux groups**: creation, deletion, forcing
 the GID. Companion module of [`user:`](../user/): you

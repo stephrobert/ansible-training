@@ -1,28 +1,65 @@
 ---
 # Reset du lab systemd : rejouable, idempotent, jamais en échec.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
+# Retire ce que le cours et le challenge posent, et rend chronyd et rpcbind.
 - name: Cleanup systemd lab (lab_web1)
   hosts: lab_web1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset state (systemd)
-      ansible.builtin.shell: |
-        systemctl disable --now lab-marker 2>/dev/null; rm -f /etc/systemd/system/lab-marker.service /var/run/lab-marker.flag; systemctl daemon-reload; true
-      changed_when: false
+    - name: Arrêter les unités du cours et du challenge
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - page-etat
+        - lab-marker
       failed_when: false
+
+    - name: Retirer les unités du cours et du challenge
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/page-etat.service
+        - /etc/systemd/system/lab-marker.service
+        - /srv/page-etat
+        - /run/lab-marker.flag
+        - /run/lab-marker-v1.flag
+
+    - name: Faire relire les unités à systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Démasquer httpd et rpcbind
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        masked: false
+      loop:
+        - httpd
+        - rpcbind.socket
+        - rpcbind
+      failed_when: false
+
+    - name: Retirer httpd, que le cours installe
+      ansible.builtin.dnf:
+        name: httpd
+        state: absent
+        autoremove: true
 
     # Le setup retire chrony. Les autres labs supposent l'horloge synchronisée
     # par chronyd, comme sur une AlmaLinux installée : on le rend.
     - name: Réinstaller chrony
       ansible.builtin.dnf:
-        name: "chrony"
-        state: "present"
-      failed_when: false
+        name: chrony
+        state: present
 
-    - name: Redémarrer et activer chronyd
+    - name: Rendre chronyd et rpcbind, démarrés et activés
       ansible.builtin.systemd_service:
-        name: "chronyd"
-        state: "started"
+        name: "{{ item }}"
+        state: started
         enabled: true
-      failed_when: false
+      loop:
+        - chronyd
+        - rpcbind

@@ -1,344 +1,370 @@
-# Lab 39 — Module `cron:` (planifier des jobs idempotents)
+# Lab : planifier des jobs avec le module `cron`
 
-> 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
-> Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
-> lab doivent répondre au ping Ansible.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" attendus
-> ```
->
-> Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
-> [README racine](../../../README.fr.md#installation) pour les détails).
+> **Lab autonome.** Pré-requis : les 4 VM du lab répondent au ping Ansible
+> (`ansible all -m ansible.builtin.ping`). Sinon, lancez `dsoxlab provision` à
+> la racine du dépôt.
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module cron Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-cron/)
+[**Module cron Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-cron/)
 
-`ansible.builtin.cron:` gère les **jobs cron** avec **idempotence garantie via le
-`name:`**. Chaque job est identifié par son **nom unique** que Ansible inscrit en
-commentaire (`#Ansible: <name>`) au-dessus de la ligne du job. À chaque run, le
-job est **mis à jour** au lieu d'être empilé.
+`ansible.builtin.cron` écrit une ligne de crontab. La syntaxe des cinq champs
+(minute, heure, jour, mois, jour de semaine) est expliquée dans la leçon Linux
+[cron](https://www.stephane-robert.info/docs/admin-serveurs/linux/exploiter/planification/cron/).
 
-Le module sait gérer :
+Le module range la ligne à deux endroits possibles :
 
-- la **crontab utilisateur** (`crontab -l`) — défaut.
-- les fichiers **`/etc/cron.d/*`** via `cron_file:` — préférable pour la
-  traçabilité.
-- les **variables d'environnement** (`MAILTO`, `PATH`) au-dessus des jobs (`env: true`).
-- la **désactivation** sans suppression (`disabled: true`).
+- la crontab d'un compte, par défaut, avec `user:` pour choisir le compte ;
+- un fichier de `/etc/cron.d/`, avec `cron_file:`. Chaque ligne y porte le
+  compte qui lance le job.
 
-## 🎯 Objectifs
+Au-dessus de chaque job, le module écrit un marqueur `#Ansible: <name>`. C'est
+par ce marqueur qu'il retrouve sa ligne au passage suivant.
+
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Comprendre** le mécanisme du `name:` et le marker `#Ansible:`.
-2. **Choisir** entre crontab user et `/etc/cron.d/` (et pourquoi le second est
-   préférable).
-3. **Définir** des variables d'environnement (`MAILTO`, `PATH`) avec `env: true`.
-4. **Désactiver** un job sans le supprimer (`disabled: true`).
-5. **Utiliser** les raccourcis `special_time:` (`hourly`, `daily`, etc.).
+1. Planifier un job dans la crontab d'un compte, et lire la ligne écrite.
+2. Écrire un horaire complet, sans oublier la minute.
+3. Renommer un job sans laisser de doublon.
+4. Écrire un fichier dans `/etc/cron.d/`, avec une variable `MAILTO`.
+5. Suspendre, réactiver et retirer un job.
 
-## 🔧 Préparation
+## Préparation
 
-```bash
-cd $ANSIBLE_TRAINING
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /etc/cron.d/lab-rhce; crontab -u root -r 2>/dev/null; true"
-```
+`dsoxlab run modules-services-cron` joue le `setup.yaml` du lab sur **db1.lab**.
+Le cours travaille dans la crontab du compte `student` et dans le fichier
+`/etc/cron.d/cours-releve`. Le challenge portera sur un autre fichier.
 
-## 📚 Exercice 1 — Job dans la crontab user
-
-Créez `lab.yml` :
+Le setup arrête `crond`, pour le challenge. Pour que les jobs du cours partent
+vraiment, rendez-le avec la tâche vue dans le lab `systemd` :
 
 ```yaml
 ---
-- name: Demo cron crontab user
+- name: crond sur db1
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Backup quotidien dans la crontab de root
+    - name: crond démarré et activé
+      ansible.builtin.systemd_service:
+        name: crond
+        state: started
+        enabled: true
+```
+
+Écrivez vos playbooks dans `labs/modules-services/cron/lab.yml`. Cette commande
+lit la crontab de `student` :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "crontab -l -u student"
+```
+
+## Exercice 1 : un premier job
+
+Le job écrit une ligne dans le journal système, avec `logger` :
+
+```yaml
+---
+- name: Sauvegarde
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Sauvegarder les notes
       ansible.builtin.cron:
-        name: "Backup base de donnees"
+        name: Sauvegarde des notes
         minute: "0"
         hour: "2"
-        job: "/usr/local/bin/backup-db.sh > /var/log/backup.log 2>&1"
+        job: /usr/bin/logger -t notes sauvegarde
+        user: student
 ```
 
-**Lancez** :
+Jouez d'abord avec `--check --diff`, puis pour de vrai, deux fois. Lisez la
+crontab après chaque passage.
 
-```bash
-ansible-playbook labs/modules-services/cron/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo crontab -l'
-```
+<details><summary>Réponse</summary>
 
-🔍 **Observation** : la crontab de root contient :
+`--check --diff` montre les deux lignes qui seraient ajoutées, sans rien
+écrire : la crontab reste vide. Le vrai passage écrit :
 
 ```text
-#Ansible: Backup base de donnees
-0 2 * * * /usr/local/bin/backup-db.sh > /var/log/backup.log 2>&1
+#Ansible: Sauvegarde des notes
+0 2 * * * /usr/bin/logger -t notes sauvegarde
 ```
 
-**Le commentaire `#Ansible: ...`** est le **marker d'idempotence** : Ansible
-cherche cette ligne au prochain run pour identifier le job et le remplacer.
+Le second passage répond `ok` : le module a retrouvé son marqueur, et la ligne
+dessous est déjà la bonne.
 
-**Re-lancer** : `changed=0` (déjà au bon état).
+</details>
 
-## 📚 Exercice 2 — Pattern `/etc/cron.d/<file>` (préférable)
+La tâche porte deux `name`. Celui de la tâche s'affiche à l'écran. Celui du
+module s'écrit sur la machine : c'est lui, le marqueur.
 
-```yaml
-- name: Healthcheck dans /etc/cron.d/
-  ansible.builtin.cron:
-    name: "Healthcheck monitoring"
-    minute: "*/5"
-    job: "/usr/local/bin/healthcheck.sh"
-    cron_file: monitoring
-    user: root
-```
+## Exercice 2 : l'heure sans la minute
 
-**Vérifiez** :
+On veut passer la sauvegarde à 3 h. Retirez la ligne `minute: "0"` et mettez
+`hour: "3"`. Avant de jouer, prédisez la ligne écrite.
 
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/cron.d/monitoring'
-```
-
-🔍 **Observation** : le fichier `/etc/cron.d/monitoring` est créé. Différences
-importantes avec la crontab user :
-
-| Caractéristique | crontab user | `/etc/cron.d/<file>` |
-|---|---|---|
-| Visibilité | `crontab -l -u root` (caché) | `ls /etc/cron.d/` (visible) |
-| Versioning git | Non (état système) | Oui (fichier dans `/etc/`) |
-| Spécifie `user:` par ligne | Non (toute la crontab d'un user) | Oui (chaque ligne a un user) |
-| Modularité | Tous les jobs dans 1 file | 1 fichier par module/rôle |
-
-**Recommandation** : préférer **`cron_file:`** pour la **traçabilité** et la
-**modularité**.
-
-## 📚 Exercice 3 — Variables d'environnement (`env: true`)
-
-```yaml
-- name: Definir MAILTO pour les jobs lab
-  ansible.builtin.cron:
-    name: MAILTO
-    env: true
-    value: admin@lab.local
-    cron_file: lab-rhce
-    user: root
-
-- name: Definir PATH custom (binaires myapp)
-  ansible.builtin.cron:
-    name: PATH
-    env: true
-    value: /opt/myapp/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
-    cron_file: lab-rhce
-    user: root
-
-- name: Job qui utilise les vars
-  ansible.builtin.cron:
-    name: "Backup horaire"
-    minute: "0"
-    job: "myapp-backup.sh"  # Resolu via PATH
-    cron_file: lab-rhce
-    user: root
-```
-
-🔍 **Observation** :
-
-- **`env: true`** change la sémantique : `name:` devient le **nom de la variable**,
-  `value:` est sa **valeur**.
-- **Variables utiles** : `MAILTO`, `PATH`, `SHELL`.
-
-**Vérifiez le fichier généré** :
-
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/cron.d/lab-rhce'
-```
+<details><summary>Réponse</summary>
 
 ```text
-#Ansible: MAILTO
-MAILTO="admin@lab.local"
-#Ansible: PATH
-PATH="/opt/myapp/bin:/usr/local/sbin:..."
-#Ansible: Backup horaire
-0 * * * * root myapp-backup.sh
+#Ansible: Sauvegarde des notes
+* 3 * * * /usr/bin/logger -t notes sauvegarde
 ```
 
-**`PATH`** est crucial — par défaut, le `PATH` de cron est **très restrictif**
-(`/usr/bin:/bin`). Si votre script est dans `/opt/myapp/bin/`, il ne sera **pas
-trouvé** sans ce `PATH:` override.
+`minute` vaut `*` par défaut : le job part chaque minute entre 3 h et 3 h 59,
+soit 60 fois par nuit.
 
-## 📚 Exercice 4 — Désactiver un job sans le supprimer
+</details>
 
-```yaml
-- name: Suspendre temporairement le backup horaire
-  ansible.builtin.cron:
-    name: "Backup horaire"
-    minute: "0"
-    job: "myapp-backup.sh"
-    cron_file: lab-rhce
-    user: root
-    disabled: true
-```
+Remettez `minute: "0"`, gardez `hour: "3"`, jouez, et relisez la ligne.
 
-**Vérifiez** :
+## Exercice 3 : renommer un job
 
-```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo cat /etc/cron.d/lab-rhce'
-```
+Changez seulement le `name` du module en `Sauvegarde nocturne`. Prédisez le
+nombre de jobs dans la crontab après le passage, puis jouez deux fois.
+
+<details><summary>Réponse</summary>
+
+Deux jobs :
 
 ```text
-#Ansible: Backup horaire
-#0 * * * * root myapp-backup.sh
+#Ansible: Sauvegarde des notes
+0 3 * * * /usr/bin/logger -t notes sauvegarde
+#Ansible: Sauvegarde nocturne
+0 3 * * * /usr/bin/logger -t notes sauvegarde
 ```
 
-🔍 **Observation** : la ligne du job est **commentée** (`#0 * * * * ...`). Le job
-**ne s'exécute plus** mais reste **conservé pour référence**. Pour le **réactiver**,
-repasser `disabled: false`.
+Le module ne sait pas qu'un job a été renommé. Il cherche
+`#Ansible: Sauvegarde nocturne`, ne le trouve pas, et ajoute un job. L'ancien
+continue de tourner. Le second passage répond `ok` : le doublon vient du
+changement de nom, pas du nombre de passages.
 
-**Cas d'usage** : maintenance programmée, debugging d'un script qui plante,
-suspension d'un cron pendant un audit.
+</details>
 
-## 📚 Exercice 5 — `special_time:` (raccourcis)
+Ajoutez une tâche qui retire l'ancien nom :
 
 ```yaml
-- name: Job hourly avec raccourci
-  ansible.builtin.cron:
-    name: "Healthcheck rapide"
-    special_time: hourly
-    job: "/usr/local/bin/healthcheck.sh"
-    cron_file: lab-rhce
-    user: root
+    - name: Retirer l'ancien nom
+      ansible.builtin.cron:
+        name: Sauvegarde des notes
+        user: student
+        state: absent
 ```
 
-| Forme | Équivalent | Usage |
-|---|---|---|
-| `special_time: hourly` | `0 * * * *` | Toutes les heures |
-| `special_time: daily` | `0 0 * * *` | Tous les jours à minuit |
-| `special_time: weekly` | `0 0 * * 0` | Tous les dimanches à minuit |
-| `special_time: monthly` | `0 0 1 * *` | Le 1er de chaque mois |
-| `special_time: reboot` | `@reboot` | À chaque démarrage |
+Jouez, et relisez la crontab.
 
-🔍 **Observation** : `special_time:` **exclut** les options `minute/hour/day/month/weekday`.
-Utiliser **soit** `special_time:`, **soit** les autres — pas les deux.
+<details><summary>Réponse</summary>
 
-## 📚 Exercice 6 — Suppression d'un job (`state: absent`)
+Il ne reste que `Sauvegarde nocturne`. `state: absent` retire le marqueur et la
+ligne dessous. Pour renommer un job, on retire toujours l'ancien nom.
+
+</details>
+
+## Exercice 4 : un fichier dans `/etc/cron.d`
+
+Nouveau playbook, qui relève la charge de la machine toutes les dix minutes :
 
 ```yaml
-- name: Supprimer le job "Backup horaire"
-  ansible.builtin.cron:
-    name: "Backup horaire"
-    state: absent
-    cron_file: lab-rhce
-    user: root
+---
+- name: Relevé
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Relevé de la charge
+      ansible.builtin.cron:
+        name: Releve de la charge
+        minute: "*/10"
+        job: /usr/bin/uptime
+        cron_file: cours-releve
 ```
 
-🔍 **Observation** : Ansible cherche le commentaire `#Ansible: Backup horaire` et
-**supprime cette ligne + la ligne du job juste en dessous**.
+Jouez. Lisez le message d'erreur, et corrigez la tâche.
 
-**Important** : sans `state: absent`, un job **renommé** ou **déplacé** devient
-**orphelin** dans la crontab. Toujours **faire le ménage explicite** quand vous
-restructurez les jobs.
+<details><summary>Réponse</summary>
 
-## 📚 Exercice 7 — Le piège : modifier le `name:` empile au lieu de remplacer
+`To use cron_file=... parameter you must specify user=... as well`. Dans
+`/etc/cron.d`, chaque ligne nomme le compte qui lance le job. Ajoutez
+`user: root`.
+
+</details>
+
+La sortie d'un job part par mail à l'adresse de `MAILTO`. Ajoutez une seconde
+tâche, qui pose cette variable dans le même fichier :
 
 ```yaml
-# Run 1
-- ansible.builtin.cron:
-    name: "Backup BDD"
-    minute: "0"
-    hour: "2"
-    job: "/usr/local/bin/backup-db.sh"
-
-# Run 2 (apres avoir RENOMME)
-- ansible.builtin.cron:
-    name: "Backup base de donnees"  # Nouveau nom
-    minute: "0"
-    hour: "2"
-    job: "/usr/local/bin/backup-db.sh"  # Meme job
+    - name: Destinataire des messages
+      ansible.builtin.cron:
+        name: MAILTO
+        env: true
+        value: exploitation@example.com
+        cron_file: cours-releve
+        user: root
 ```
 
-🔍 **Observation** : la crontab contient **2 jobs identiques** ! Un avec
-`#Ansible: Backup BDD`, l'autre avec `#Ansible: Backup base de donnees`. Le job
-tournera **2 fois** à 2h.
-
-**Solution** : avant de renommer, **supprimer l'ancien** :
-
-```yaml
-- ansible.builtin.cron:
-    name: "Backup BDD"  # Ancien nom
-    state: absent
-
-- ansible.builtin.cron:
-    name: "Backup base de donnees"  # Nouveau nom
-    minute: "0"
-    hour: "2"
-    job: "/usr/local/bin/backup-db.sh"
-```
-
-**Règle** : `name:` est la **clé d'identification**. Ne **jamais** le modifier
-sans plan de migration.
-
-## 🔍 Observations à noter
-
-- **`name:`** = clé d'idempotence — **ne jamais** modifier après création.
-- **`cron_file:` dans `/etc/cron.d/`** est préférable à la crontab user (visibilité, versioning).
-- **`env: true`** pour `MAILTO`, `PATH`, `SHELL` — pas dans la même tâche que les jobs.
-- **`disabled: true`** désactive sans supprimer — utile pour les maintenances.
-- **`special_time:`** raccourcit les schedules courants — exclut les options
-  `minute/hour/etc`.
-- **`state: absent`** + `name:` = supprimer un job (avec son commentaire marker).
-
-## 🤔 Questions de réflexion
-
-1. Vous gérez 5 jobs cron différents pour le rôle `monitoring`. Vous voulez
-   pouvoir **déployer/retirer** tous ces jobs en une seule passe. Quel pattern
-   (`cron_file:`, `loop:`, ...) ?
-
-2. Pourquoi `PATH` dans la crontab est-il un piège classique pour les scripts
-   custom ? Quelle est la valeur par défaut du `PATH` cron ?
-
-3. Vous voulez exécuter un script **toutes les 30 minutes** mais aussi **à
-   chaque reboot**. Comment articulez-vous deux tâches `cron:` (avec et sans
-   `special_time:`) ?
-
-## 🚀 Challenge final
-
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
-
-## 💡 Pour aller plus loin
-
-- **`hour: "8-18"`** ou **`hour: "*/2"`** : ranges et steps dans les schedules.
-- **Pattern `at:`** : pour des **jobs ponctuels** (pas récurrents) — module
-  `ansible.posix.at` (collection ansible.posix).
-- **Anacron** : pour des jobs qui doivent **rattraper** leurs runs manqués si
-  la machine était éteinte. Pas géré directement par `cron:` Ansible — passer
-  par `template:` sur `/etc/cron.daily/`.
-- **systemd timers** : alternative moderne à cron, plus puissant (déclencheurs
-  multiples, dépendances). Géré via `systemd_service:` sur les `.timer` units.
-- **Pattern `audit cron`** : un play qui collecte toutes les crontabs de tous
-  les hôtes via `command: crontab -l` + `fetch:` — pour audit centralisé.
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Jouez deux fois, puis lisez le fichier et ses droits :
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
+ansible db1.lab -b -m ansible.builtin.command -a "cat /etc/cron.d/cours-releve"
+ansible db1.lab -b -m ansible.builtin.command -a "stat -c '%a %U:%G' /etc/cron.d/cours-releve"
+```
+
+<details><summary>Réponse</summary>
+
+```text
+MAILTO="exploitation@example.com"
+#Ansible: Releve de la charge
+*/10 * * * * root /usr/bin/uptime
+```
+
+Avec `env: true`, `name` devient le nom de la variable. Le module la place en
+tête du fichier, sans marqueur au-dessus. La ligne du job porte `root` en
+sixième champ. Le fichier est en `644`, propriété de `root` : le module pose
+les bons droits.
+
+Sans `env: true`, la même tâche écrirait un job nommé `MAILTO`, qui lancerait
+`exploitation@example.com` chaque minute.
+
+</details>
+
+## Exercice 5 : suspendre un job
+
+Ajoutez `disabled: true` à la tâche du relevé, jouez deux fois, puis relisez le
+fichier. Retirez ensuite `disabled: true`, et jouez encore.
+
+<details><summary>Réponse</summary>
+
+Avec `disabled: true`, la ligne est commentée, et le marqueur reste :
+
+```text
+#Ansible: Releve de la charge
+#*/10 * * * * root /usr/bin/uptime
+```
+
+Le second passage répond `ok`. Sans l'option, la ligne revient telle quelle.
+Gardez l'horaire et la commande dans la tâche qui suspend : le module réécrit
+la ligne avec ce que la tâche contient.
+
+</details>
+
+## Exercice 6 : nettoyer
+
+Écrivez un playbook qui retire, dans cet ordre :
+
+1. la variable `MAILTO` du fichier `cours-releve` ;
+2. le job `Releve de la charge` du même fichier ;
+3. le job `Sauvegarde nocturne` de la crontab de `student`.
+
+Chaque tâche reprend le `name`, l'emplacement (`cron_file` et `user`, ou `user`
+seul) et `state: absent`. Pour la variable, gardez aussi `env: true`. Prédisez
+ce qui reste dans `/etc/cron.d/` après le passage, puis jouez deux fois.
+
+<details><summary>Réponse</summary>
+
+```yaml
+---
+- name: Nettoyer
+  hosts: db1.lab
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Retirer MAILTO
+      ansible.builtin.cron:
+        name: MAILTO
+        env: true
+        cron_file: cours-releve
+        user: root
+        state: absent
+
+    - name: Retirer le relevé
+      ansible.builtin.cron:
+        name: Releve de la charge
+        cron_file: cours-releve
+        user: root
+        state: absent
+
+    - name: Retirer la sauvegarde
+      ansible.builtin.cron:
+        name: Sauvegarde nocturne
+        user: student
+        state: absent
+```
+
+Le fichier `cours-releve` a disparu : le module supprime un fichier de
+`/etc/cron.d` quand il en retire le dernier job. Retirer la variable en
+dernier aurait laissé un fichier vide. Le second passage répond `ok` :
+retirer un job absent ne fait rien.
+
+</details>
+
+## Nettoyage
+
+```bash
+dsoxlab clean modules-services-cron
+```
+
+Le nettoyage retire les jobs et les fichiers du cours et du challenge, puis
+rend `crond` démarré et activé.
+
+## À retenir
+
+- Le module retrouve un job par son marqueur `#Ansible: <name>`. Même nom,
+  autre horaire : la ligne est mise à jour. Autre nom : un second job est
+  ajouté.
+- Pour renommer un job, retirez l'ancien nom avec `state: absent`.
+- `minute` vaut `*` par défaut. Une heure sans minute lance le job 60 fois.
+- Dans `/etc/cron.d`, `user:` est obligatoire : chaque ligne nomme son compte.
+- `env: true` fait de `name` une variable, placée en tête du fichier.
+- `disabled: true` commente la ligne sans la retirer.
+
+## Questions de réflexion
+
+1. Vous avez écrit à la main, dans la crontab de `student`, la ligne
+   `0 3 * * * /usr/bin/logger -t notes sauvegarde`, sans marqueur. Que fait le
+   playbook de l'exercice 3 au passage suivant ?
+2. Pourquoi ne faut-il jamais mettre de mot de passe dans `job:` ni dans une
+   variable `env` d'un fichier de `/etc/cron.d` ?
+
+<details><summary>Réponses</summary>
+
+1. Il ajoute son marqueur au-dessus de la ligne existante, et répond
+   `changed`. La crontab ne contient qu'un job : le module a repris la ligne
+   identique au lieu d'en écrire une seconde.
+2. Le fichier est en `644` : tous les comptes de la machine peuvent le lire.
+
+</details>
+
+## Challenge final
+
+```bash
+dsoxlab challenge modules-services-cron
+```
+
+Le challenge demande d'écrire `challenge/solution.yml` à partir d'un fichier
+vide, sur un autre fichier de `/etc/cron.d`. Validation :
+
+```bash
+dsoxlab check modules-services-cron
+```
+
+## Pour aller plus loin
+
+- `special_time` remplace les cinq champs : `daily` écrit `@daily`, `reboot`
+  écrit `@reboot`. Il ne se combine pas avec `minute` ou `hour` : la tâche
+  échoue avec
+  `You cannot combine special_time with any of the time or day/date parameters.`
+- Sans `env: true`, une tâche `name: PATH` avec `value:` écrit un job qui lance
+  la valeur de `PATH` chaque minute.
+
+## Linter avec `ansible-lint`
+
+```bash
 ansible-lint labs/modules-services/cron/lab.yml
-
-# Lint de votre solution challenge
-ansible-lint labs/modules-services/cron/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
 ansible-lint --profile production labs/modules-services/cron/challenge/solution.yml
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+Si `ansible-lint` répond `Passed: 0 failure(s), 0 warning(s)`, le fichier
+respecte les règles du profil choisi.

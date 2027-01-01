@@ -1,12 +1,12 @@
 ---
 id: modules-services-systemd
 title: "systemd_service module: manage systemd services"
-description: "Start, enable, reload and mask services, drop a custom unit file with daemon_reload, and notify a service from a handler."
+description: "Install and enable a service, replace a unit file so the new version really runs, mask a service, survive a reboot."
 section: modules-services
 level: l1
 difficulty: beginner
 lab_type: lab
-estimated_time: "35m"
+estimated_time: "40m"
 skills:
   - systemd
   - service-management
@@ -29,4 +29,4 @@ runtime:
 validation:
   functional: true
   security: false
-  persistence_after_reboot: false
+  persistence_after_reboot: true

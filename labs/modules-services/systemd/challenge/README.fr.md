@@ -1,139 +1,101 @@
-# Corriger la dérive d'horloge et prouver un démarrage propre
+# Corriger la dérive d'horloge et livrer la nouvelle version d'une unité
 
 ## La situation
 
 Corréler les logs du parc a viré au jeu de devinettes la semaine dernière :
 **web1.lab** dérive de plusieurs secondes, si bien que ses horodatages ne
 s'alignent plus avec ceux des autres serveurs pendant un incident. La
-synchronisation de temps doit tourner et surtout **revenir toute seule après un
-reboot**, ce que le `systemctl start` manuel n'a jamais garanti. L'équipe ops
-veut aussi un marqueur de boot : une petite unit qui pose un drapeau au
-démarrage, pour reconnaître d'un coup d'œil un hôte remonté proprement.
+synchronisation de temps doit tourner et **revenir toute seule après un
+redémarrage**.
 
-Votre mission :
+Sur la même machine, l'équipe ops a livré une nouvelle version de son marqueur
+de démarrage, `lab-marker`. Le fichier a été recopié à la main la dernière
+fois, et c'est toujours l'ancienne version qui a tourné. Enfin, l'audit de
+sécurité demande que `rpcbind`, inutile sur ce serveur web, ne puisse plus être
+lancé du tout.
 
-1. Depuis **control-node.lab**, installer le service de synchronisation de temps
-   sur **web1.lab**, puis le rendre **démarré maintenant et activé au boot** :
-   ce ne sont pas la même chose.
-2. Déposer un **unit file custom** `lab-marker.service` qui pose son drapeau une
-   fois au démarrage et reste ensuite marqué actif.
-3. Faire en sorte que systemd **prenne réellement en compte la nouvelle unit**
-   avant de l'activer et de la démarrer, sans quoi elle reste invisible derrière
-   le cache.
+Votre mission, depuis **control-node.lab** :
+
+1. Installer le service de synchronisation de temps sur **web1.lab**, démarré
+   maintenant et au prochain démarrage.
+2. Remplacer `lab-marker` par sa version 2, et faire en sorte que **ce soit
+   elle qui tourne**, sans la relancer à chaque passage.
+3. Interdire `rpcbind`, même à un opérateur qui taperait `systemctl start`.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/paquets-services/module-systemd/
 
-## 🎯 Challenge — `systemd_service` + unit file custom
+## Challenge : trois services, trois gestes
 
-### ✅ Objectif
+### Énoncé
 
-Sur **web1.lab**, gérer le service standard **`chronyd`** ET créer un
-**unit file custom** `lab-marker.service` (oneshot) qui touche un fichier
-flag au démarrage.
+Sur **web1.lab**, au départ : le paquet `chrony` est absent, `lab-marker` tourne
+en version 1, et `rpcbind` est démarré et activé. Écrivez
+`challenge/solution.yml`, qui amène la machine dans cet état :
 
-> 💡 **Pourquoi `chronyd` et pas `nginx` ?** `nginx` occupe déjà les ports
-> 80/443 de `web1.lab` pour d'autres labs. `chronyd` (NTP, port 123 UDP) ne
-> crée aucun conflit, et le module `systemd_service` s'utilise exactement de la
-> même façon quel que soit le service : c'est lui le sujet, pas le démon.
+1. Le paquet **`chrony`** est installé, et **`chronyd`** est démarré et activé
+   au démarrage.
+2. `/etc/systemd/system/lab-marker.service` contient la version 2 :
 
-### 🧩 4 étapes
+   ```ini
+   [Unit]
+   Description=Lab Marker Service
+   After=network.target
 
-1. **Installer** `chrony` via `dnf`.
-2. **Démarrer + activer** `chronyd` au boot via `systemd_service:`.
-3. **Créer** le fichier `/etc/systemd/system/lab-marker.service` via
-   `copy: content:` avec un unit file inline.
-4. **Recharger systemd** (`daemon_reload: true`) ET activer/démarrer
-   `lab-marker`.
+   [Service]
+   Type=oneshot
+   ExecStart=/bin/touch /run/lab-marker.flag
+   RemainAfterExit=yes
 
-### 🧩 Contenu attendu de `lab-marker.service`
+   [Install]
+   WantedBy=multi-user.target
+   ```
 
-```ini
-[Unit]
-Description=Lab Marker Service
-After=network.target
+3. C'est la version 2 qui a tourné : `/run/lab-marker.flag` existe, et
+   `lab-marker` est actif et activé au démarrage.
+4. **`rpcbind`** est arrêté, et masqué.
+5. Après un redémarrage de web1, chronyd tourne, le drapeau de la version 2 est
+   de nouveau là, et rpcbind ne tourne pas.
+6. Un second passage du playbook répond `changed: 0`.
 
-[Service]
-Type=oneshot
-ExecStart=/bin/touch /var/run/lab-marker.flag
-RemainAfterExit=yes
+> 🎯 **Pas de squelette ici, volontairement.** Vous partez d'un fichier vide.
+> Le cours a fait les mêmes gestes sur Apache et sur une page d'état : ici,
+> c'est à vous de les écrire.
 
-[Install]
-WantedBy=multi-user.target
-```
+`lab-marker` est de type `oneshot` avec `RemainAfterExit=yes` : il lance sa
+commande une fois, puis reste marqué `active`.
 
-> 💡 **`Type=oneshot` + `RemainAfterExit=yes`** : le service exécute son
-> `ExecStart` une fois puis reste marqué `active` (sinon il serait `inactive`
-> dès la fin du `touch`). Pattern classique pour des services « init » non
-> daemon.
+### Critères de réussite
 
-### 🧩 Squelette
+- `systemctl is-active chronyd` et `systemctl is-enabled chronyd` répondent
+  `active` et `enabled`.
+- `systemctl show lab-marker -p Description -p NeedDaemonReload` répond
+  `Lab Marker Service` et `no`, et `/run/lab-marker.flag` existe.
+- `systemctl is-enabled rpcbind` répond `masked`.
+- Après un redémarrage, les trois points tiennent toujours.
+- Le second passage répond `changed: 0`.
 
-```yaml
----
-- name: Challenge - systemd_service avec unit file custom
-  hosts: web1.lab
-  become: true
-
-  tasks:
-    - name: Installer chrony
-      ansible.builtin.dnf:
-        name: ???
-        state: present
-
-    - name: Démarrer et activer chronyd
-      ansible.builtin.systemd_service:
-        name: ???
-        state: ???
-        enabled: ???
-
-    - name: Créer le unit file lab-marker.service
-      ansible.builtin.copy:
-        dest: ???
-        mode: "0644"
-        content: |
-          [Unit]
-          Description=Lab Marker Service
-          After=network.target
-
-          [Service]
-          Type=oneshot
-          ExecStart=/bin/touch /var/run/lab-marker.flag
-          RemainAfterExit=yes
-
-          [Install]
-          WantedBy=multi-user.target
-
-    - name: Recharger systemd, activer et démarrer lab-marker
-      ansible.builtin.systemd_service:
-        name: ???
-        daemon_reload: ???
-        enabled: ???
-        state: ???
-```
-
-> 💡 **Pièges** :
->
-> - **`daemon_reload: true`** est obligatoire **après avoir modifié** une
->   unit file. Sinon systemd ignore les changements (cache).
-> - **`state:`** = `started`, `stopped`, `restarted`, `reloaded`. Utiliser
->   `restarted` dans **handlers**, pas dans tasks (sinon non-idempotent
->   par défaut).
-> - **`enabled: true`** = au boot. Pas équivalent à `started: true`
->   (running maintenant). Pour les deux ensemble : `state: started` +
->   `enabled: true`.
-> - **Pas de `.service` dans `name:`** : juste `nginx`, pas
->   `nginx.service`. Sauf pour disambiguer (timer, socket).
-
-### 🚀 Lancement
+### 🧩 Bloqué ?
 
 ```bash
-ansible-playbook labs/modules-services/systemd/challenge/solution.yml
-ansible web1.lab -m ansible.builtin.command -a "systemctl is-active chronyd lab-marker"
-ansible web1.lab -m ansible.builtin.command -a "ls -la /var/run/lab-marker.flag"
+dsoxlab hint modules-services-systemd
 ```
 
+Les indices sont progressifs et **coûtent des points** : le premier oriente, le
+dernier débloque.
+
 ### 🧪 Validation automatisée
+
+> ⏱️ **Un test redémarre web1** (environ 90 s). Il est marqué `slow`. Lire
+> `is-enabled` ne prouve pas qu'un service revient au démarrage : seul le
+> redémarrage le prouve. Le temps de vos essais, vous pouvez l'écarter :
+>
+> ```bash
+> pytest -m 'not slow' labs/modules-services/systemd/challenge/tests/
+> ```
+>
+> Lancez la suite complète au moins une fois avant de considérer le
+> challenge terminé.
 
 ```bash
 pytest -v labs/modules-services/systemd/challenge/tests/
@@ -145,17 +107,11 @@ pytest -v labs/modules-services/systemd/challenge/tests/
 dsoxlab clean modules-services-systemd
 ```
 
+Le nettoyage retire `lab-marker`, démasque rpcbind, puis rend chronyd et
+rpcbind démarrés et activés.
+
 ### 💡 Pour aller plus loin
 
-- **`state: restarted`** vs **`state: reloaded`** : `restarted` est
-  destructif (downtime), `reloaded` envoie `SIGHUP` (sans downtime, mais
-  uniquement si le service le supporte).
-- **`scope: user`** : gérer un service systemd **utilisateur**
-  (`~/.config/systemd/user/`) au lieu d'un service système.
-- **`masked: true`** : empêche le démarrage manuel ou automatique d'un
-  service (renvoie vers `/dev/null`).
-- **Lint** :
-
-   ```bash
-   ansible-lint labs/modules-services/systemd/challenge/solution.yml
-   ```
+Masquer `rpcbind.service` laisse `rpcbind.socket` actif jusqu'au prochain
+démarrage : systemd garde le port 111 ouvert. Pour fermer le port tout de
+suite, il faut aussi arrêter et masquer `rpcbind.socket`.

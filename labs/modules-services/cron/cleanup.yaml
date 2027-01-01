@@ -1,12 +1,35 @@
 ---
 # Reset du lab cron : rejouable, idempotent, jamais en échec.
 # Les VMs sont partagées entre labs : ce qui traîne ici fausse le suivant.
+# Retire ce que le cours et le challenge posent, sans toucher au reste des
+# crontabs, et rend crond démarré et activé.
 - name: Cleanup cron lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (cron)
+    - name: Retirer les jobs du cours dans la crontab de student
+      ansible.builtin.cron:
+        name: "{{ item }}"
+        user: student
+        state: absent
+      loop:
+        - Sauvegarde des notes
+        - Sauvegarde nocturne
+
+    - name: Retirer les fichiers du cours, du challenge et des anciennes versions
       ansible.builtin.file:
-        path: "/etc/cron.d/lab-rhce"
-        state: "absent"
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/cron.d/cours-releve
+        - /etc/cron.d/maintenance-db
+        - /etc/cron.d/lab-rhce
+        - /etc/cron.d/monitoring
+        - /var/tmp/exports
+
+    - name: Rendre crond démarré et activé
+      ansible.builtin.systemd_service:
+        name: crond
+        state: started
+        enabled: true

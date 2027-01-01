@@ -20,7 +20,7 @@ Your mission:
    below 1000 and must let the system assign its own number.
 
 The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-group/ (in French)
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/utilisateurs/module-user/ (in French)
 
 ## 🎯 Challenge — 3 groups with forced GIDs + 1 system group
 
