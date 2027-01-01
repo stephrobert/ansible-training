@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 12:51:11",
+  "genere_le": "2027-01-01 13:35:12",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1233,10 +1233,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 41.2,
+      "duree_s": 33.4,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-28"
+      "date": "2027-01-01"
     },
     "modules-rhel-selinux": {
       "id": "modules-rhel-selinux",
@@ -1257,10 +1257,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 67.2,
+      "duree_s": 64.0,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-services-cron": {
       "id": "modules-services-cron",
