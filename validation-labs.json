@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 20:02:17",
+  "genere_le": "2027-01-01 20:12:44",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -121,10 +121,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "11/11",
-      "duree_s": 39.0,
+      "duree_s": 43.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-28"
+      "date": "2027-01-01"
     },
     "decouvrir-configuration-ansible": {
       "id": "decouvrir-configuration-ansible",
