@@ -16,9 +16,8 @@ Votre mission :
 1. Depuis **control-node.lab**, poser les quatre paramètres de la baseline sur
    **db1.lab** : routage IPv4, SYN cookies, restriction des pointeurs kernel et
    réticence au swap.
-2. Les écrire tous dans un **fichier dédié sous `/etc/sysctl.d/`**, pas dans la
-   configuration globale dépréciée : un rôle possède son fichier et reste
-   versionnable.
+2. Les écrire tous dans un **fichier dédié sous `/etc/sysctl.d/`**, pas dans
+   `/etc/sysctl.conf` : un rôle possède son fichier et reste versionnable.
 3. Les faire **appliquer immédiatement**, sans attendre un reboot.
 4. Piloter les quatre paramètres depuis une **seule tâche**, et confirmer que le
    second passage n'annonce aucun changement.
@@ -81,9 +80,12 @@ dernier débloque.
 
 **Pièges** :
 
-> - **`sysctl_file:`** : par défaut `/etc/sysctl.conf` (déprécié sur
->   RHEL 9+). Préférer `/etc/sysctl.d/<NN>-<topic>.conf` (numéro de
->   priorité 99 = lu en dernier).
+> - **`sysctl_file:`** : par défaut `/etc/sysctl.conf`. Préférer
+>   `/etc/sysctl.d/<NN>-<sujet>.conf`. Les fichiers sont lus dans l'ordre
+>   alphabétique de leur nom, et `/etc/sysctl.conf` est lu sous le nom
+>   `/etc/sysctl.d/99-sysctl.conf` : `99-rhce-lab.conf` passe **avant** lui.
+>   Un paramètre posé dans les deux fichiers garde donc la valeur de
+>   `/etc/sysctl.conf`.
 > - **`reload: true`** (défaut) : applique le nouveau réglage **maintenant**
 >   (pas seulement à la persistance). Si `false`, il faut un reboot ou
 >   `sysctl -p`.

@@ -1,184 +1,297 @@
-# Lab — Module `parted:` (créer une partition disque)
+# Lab : le module `parted` (partitionner un disque)
 
-> ⚠️ **Lab destructif.** Manipule un **disque réel**. Toujours utiliser
-> une **VM jetable** ou un **disque vierge**. Une mauvaise unité = données
-> perdues.
+> **Lab destructif.** Il efface le disque secondaire `/dev/vdb` de db1.lab.
+> Ne jouez jamais ces playbooks sur un disque qui porte des données.
 >
-> 💡 **Lab autonome.** Pré-requis : `ansible-galaxy collection install -r requirements.yml --no-deps` (depuis la racine du dépôt). Le disque secondaire **`/dev/vdb`** (5 GiB) de
+> **Lab autonome.** Pré-requis : `ansible-galaxy collection install -r requirements.yml --no-deps`
+> (depuis la racine du dépôt). Le disque secondaire **`/dev/vdb`** (5 GiB) de
 > **db1.lab** est provisionné par l'infra du lab.
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module parted Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-parted/)
+[**Module parted Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-parted/)
 
-`community.general.parted:` crée, supprime, et inspecte des **partitions
-disque** Linux (MBR ou GPT) en idempotent. C'est le **prérequis brut** avant
-tout `filesystem:` ou `lvg:`.
+`community.general.parted` crée, supprime et inspecte les partitions d'un
+disque, en table MBR (`msdos`) ou GPT. Une partition se désigne par son numéro
+(`number:`), ses bornes (`part_start:`, `part_end:`) et la table du disque
+(`label:`). Le module compare ce qui existe à ce que vous demandez : rejoué, il
+ne recrée pas une partition déjà en place. C'est l'étape qui précède
+`community.general.filesystem` ou `community.general.lvg`.
 
-## 🎯 Objectifs
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Créer** une partition primaire alignée sur un disque vierge.
-2. Choisir entre **MBR** et **GPT** selon le contexte.
-3. **Combiner** plusieurs partitions sans chevauchement.
-4. Poser des **flags** (`lvm`, `boot`, `esp`).
-5. **Inspecter** la table de partitions existante.
+1. Créer une partition GPT nommée.
+2. Expliquer pourquoi `label:` doit figurer sur chaque tâche.
+3. Chaîner des partitions sans trou ni chevauchement.
+4. Poser des drapeaux (`lvm`, `esp`) et lire ceux qu'affiche `parted`.
+5. Inspecter la table sans rien modifier.
 
-## 🔧 Préparation
+## Préparation
 
-**db1.lab** dispose d'un **disque secondaire réel** de 5 GiB, `/dev/vdb`,
-provisionné par l'infra du lab (`extra_disk_gb` dans le `meta.yml` du dépôt) :
+`dsoxlab run modules-rhel-parted` joue le `setup.yaml` du lab, qui rend
+`/dev/vdb` vierge : ni partition, ni signature, ni volume LVM, ni entrée
+`fstab`. Vérifiez :
 
 ```bash
-ansible db1.lab -b -m shell -a "lsblk /dev/vdb"
+ansible db1.lab -b -m ansible.builtin.command -a "lsblk /dev/vdb"
 ```
 
-`dsoxlab run` joue le `setup.yaml` du lab, qui rend `/dev/vdb` vierge (ni
-partition, ni signature de système de fichiers, ni entrée fstab résiduelle).
-Si vous enchaînez depuis les labs `filesystem` ou `lvm-storage`, qui partagent
-la même VM et le même disque, c'est lui qui reprend le disque à zéro.
+Écrivez vos playbooks dans `labs/modules-rhel/parted/lab.yml`. Pour lire la
+table, une commande suffit :
 
-## 📚 Exercice 1 — Créer une partition GPT
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "parted -s /dev/vdb unit MiB print"
+```
+
+## Exercice 1 : une partition GPT nommée
 
 ```yaml
 ---
-- name: Demo parted — partition unique
+- name: Partitionner le disque secondaire
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Créer une partition GPT de 50 %
+    - name: Partition 1, 1 GiB, nommée data
       community.general.parted:
         device: /dev/vdb
         number: 1
         state: present
         label: gpt
-        part_start: "0%"
-        part_end: "50%"
-        name: "data"
+        part_end: 1GiB
+        name: data
 ```
 
-**Vérifier** : `lsblk /dev/vdb` montre `vdb1`, `parted -s /dev/vdb print` montre
-`Partition Table: gpt`.
+Jouez le playbook deux fois, puis lisez la table. Le premier passage répond
+`changed`, le second `ok`. `parted` affiche `Partition Table: gpt` et une
+partition `1` nommée `data`. Sans `part_start:`, la partition commence au début
+du disque : `parted` la cale sur le premier MiB pour l'alignement.
 
-## 📚 Exercice 2 — Plusieurs partitions sans flags
+## Exercice 2 : la tâche qui efface la table
+
+Un collègue ajoute cette tâche pour créer la deuxième partition. Avant de la
+jouer, notez ce que `parted print` affichera ensuite.
 
 ```yaml
-- name: Partition 2 — reste du disque
-  community.general.parted:
-    device: /dev/vdb
-    number: 2
-    state: present
-    label: gpt
-    part_start: "50%"
-    part_end: "100%"
-    name: "lvm"
+    - name: Partition 2, de 1 GiB à 3 GiB
+      community.general.parted:
+        device: /dev/vdb
+        number: 2
+        state: present
+        part_start: 1GiB
+        part_end: 3GiB
 ```
 
-Gardez `label: gpt` sur **chaque** tâche du module, pas seulement sur la
-première. Sans lui, le module prend `msdos` par défaut. Comme le disque est en
-GPT, il recrée une table `msdos` vide : la partition de l'exercice 1 disparaît,
-et la tâche affiche quand même `changed` sans erreur.
+Jouez le playbook, lisez la table, puis trouvez la cause.
 
-**Vérifier** : `parted -s /dev/vdb print` montre toujours `Partition Table: gpt`,
-avec les partitions `1` (`data`) et `2` (`lvm`).
+<details><summary>Réponse</summary>
 
-## 📚 Exercice 3 — Inspecter sans modifier
+La table est devenue `msdos` et ne contient plus que la partition 2 : la
+partition `data` a disparu. La tâche n'a pas de `label:`, et le module prend
+alors `msdos` par défaut. Comme le disque est en GPT, il pose une nouvelle table
+`msdos`, ce qui efface les partitions existantes. La tâche répond `changed`,
+sans erreur ni avertissement.
+
+Ajoutez `label: gpt` à cette tâche, puis rejouez tout le playbook : le module
+recrée une table GPT, la partition 1 puis la partition 2. Sur un vrai serveur,
+les données de la partition 1 seraient perdues.
+
+</details>
+
+## Exercice 3 : une partition pour LVM
+
+Complétez la tâche de la partition 2 pour qu'elle porte le drapeau `lvm`.
+L'option `flags:` prend une liste.
 
 ```yaml
-- name: Inspecter /dev/vdb
-  community.general.parted:
-    device: /dev/vdb
-  register: vdb_info
-
-- ansible.builtin.debug:
-    msg: "{{ vdb_info.partitions }}"
+    - name: Partition 2, de 1 GiB à 3 GiB, pour LVM
+      community.general.parted:
+        device: /dev/vdb
+        number: 2
+        state: present
+        label: gpt
+        part_start: 1GiB
+        part_end: 3GiB
+        ???
 ```
 
-## ⚠️ Note sur les flags
+Jouez le playbook deux fois. Le second passage doit répondre `ok`. La colonne
+`Flags` de `parted print` affiche `lvm` sur la partition 2.
 
-Sur **GPT**, les flags valides sont `boot`, `bios_grub`, `esp`, `lvm`, `raid`,
-`legacy_boot`, etc. Sur **MBR**, ce sont `boot`, `lba`, `lvm`, etc. Le flag
-`boot` sur GPT peut faire basculer la table en MBR — **préférer `esp`** pour
-l'EFI System Partition, et `lvm` pour les PV LVM.
+<details><summary>Une solution</summary>
 
-## 🔍 Observations à noter
+```yaml
+        flags: [lvm]
+```
 
-- **Idempotence** : un second run du playbook doit afficher `changed=0` sur
-  toutes les tâches du module `community.general.parted`. Si une tâche reste `changed=1`, c'est
-  que la regex/condition n'est pas ancrée correctement (cf. exercices).
-- **FQCN explicite** : `community.general.parted` (et non son nom court) — `ansible-lint
-  --profile production` le vérifie.
-- **`validate:`** quand c'est disponible (lineinfile, copy, template) : un
-  binaire externe contrôle la syntaxe du fichier avant écriture, ce qui évite
-  de casser un service avec une config invalide.
-- **Convention de ciblage** : ce lab cible **db1.lab** (un seul host pour
-  isoler l'impact destructif).
+</details>
 
-## 🤔 Questions de réflexion
+## Exercice 4 : une partition EFI de 256 MiB
 
-1. Quand utiliser `community.general.parted` plutôt que `command: parted ...` (non idempotent — recréerait à chaque run) ? Listez 2 cas où chaque
-   alternative serait préférable (lisibilité, idempotence, performance).
+Ajoutez une partition 3 nommée `efi-test`, avec `flags: [esp]`. Elle commence
+là où finit la partition 2 (`part_start: 3GiB`) et mesure 256 MiB, donc
+`part_end: 3328MiB`. Écrivez bien `MiB` : pour `parted`, `MB` vaut
+1 000 000 octets et `MiB` 1 048 576 octets, et `3328MB` ne tombe pas au même
+endroit. Avant de jouer le playbook, notez ce que la colonne `Flags` affichera
+pour cette partition. Lisez ensuite la table avec `unit MiB print`.
 
-2. Si vous deviez partitionner un disque (GPT/MSDOS, flags, taille) sur **50 serveurs en parallèle**, quels
-   paramètres Ansible (`forks`, `serial`, `strategy`) ajusteriez-vous pour
-   tenir un SLA de 5 minutes ?
+<details><summary>Réponse</summary>
 
-3. Comment gérer le cas où le module échoue **partiellement** (succès sur
-   certaines tâches, échec sur d'autres) ? Quelles stratégies permettent de
-   reprendre sans tout rejouer (`block/rescue`, `--start-at-task`, marqueur
-   d'état) ?
+La colonne affiche `boot, esp`. Sur une table GPT, `boot` et `esp` désignent le
+même drapeau : `parted` les affiche toujours ensemble, que vous ayez demandé
+l'un, l'autre ou les deux. Écrire `flags: [boot, esp]` sur cette partition ne
+change donc rien, et la tâche répond `ok`.
 
-## 🚀 Challenge final
+Sur une table `msdos`, c'est différent : `boot` marque la partition active et
+`esp` n'existe pas sous ce nom.
 
-Une fois les exercices ci-dessus digérés, lancez le **challenge autonome** :
+La colonne `Size` affiche `256MiB`.
+
+</details>
+
+## Exercice 5 : le reste du disque pour LVM
+
+Ajoutez une partition 4 qui commence là où finit la partition 3, va jusqu'au
+bout du disque et porte le drapeau `lvm`. Le même playbook doit fonctionner
+sur ce disque de 5 GiB comme sur un disque de 50 GiB : n'écrivez aucune taille
+de disque. Jouez le playbook deux fois, puis lisez la table.
+
+<details><summary>Une solution</summary>
+
+```yaml
+    - name: Partition 4, le reste du disque, pour LVM
+      community.general.parted:
+        device: /dev/vdb
+        number: 4
+        state: present
+        label: gpt
+        part_start: 3328MiB
+        part_end: "100%"
+        flags: [lvm]
+```
+
+Le second passage répond `ok`. La partition 4 finit à la dernière position
+utilisable du disque, un peu avant sa taille totale : GPT garde une copie de
+la table à la fin.
+
+</details>
+
+## Exercice 6 : inspecter sans modifier
+
+Sans `state:`, le module se contente de lire la table. Complétez la tâche
+`debug` pour n'afficher que le numéro et les drapeaux de chaque partition.
+
+```yaml
+    - name: Lire la table de /dev/vdb
+      community.general.parted:
+        device: /dev/vdb
+        unit: MiB
+      register: vdb_info
+
+    - name: Numéros et drapeaux
+      ansible.builtin.debug:
+        msg: "{{ ??? }}"
+```
+
+Chaque élément de `vdb_info.partitions` porte notamment `num`, `begin`, `end`,
+`size`, `name` et `flags`.
+
+<details><summary>Une solution</summary>
+
+```yaml
+        msg: "{{ vdb_info.partitions | items2dict(key_name='num', value_name='flags') }}"
+```
+
+Une boucle sur `vdb_info.partitions` avec `item.num` et `item.flags` convient
+aussi.
+
+</details>
+
+## Exercice 7 : retirer un drapeau
+
+Vous voulez retirer le drapeau `lvm` de la partition 2. Vous remplacez
+`flags: [lvm]` par `flags: []`. Avant de jouer le playbook, notez le résultat
+attendu, puis vérifiez.
+
+<details><summary>Réponse</summary>
+
+La tâche répond `ok` et le drapeau `lvm` reste en place. Retirer l'option
+`flags:` ne le retire pas non plus. Le module ne touche pas aux drapeaux
+existants quand la liste est vide ou absente. Pour retirer un drapeau, il faut
+passer par `parted` lui-même :
 
 ```bash
-$ANSIBLE_TRAINING/bin/dsoxlab lab modules-rhel/parted --challenge
-# ou
-cat labs/modules-rhel/parted/challenge/README.md
+ansible db1.lab -b -m ansible.builtin.command -a "parted -s /dev/vdb set 2 lvm off"
 ```
 
-Le challenge demande d'écrire votre `challenge/solution.yml` sans regarder
-les exercices. Validation par `pytest` :
+</details>
+
+## Nettoyage
+
+```bash
+dsoxlab clean modules-rhel-parted
+```
+
+Le nettoyage efface la table de partitions de `/dev/vdb`.
+
+## À retenir
+
+- `label:` sur **chaque** tâche du module : sans lui, une table GPT est
+  remplacée par une table `msdos` vide.
+- Une partition suivante commence là où finit la précédente (`part_start:`
+  égal au `part_end:` d'avant), et `100%` prend le reste du disque.
+- Les tailles s'écrivent en `MiB` ou `GiB`. Pour `parted`, `MB` et `GB` sont
+  des puissances de 10 et ne tombent pas au même endroit.
+- `flags:` est une liste. Sur GPT, `boot` et `esp` sont le même drapeau.
+- Une liste `flags:` non vide est la liste complète : les drapeaux qu'elle ne
+  cite pas sont retirés. Une liste vide ou absente ne change rien.
+- Sans `state:`, le module lit la table et la rend dans `partitions`.
+
+## Questions de réflexion
+
+1. Pourquoi `part_end: 100%` est-il plus sûr qu'une taille fixe pour la
+   dernière partition, quand le même playbook sert sur des disques de tailles
+   différentes ?
+2. Une tâche `ansible.builtin.command: parted -s /dev/vdb mkpart ...` fait le
+   même travail au premier passage. Que se passe-t-il au second ?
+
+## Challenge final
+
+```bash
+dsoxlab challenge modules-rhel-parted
+```
+
+Le challenge part d'un disque vierge. Remettez d'abord `/dev/vdb` à blanc :
+
+```bash
+dsoxlab reset modules-rhel-parted
+```
+
+La remise à zéro rejoue la préparation, qui efface les partitions des
+exercices. Le challenge demande ensuite d'écrire `challenge/solution.yml` à
+partir d'un fichier vide. Validation :
 
 ```bash
 pytest -v labs/modules-rhel/parted/challenge/tests/
 ```
 
-## 💡 Pour aller plus loin
+## Pour aller plus loin
 
-- Combinez `community.general.parted` avec **`backup: true`** pour conserver une copie
-  horodatée du fichier original avant modification — utile pour rollback.
-- Étudiez **`check_mode: true`** + `--diff` : Ansible vous montre ce qu'il
-  ferait sans rien appliquer. Indispensable en production.
-- Comparez la **performance** entre 1 tâche `community.general.parted` × 10 et 1 tâche
-  `template:` qui génère le fichier complet en une fois — souvent le
-  template est plus rapide ET plus lisible quand le nombre de modifs grossit.
+- `--check -v` montre, dans le champ `script`, les commandes `parted` que le
+  module jouerait, sans rien appliquer. Sans `-v`, `--check` n'affiche que
+  `changed`.
+- `resize: true` agrandit une partition existante quand `part_end:` augmente.
+  Pour réduire, `parted` demande une confirmation : la tâche échoue et la
+  partition reste intacte.
 
-## 🧹 Cleanup
-
-```bash
-`dsoxlab clean <id-du-lab>`
-```
-
-⚠️ Le cleanup **détruit** la table de partitions de `/dev/vdb`.
-
-## 📂 Solution
-
-Voir `solution/modules-rhel/parted/solution.yml` (validée sur le disque
-secondaire réel `/dev/vdb`).
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+## Linter avec `ansible-lint`
 
 ```bash
 ansible-lint labs/modules-rhel/parted/lab.yml
-ansible-lint labs/modules-rhel/parted/challenge/solution.yml
 ansible-lint --profile production labs/modules-rhel/parted/challenge/solution.yml
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques RHCE 2026.
+Si `ansible-lint` répond `Passed: 0 failure(s), 0 warning(s)`, le fichier
+respecte les règles du profil choisi.

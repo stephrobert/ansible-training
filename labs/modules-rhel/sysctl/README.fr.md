@@ -1,6 +1,6 @@
-# Lab 46 — Module `sysctl:` (paramètres kernel)
+# Lab 46 : le module `sysctl` (paramètres du noyau)
 
-> 💡 **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
+> **Vous arrivez directement à ce lab sans avoir fait les précédents ?**
 > Chaque lab de ce dépôt est **autonome**. Pré-requis unique : les 4 VMs du
 > lab doivent répondre au ping Ansible.
 >
@@ -12,292 +12,308 @@
 > Si KO, lancez `mise install && dsoxlab provision` à la racine du repo (cf.
 > [README racine](../../../README.fr.md#installation) pour les détails).
 
-## 🧠 Rappel
+## Rappel
 
-🔗 [**Module sysctl Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-sysctl/)
+[**Module sysctl Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-sysctl/)
 
-`ansible.posix.sysctl:` gère les **paramètres kernel** runtime via `sysctl`
-(fichier `/etc/sysctl.conf` ou `/etc/sysctl.d/*.conf`). Cas d'usage RHCE
-2026 typiques : activer **IP forwarding**, ajuster les **buffers réseau**,
-durcir les paramètres de sécurité (`kernel.kptr_restrict`,
-`net.ipv4.tcp_syncookies`).
+Un paramètre du noyau (`vm.dirty_ratio`, `net.core.somaxconn`…) a deux vies :
+sa **valeur active**, que le noyau utilise maintenant et que `sysctl -n` lit,
+et la **ligne d'un fichier** de `/etc/sysctl.d/`, relue à chaque démarrage.
+`ansible.posix.sysctl` gère les deux :
 
-Module de la collection **`ansible.posix`**. Options critiques : **`name:`**,
-**`value:`**, **`state:`**, **`sysctl_file:`** (chemin custom dans
-`/etc/sysctl.d/`), **`reload:`** (applique maintenant).
+- il écrit la ligne `nom=valeur` dans le fichier désigné par `sysctl_file:`
+  (`/etc/sysctl.conf` si vous ne dites rien) ;
+- avec `reload: true`, **qui est le défaut**, il relit ce fichier avec
+  `sysctl -p <fichier>` quand quelque chose a changé, ce qui rend la valeur
+  active tout de suite.
 
-## 🎯 Objectifs
+Le module vient de la collection `ansible.posix`, installée depuis la racine du
+dépôt par `ansible-galaxy collection install -r requirements.yml --no-deps`.
+
+## Objectifs
 
 À la fin de ce lab, vous saurez :
 
-1. **Modifier** un paramètre kernel avec persistance et application immédiate.
-2. **Choisir** entre `/etc/sysctl.conf` (legacy) et `/etc/sysctl.d/<file>.conf`
-   (modulaire).
-3. **Distinguer** une modification **runtime** (sysctl -w) d'une modification
-   **persistée**.
-4. **Vérifier** le paramètre courant via `command: sysctl -n` ou
-   `register: + reload:`.
-5. **Diagnostiquer** un paramètre qui revient à sa valeur après reboot.
+1. Poser un paramètre actif tout de suite **et** au prochain démarrage.
+2. Ranger vos paramètres dans un fichier dédié de `/etc/sysctl.d/`.
+3. Prévoir ce que fait `reload: false`, et ce qu'il ne fait pas.
+4. Piloter plusieurs paramètres depuis une seule tâche.
+5. Retrouver une faute de frappe dans un nom de paramètre.
+6. Savoir ce que `state: absent` retire, et ce qu'il laisse.
 
-## 🔧 Préparation
+## Préparation
 
 ```bash
 cd $ANSIBLE_TRAINING
 ansible-galaxy collection install -r requirements.yml --no-deps
-ansible db1.lab -m ping
-ansible db1.lab -b -m shell -a "rm -f /etc/sysctl.d/99-rhce-lab.conf; sysctl -p; true"
+ansible db1.lab -m ansible.builtin.ping
 ```
 
-## 📚 Exercice 1 — Paramètre dans `/etc/sysctl.conf` (le défaut)
+Tous les exercices écrivent dans `/etc/sysctl.d/50-cours.conf`, un fichier qui
+ne sert qu'au cours. Le challenge utilise un autre fichier et d'autres
+paramètres. Écrivez vos playbooks dans `labs/modules-rhel/sysctl/lab.yml`.
+
+Pour lire une valeur active, une commande suffit :
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "sysctl -n vm.dirty_ratio"
+```
+
+## Exercice 1 : poser un paramètre dans un fichier dédié
+
+`vm.dirty_ratio` fixe la part de mémoire que le noyau laisse se remplir de
+données à écrire sur disque avant de forcer l'écriture. Lisez d'abord sa valeur
+active sur db1.lab avec la commande ci-dessus.
+
+Jouez ensuite ce playbook deux fois :
 
 ```yaml
 ---
-- name: Demo sysctl
+- name: Paramètres du noyau pour le cours
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Activer l IP forwarding (persistant)
+    - name: Réduire vm.dirty_ratio
       ansible.posix.sysctl:
-        name: net.ipv4.ip_forward
-        value: '1'
-        state: present
-        reload: true
-
-    - name: Verifier la valeur courante
-      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
-      register: ip_fwd
-      changed_when: false
-
-    - name: Afficher
-      ansible.builtin.debug:
-        msg: "ip_forward = {{ ip_fwd.stdout }}"
+        name: vm.dirty_ratio
+        value: "15"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
 ```
-
-**Lancez** :
 
 ```bash
 ansible-playbook labs/modules-rhel/sysctl/lab.yml
 ```
 
-🔍 **Observation** :
-
-- Le module modifie `/etc/sysctl.conf` (par défaut) ou crée la ligne si absente.
-- **`reload: true`** lance `sysctl -p` qui applique immédiatement les valeurs.
-- 2e run → `changed=0` (idempotent).
-
-**Vérifier la persistance** :
+Vérifiez les deux vies du paramètre :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'grep net.ipv4.ip_forward /etc/sysctl.conf /etc/sysctl.d/* 2>/dev/null'
+ansible db1.lab -b -m ansible.builtin.command -a "sysctl -n vm.dirty_ratio"
+ansible db1.lab -b -m ansible.builtin.command -a "cat /etc/sysctl.d/50-cours.conf"
 ```
 
-## 📚 Exercice 2 — `sysctl_file:` pour modulariser
+La tâche ne dit rien de `reload:`, et la valeur active vaut pourtant 15 :
+`reload` vaut `true` par défaut. Le premier passage répond `changed`, le second
+`ok`. L'option `value:` attend une chaîne : les guillemets évitent que YAML lise
+un nombre.
 
-Plutôt que tout entasser dans `/etc/sysctl.conf`, mieux vaut **un fichier par
-rôle** dans `/etc/sysctl.d/`.
+## Exercice 2 : prévoir l'effet de `reload: false`
+
+Ajoutez cette tâche au playbook. `kernel.dmesg_restrict: 1` réserve la lecture
+des messages du noyau (`dmesg`) à root.
 
 ```yaml
-- name: Tuning reseau dans /etc/sysctl.d/99-rhce-lab.conf
-  ansible.posix.sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    state: present
-    sysctl_file: /etc/sysctl.d/99-rhce-lab.conf
-    reload: true
-  loop:
-    - { name: net.core.somaxconn, value: '4096' }
-    - { name: net.ipv4.tcp_max_syn_backlog, value: '8192' }
-    - { name: net.ipv4.tcp_syncookies, value: '1' }
+    - name: Restreindre dmesg, sans recharger
+      ansible.posix.sysctl:
+        name: kernel.dmesg_restrict
+        value: "1"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+        reload: false
 ```
 
-🔍 **Observation** : un seul fichier `/etc/sysctl.d/99-rhce-lab.conf` contient
-les 3 paramètres. **Avantages** :
+Avant de lancer le playbook, notez ce que vont afficher
+`sysctl -n kernel.dmesg_restrict` et le contenu du fichier. Lancez-le, puis
+vérifiez avec les deux commandes de l'exercice 1.
 
-- **Versionné** dans le repo Ansible (`fetch:` pour audit).
-- **Supprimable proprement** : `state: absent` retire la ligne.
-- **Préfixe numérique** (`99-`) contrôle l'ordre de chargement (cf. doc
-  systemd-sysctl(8) : ordre alphabétique).
+<details><summary>Réponse</summary>
 
-## 📚 Exercice 3 — Le piège : `reload: false`
+Le fichier contient `kernel.dmesg_restrict=1`, mais la valeur active reste `0`.
+Avec `reload: false`, le module écrit le fichier et ne touche pas au noyau : la
+restriction ne s'appliquera qu'au prochain démarrage.
+
+</details>
+
+Retirez maintenant la ligne `reload: false` et relancez. La tâche répond
+`changed` alors que le fichier était déjà juste : le module compare aussi la
+valeur active, et il recharge le fichier quand elle diffère. Le piège n'est donc
+pas d'oublier `reload: true`, c'est d'écrire `reload: false`.
+
+## Exercice 3 : plusieurs paramètres, une seule tâche
+
+Complétez cette tâche pour poser deux paramètres réseau dans le même fichier :
+`net.core.somaxconn` à `8192` (file d'attente des connexions en attente
+d'acceptation) et `net.ipv4.tcp_fin_timeout` à `30` (secondes passées par une
+connexion fermée dans l'état FIN-WAIT-2).
 
 ```yaml
-- name: Modifier sans reload
-  ansible.posix.sysctl:
-    name: vm.swappiness
-    value: '10'
-    state: present
-    reload: false   # Defaut : false !
+    - name: Réglages réseau du cours
+      ansible.posix.sysctl:
+        name: ???
+        value: ???
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+      loop:
+        - ???
+        - ???
 ```
 
-**Vérifiez** :
+Jouez le playbook deux fois. Le second passage doit répondre `ok` sur les deux
+éléments de la boucle. Vérifiez les deux valeurs actives, puis le fichier.
+
+<details><summary>Une solution</summary>
+
+```yaml
+    - name: Réglages réseau du cours
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+      loop:
+        - { name: net.core.somaxconn, value: "8192" }
+        - { name: net.ipv4.tcp_fin_timeout, value: "30" }
+```
+
+</details>
+
+## Exercice 4 : la panne de la faute de frappe
+
+Un collègue a ajouté cette tâche, qui doit journaliser les paquets aux adresses
+impossibles. Ajoutez-la à votre playbook et lancez-le.
+
+```yaml
+    - name: Journaliser les paquets suspects
+      ansible.posix.sysctl:
+        name: net.ipv4.conf.all.log_martian
+        value: "1"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+```
+
+La tâche échoue. Lisez le message, puis regardez le contenu du fichier
+`/etc/sysctl.d/50-cours.conf`. Trouvez la cause, puis remettez le fichier en
+état.
+
+<details><summary>Réponse</summary>
+
+Le message se termine par
+`sysctl: cannot stat /proc/sys/net/ipv4/conf/all/log_martian: No such file or directory` :
+le paramètre s'appelle `log_martians`, avec un `s`. Le module a **déjà écrit**
+la ligne fausse dans le fichier avant de le recharger, et elle y reste : tant
+qu'elle est là, chaque rechargement de ce fichier échoue.
+
+Pour réparer, retirez la ligne fausse, puis corrigez le nom :
+
+```yaml
+    - name: Retirer la ligne fausse
+      ansible.posix.sysctl:
+        name: net.ipv4.conf.all.log_martian
+        state: absent
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+
+    - name: Journaliser les paquets suspects
+      ansible.posix.sysctl:
+        name: net.ipv4.conf.all.log_martians
+        value: "1"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+```
+
+</details>
+
+## Exercice 5 : ce que `state: absent` laisse derrière lui
+
+Vous retirez `vm.dirty_ratio` du fichier :
+
+```yaml
+    - name: Retirer vm.dirty_ratio
+      ansible.posix.sysctl:
+        name: vm.dirty_ratio
+        state: absent
+        sysctl_file: /etc/sysctl.d/50-cours.conf
+```
+
+Avant de lancer le playbook, notez la valeur active que vous attendez ensuite.
+Lancez-le, puis lisez `sysctl -n vm.dirty_ratio`.
+
+<details><summary>Réponse</summary>
+
+La ligne a disparu du fichier, mais la valeur active vaut toujours `15`. Le
+module recharge le fichier, qui ne dit plus rien de ce paramètre : le noyau
+garde donc la valeur qu'il a. Elle reviendra à celle de la distribution au
+prochain démarrage. Pour la rétablir tout de suite, il faut l'écrire :
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sysctl -n vm.swappiness'
-# → 60 (l ancienne valeur, pas 10 !)
-
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'cat /etc/sysctl.conf | grep swappiness'
-# → vm.swappiness = 10 (modifie en persistant)
+ansible db1.lab -b -m ansible.builtin.command -a "sysctl -w vm.dirty_ratio=30"
 ```
 
-🔍 **Observation** : sans `reload: true`, le paramètre est modifié dans le
-fichier **mais pas appliqué** au runtime — il faudra un `sysctl -p` manuel
-ou un reboot pour prendre effet.
+</details>
 
-**Règle** : **toujours** `reload: true` si vous voulez l'effet immédiat.
-Exception : si vous avez plusieurs `sysctl:` consécutifs, mettre `reload:
-false` partout SAUF sur la dernière (économie de N-1 reload).
+## Exercice 6 : un paramètre qui porte le nom d'une interface
 
-## 📚 Exercice 4 — Suppression d'un paramètre
+Certains paramètres contiennent le nom d'une interface réseau, par exemple
+`net.ipv4.conf.eth0.log_martians`. Ce nom change d'une machine à l'autre
+(`eth0`, `ens18`, `enp1s0`…). Le fait `ansible_facts['default_ipv4']['interface']`
+donne celui de l'interface qui porte la route par défaut.
+
+Écrivez un play séparé, avec `gather_facts: true`, qui pose
+`log_martians` à `1` sur cette interface, dans le même fichier. Vérifiez avec
+`sysctl -n` en remplaçant le nom par celui que vous lisez avec
+`ansible db1.lab -m ansible.builtin.setup -a "filter=ansible_default_ipv4"`.
+
+<details><summary>Une solution</summary>
 
 ```yaml
-- name: Retirer le tuning si plus necessaire
-  ansible.posix.sysctl:
-    name: net.core.somaxconn
-    state: absent
-    sysctl_file: /etc/sysctl.d/99-rhce-lab.conf
-    reload: true
+- name: Paramètre lié à l'interface principale
+  hosts: db1.lab
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Journaliser les paquets suspects sur l'interface principale
+      ansible.posix.sysctl:
+        name: "net.ipv4.conf.{{ ansible_facts['default_ipv4']['interface'] }}.log_martians"
+        value: "1"
+        sysctl_file: /etc/sysctl.d/50-cours.conf
 ```
 
-🔍 **Observation** : `state: absent` retire la ligne du fichier. Si le paramètre
-était surchargé via plusieurs fichiers (par exemple aussi dans
-`/etc/sysctl.conf`), le **deuxième** prend le relais — toujours auditer après
-suppression.
+Sur db1.lab, l'interface s'appelle `eth0`.
 
-**Vérifier la valeur effective** :
+</details>
 
-```yaml
-- ansible.builtin.command: sysctl -n net.core.somaxconn
-  register: somaxconn
-  changed_when: false
+## Nettoyage
 
-- ansible.builtin.debug:
-    msg: "Valeur courante : {{ somaxconn.stdout }}"
-    # → Sera la valeur kernel par defaut (4096 sur RHEL 10)
-```
-
-## 📚 Exercice 5 — Pattern durcissement CIS
-
-Le CIS Benchmark RHEL impose une dizaine de paramètres `sysctl` pour le
-durcissement.
-
-```yaml
-- name: Durcissement CIS (sysctl)
-  ansible.posix.sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    state: present
-    sysctl_file: /etc/sysctl.d/99-cis-hardening.conf
-    reload: true
-  loop:
-    # Reseau
-    - { name: net.ipv4.conf.all.send_redirects, value: '0' }
-    - { name: net.ipv4.conf.default.send_redirects, value: '0' }
-    - { name: net.ipv4.conf.all.accept_redirects, value: '0' }
-    - { name: net.ipv4.conf.all.accept_source_route, value: '0' }
-    - { name: net.ipv4.tcp_syncookies, value: '1' }
-
-    # Securite kernel
-    - { name: kernel.kptr_restrict, value: '2' }
-    - { name: kernel.dmesg_restrict, value: '1' }
-    - { name: kernel.randomize_va_space, value: '2' }
-
-    # FS
-    - { name: fs.suid_dumpable, value: '0' }
-```
-
-🔍 **Observation** : pattern **liste de dicts** + `loop:` rend le code propre
-et auditable (un fichier dédié, paramètres groupés, modifiable sans toucher au
-playbook).
-
-## 📚 Exercice 6 — Le piège : paramètres avec `.` ou `/`
-
-Certains paramètres incluent des **noms d'interface** :
-
-```yaml
-# Pour eth0
-- ansible.posix.sysctl:
-    name: net.ipv4.conf.eth0.forwarding
-    value: '1'
-```
-
-Sur RHEL 10, les interfaces s'appellent souvent `enp0s3`, `ens18`, etc. — le
-nom doit **matcher exactement** ce que `ip a` renvoie.
-
-**Pattern défensif** :
-
-```yaml
-- name: Activer forwarding sur l interface principale
-  ansible.posix.sysctl:
-    name: "net.ipv4.conf.{{ ansible_default_ipv4.interface }}.forwarding"
-    value: '1'
-    state: present
-    reload: true
-```
-
-`ansible_default_ipv4.interface` est le **fact** qui donne le nom de
-l'interface principale — fonctionne sur n'importe quelle distro.
-
-## 🔍 Observations à noter
-
-- **`ansible.posix.sysctl:`** = paramètres kernel persistés.
-- **`reload: true`** pour appliquer immédiatement (sinon ça reste en fichier).
-- **`sysctl_file: /etc/sysctl.d/<name>.conf`** = pattern modulaire préféré.
-- **`state: absent`** retire la ligne (mais d'autres fichiers peuvent reprendre la main).
-- **Préfixe numérique** dans `sysctl.d/` contrôle l'ordre (`99-` = appliqué dernier).
-- **Pattern CIS** : un fichier dédié `/etc/sysctl.d/99-cis-hardening.conf`.
-
-## 🤔 Questions de réflexion
-
-1. Vous voulez **annuler** un paramètre `sysctl` posé par le système (defaults
-   RHEL). Suffit-il de `state: absent` ? Pourquoi le paramètre peut "revenir" ?
-
-2. Vous avez 10 paramètres à modifier en une passe. Quel est l'**impact
-   performance** de `reload: true` sur chacun vs `reload: true` sur le dernier
-   uniquement ?
-
-3. Un paramètre `sysctl` est modifié à plusieurs endroits
-   (`/etc/sysctl.conf`, `/etc/sysctl.d/99-app.conf`, `/etc/sysctl.d/99-cis.conf`).
-   Lequel **gagne** au boot ?
-
-## 🚀 Challenge final
-
-Voir [`challenge/README.md`](challenge/README.md) pour la validation pytest+testinfra.
-
-## 💡 Pour aller plus loin
-
-- **`reload_required:`** : sur certains paramètres (`kernel.hostname`,
-  `kernel.modules_disabled`), le `reload` ne suffit pas — il faut un reboot.
-  Le module l'indique en sortie.
-- **Module `community.general.modprobe:`** : charger un module kernel
-  (`ip_vs`, `nf_conntrack`) — souvent prérequis pour des paramètres `sysctl`
-  spécifiques.
-- **`/run/sysctl.d/` vs `/etc/sysctl.d/`** : `/run/` est volatile (perdu au
-  reboot). Pour des configs **transitoires** (containers).
-- **Pattern `sysctl_set: true`** : option qui **vérifie** que le paramètre est
-  vraiment **lisible** par sysctl avant d'écrire dans le fichier. Sécurité
-  contre les typos.
-- **Lab 44 (firewalld)** + **45 (selinux)** + **46 (sysctl)** = la trinité du
-  durcissement RHEL.
-
-## 🔍 Linter avec `ansible-lint`
-
-Avant de lancer pytest, validez la qualité de votre `lab.yml` et de votre
-`challenge/solution.yml` avec **`ansible-lint`** :
+Retirez le fichier du cours, puis rendez au noyau les valeurs de la
+distribution : retirer le fichier ne les rétablit pas (exercice 5).
 
 ```bash
-# Lint de votre fichier de lab (tutoriel guidé)
+ansible db1.lab -b -m ansible.builtin.file -a "path=/etc/sysctl.d/50-cours.conf state=absent"
+ansible db1.lab -b -m ansible.builtin.command -a "sysctl -w vm.dirty_ratio=30 kernel.dmesg_restrict=0 net.core.somaxconn=4096 net.ipv4.tcp_fin_timeout=60 net.ipv4.conf.all.log_martians=0 net.ipv4.conf.eth0.log_martians=0"
+```
+
+`dsoxlab clean modules-rhel-sysctl` fait la même chose.
+
+## À retenir
+
+- `ansible.posix.sysctl` écrit une ligne dans un fichier et, par défaut, la rend
+  active tout de suite (`reload: true`).
+- Un fichier dédié de `/etc/sysctl.d/` par usage plutôt que `/etc/sysctl.conf`.
+- `reload: false` laisse la valeur active inchangée jusqu'au prochain démarrage.
+- Une faute de frappe dans `name:` laisse une ligne fausse dans le fichier.
+- `state: absent` retire la ligne, pas la valeur active.
+
+## Questions de réflexion
+
+1. Vous posez dix paramètres dans le même fichier. Que gagnez-vous à écrire
+   `reload: false` sur les neuf premiers, et que risquez-vous si le playbook
+   s'arrête avant le dixième ?
+2. Le même paramètre figure dans `/etc/sysctl.d/10-app.conf` et dans
+   `/etc/sysctl.d/90-securite.conf`. Lequel l'emporte au démarrage, sachant que
+   les fichiers sont lus dans l'ordre alphabétique ?
+
+## Challenge final
+
+Voir [`challenge/README.fr.md`](challenge/README.fr.md) pour la validation pytest+testinfra.
+
+## Pour aller plus loin
+
+- `sysctl_set: true` écrit aussi la valeur dans le noyau avec `sysctl -w`
+  quand elle diffère, même avec `reload: false`.
+- `ignoreerrors: true` fait ignorer les clés inconnues au rechargement.
+- Le module `community.general.modprobe` charge un module du noyau
+  (`br_netfilter`, `nf_conntrack`), dont certains paramètres `sysctl` dépendent.
+
+## Linter avec `ansible-lint`
+
+```bash
 ansible-lint labs/modules-rhel/sysctl/lab.yml
-
-# Lint de votre solution challenge
-ansible-lint labs/modules-rhel/sysctl/challenge/solution.yml
-
-# Profil production (le plus strict — cible RHCE 2026)
 ansible-lint --profile production labs/modules-rhel/sysctl/challenge/solution.yml
 ```
 
-Si `ansible-lint` retourne `Passed: 0 failure(s), 0 warning(s)`, votre code
-est conforme aux bonnes pratiques : FQCN explicite, `name:` sur chaque tâche,
-modes de fichier en chaîne, idempotence respectée, modules dépréciés évités.
-
-> 💡 **Astuce CI** : intégrez `ansible-lint --profile production` dans un hook
-> pre-commit pour bloquer tout commit qui introduirait des anti-patterns.
+Si `ansible-lint` répond `Passed: 0 failure(s), 0 warning(s)`, le fichier
+respecte les règles du profil choisi.

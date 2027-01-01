@@ -14,8 +14,8 @@ Your mission:
 1. From **control-node.lab**, set the four baseline parameters on **db1.lab**:
    IPv4 forwarding, SYN cookies, kernel pointer restriction, and swap
    reluctance.
-2. Write them all into a **dedicated file under `/etc/sysctl.d/`**, not into the
-   deprecated global config: a role owns its file and stays versionable.
+2. Write them all into a **dedicated file under `/etc/sysctl.d/`**, not into
+   `/etc/sysctl.conf`: a role owns its file and stays versionable.
 3. Have them **applied immediately**, without waiting for a reboot.
 4. Drive the four parameters from a **single task**, and confirm the second run
    reports no change.
@@ -78,9 +78,12 @@ right direction, the last one unblocks you.
 
 **Traps**:
 
-> - **`sysctl_file:`**: by default `/etc/sysctl.conf` (deprecated on
->   RHEL 9+). Prefer `/etc/sysctl.d/<NN>-<topic>.conf` (priority
->   number 99 = read last).
+> - **`sysctl_file:`**: by default `/etc/sysctl.conf`. Prefer
+>   `/etc/sysctl.d/<NN>-<topic>.conf`. Files are read in alphabetical order of
+>   their names, and `/etc/sysctl.conf` is read as
+>   `/etc/sysctl.d/99-sysctl.conf`: `99-rhce-lab.conf` comes **before** it.
+>   A parameter set in both files therefore keeps the value from
+>   `/etc/sysctl.conf`.
 > - **`reload: true`** (default): applies the new setting **now**
 >   (not only to persistence). If `false`, a reboot or
 >   `sysctl -p` is needed.
