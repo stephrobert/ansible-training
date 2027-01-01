@@ -36,7 +36,7 @@ Le module `archive` vit dans la collection `community.general`, pas dans
 3. Retirer le dossier parent à l'extraction avec `--strip-components`.
 4. Dire ce que `creates:` apporte à `unarchive`, et ce qu'il fait perdre.
 5. Déployer une archive qui se trouve sur le control node.
-6. Diagnostiquer les trois erreurs les plus courantes de `unarchive`.
+6. Diagnostiquer trois erreurs courantes de `unarchive`.
 7. Exclure un fichier d'une archive.
 
 ## Préparation
@@ -121,8 +121,11 @@ c.txt
 ```
 
 Au second passage, les deux tâches répondent `ok` et le récapitulatif affiche
-`changed=0`. `archive` ne réécrit pas une archive dont les sources n'ont pas
-changé. `unarchive` compare le contenu de l'archive avec les fichiers déjà
+`changed=0`. `archive` recrée pourtant le fichier à chaque passage : sa date de
+modification change. Pour répondre, il compare les noms des fichiers et une
+somme de contrôle de leurs en-têtes tar (taille, date, droits), pas leur
+contenu. Un `ok` de `archive` ne prouve donc pas que rien n'a changé.
+`unarchive` compare le contenu de l'archive avec les fichiers déjà
 extraits, et n'extrait rien s'ils sont identiques. Aucune option n'est
 nécessaire pour que cette restauration converge.
 

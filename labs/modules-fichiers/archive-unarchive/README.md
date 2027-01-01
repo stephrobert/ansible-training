@@ -35,7 +35,7 @@ By the end of this lab, you will be able to:
 3. Remove the parent directory at extraction with `--strip-components`.
 4. Say what `creates:` brings to `unarchive`, and what it costs.
 5. Deploy an archive that sits on the control node.
-6. Diagnose the three most common `unarchive` errors.
+6. Diagnose three common `unarchive` errors.
 7. Exclude a file from an archive.
 
 ## Setup
@@ -121,8 +121,10 @@ c.txt
 ```
 
 On the second run, both tasks answer `ok` and the recap shows `changed=0`.
-`archive` does not rewrite an archive whose sources have not changed.
-`unarchive` compares the content of the archive with the files already
+`archive` still recreates the file on every run: its modification time changes.
+To answer, it compares the file names and a checksum of their tar headers
+(size, date, permissions), not their content. An `ok` from `archive` therefore
+does not prove that nothing changed. `unarchive` compares the content of the archive with the files already
 extracted, and extracts nothing when they are identical. No option is needed for
 this restore to converge.
 
