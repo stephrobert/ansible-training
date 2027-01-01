@@ -1,4 +1,4 @@
 ---
 id: modules-services-cron
 title: "Module cron : planifier des jobs idempotents"
-description: "Planifier des jobs cron idempotents via crontab user ou /etc/cron.d, avec variables d'environnement et désactivation propre."
+description: "Planifier des jobs idempotents dans /etc/cron.d avec une variable d'environnement, et renommer un job sans laisser l'ancienne ligne."

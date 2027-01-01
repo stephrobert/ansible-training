@@ -1,7 +1,7 @@
 ---
 id: modules-services-cron
 title: "cron module: schedule idempotent jobs"
-description: "Schedule idempotent cron jobs via a user crontab or /etc/cron.d, with environment variables and clean disabling."
+description: "Schedule idempotent jobs in /etc/cron.d with an environment variable, and rename a job without leaving the old line behind."
 section: modules-services
 level: l1
 difficulty: beginner

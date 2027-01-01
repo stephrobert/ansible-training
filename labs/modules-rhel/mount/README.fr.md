@@ -210,6 +210,10 @@ tâche à `state: unmounted` et jouez-la : le démontage passe.
 
 ## Exercice 7 : une ligne qui bloquerait le démarrage
 
+> ⚠️ **Ne redémarrez pas db1 pendant cet exercice.** La ligne que vous allez
+> écrire pointe vers un disque absent. Sans l'option `nofail`, elle enverrait
+> db1 en mode secours au prochain démarrage.
+
 Ajoutez cette tâche au playbook. Le disque `/dev/vdz` n'existe pas sur db1.
 
 ```yaml
@@ -223,21 +227,24 @@ Ajoutez cette tâche au playbook. Le disque `/dev/vdz` n'existe pas sur db1.
 
 Jouez le playbook. Passez ensuite cette tâche à `state: mounted` et
 jouez-le de nouveau. Notez, pour chaque passage, la réponse de la tâche et le
-contenu de la ligne `/srv/perdu` dans fstab.
+contenu de la ligne `/srv/perdu` dans fstab. Regardez aussi si le dossier
+`/srv/perdu` existe.
 
 <details><summary>Réponse</summary>
 
 Avec `present`, la tâche répond `changed`, sans erreur : le module écrit la
-ligne sans vérifier que le disque existe. Avec `mounted`, la tâche échoue, parce
-que le montage est impossible. La ligne reste dans fstab.
+ligne sans vérifier que le disque existe. Avec `mounted`, la tâche échoue :
+`special device /dev/vdz1 does not exist`. La ligne reste dans fstab. Le
+dossier `/srv/perdu` n'existe pas : le module s'est arrêté avant de le créer.
 
 </details>
 
-Ne redémarrez pas db1. Au démarrage, systemd attend chaque volume de fstab
-pendant 90 secondes. Si l'un d'eux ne vient pas et que sa ligne ne porte pas
-l'option `nofail`, la machine s'arrête en mode secours (`emergency mode`) : les
-services ne démarrent pas, et il faut une console pour la réparer. Avec
-`nofail`, elle démarre quand même, après avoir attendu les 90 secondes.
+Au démarrage, systemd attend chaque volume de fstab pendant 90 secondes. Si l'un
+d'eux ne vient pas et que sa ligne ne porte pas l'option `nofail`, la machine
+s'arrête en mode secours (`emergency mode`) : les services ne démarrent pas, et
+il faut une console pour la réparer. Avec `nofail`, le démarrage continue sans
+attendre ce volume. systemd le cherche encore 90 secondes en arrière-plan, puis
+abandonne.
 
 Cette commande repère la ligne avant qu'un redémarrage ne le fasse :
 
@@ -246,9 +253,12 @@ ansible db1.lab -b -m ansible.builtin.command -a "findmnt --verify"
 ```
 
 Elle signale `/srv/perdu` avec `[E] unreachable on boot required target` et
-`[W] unreachable source: /dev/vdz1`, et répond `FAILED`. Passez la tâche de
-`/srv/perdu` à `state: absent`, jouez le playbook, puis relancez
-`findmnt --verify` : l'erreur a disparu.
+`[W] unreachable source: /dev/vdz1`, et répond `FAILED`. L'erreur `[E]` vient
+du dossier absent. Si `/srv/perdu` existait, il ne resterait que les
+avertissements `[W]`, et la commande répondrait sans erreur. Lisez donc sa
+sortie, pas seulement son code de retour. Passez la tâche de `/srv/perdu` à
+`state: absent`, jouez le playbook, puis relancez `findmnt --verify` : la ligne
+a disparu, et avec elle l'erreur et les avertissements.
 
 ## Nettoyage
 
@@ -271,7 +281,7 @@ efface `/dev/vdb`.
   passage suivant répond `ok` : vérifiez avec `findmnt`.
 - `present` accepte un disque qui n'existe pas. Sans `nofail`, cette ligne
   envoie la machine en mode secours au démarrage suivant. `findmnt --verify` la
-  repère avant.
+  repère avant : lisez sa sortie, pas seulement son code de retour.
 
 ## Questions de réflexion
 
@@ -296,7 +306,7 @@ Le challenge demande d'écrire `challenge/solution.yml` à partir d'un fichier
 vide. Validation :
 
 ```bash
-pytest -v labs/modules-rhel/mount/challenge/tests/
+dsoxlab check modules-rhel-mount
 ```
 
 ## Pour aller plus loin

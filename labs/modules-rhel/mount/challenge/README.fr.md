@@ -61,21 +61,13 @@ dernier débloque.
 
 ### 🧪 Validation automatisée
 
-> ⏱️ **Un test redémarre db1** (environ 90 s). Il est marqué `slow`, et il est
-> là volontairement : la persistance après redémarrage est le piège qui fait
-> échouer les candidats RHCSA et RHCE, et lire le fichier de configuration
-> n'en prouve rien. Le temps de vos essais, vous pouvez l'écarter :
->
-> ```bash
-> pytest -m 'not slow' labs/modules-rhel/mount/challenge/tests/
-> ```
->
-> Lancez la suite complète au moins une fois avant de considérer le
-> challenge terminé.
-
 ```bash
-pytest -v labs/modules-rhel/mount/challenge/tests/
+dsoxlab check modules-rhel-mount
 ```
+
+> ⏱️ **La validation redémarre db1** (environ 90 s). La persistance après
+> redémarrage est le piège qui fait échouer les candidats RHCSA et RHCE, et
+> lire le fichier de configuration n'en prouve rien.
 
 ### 🧹 Reset
 
