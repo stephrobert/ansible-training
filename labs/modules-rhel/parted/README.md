@@ -88,10 +88,13 @@ Run the playbook, read the table, then find the cause.
 
 <details><summary>Answer</summary>
 
-The table is now `msdos` and only holds partition 2: the `data` partition is
-gone. The task has no `label:`, and the module then defaults to `msdos`. Since
-the disk is GPT, it writes a new `msdos` table, which wipes the existing
-partitions. The task reports `changed`, with no error and no warning.
+The table is now `msdos` and only holds one partition, from 1 GiB to 3 GiB,
+which `parted` numbered 1: the `data` partition is gone. The task has no
+`label:`, and the module then defaults to `msdos`. Since the disk is GPT, it
+writes a new `msdos` table, which wipes the existing partitions. On an empty
+table, `parted` gives number 1 to the partition it creates, whatever `number:`
+you asked for. The task reports `changed`, with no error. With the
+`community.general` version of this repository, it shows no warning either.
 
 Add `label: gpt` to this task, then run the whole playbook again: the module
 recreates a GPT table, partition 1, then partition 2. On a real server, the
@@ -200,10 +203,14 @@ Each item of `vdb_info.partitions` holds, among others, `num`, `begin`, `end`,
 <details><summary>A solution</summary>
 
 ```yaml
-        msg: "{{ vdb_info.partitions | items2dict(key_name='num', value_name='flags') }}"
+    - name: Numbers and flags
+      ansible.builtin.debug:
+        msg: "Partition {{ item.num }}: {{ item.flags }}"
+      loop: "{{ vdb_info.partitions }}"
 ```
 
-A loop over `vdb_info.partitions` with `item.num` and `item.flags` works too.
+The loop prints one line per partition, for instance
+`Partition 2: ['lvm']`.
 
 </details>
 
@@ -252,6 +259,19 @@ The cleanup wipes the partition table of `/dev/vdb`.
    when the same playbook runs on disks of different sizes?
 2. An `ansible.builtin.command: parted -s /dev/vdb mkpart ...` task does the
    same job on the first run. What happens on the second?
+
+<details><summary>Answers</summary>
+
+1. `100%` means the end of the disk, whatever its size. A fixed size written
+   for a 50 GiB disk runs past the end of a 5 GiB disk, and leaves space unused
+   on a 500 GiB disk.
+2. The command does not know the partition already exists. On the second run,
+   `parted` refuses to create a partition that overlaps the first one: the task
+   fails with `rc=1`, and the table does not change. On both runs, `command`
+   does not read the state before acting. The module compares the table with
+   what you ask for, and answers `ok`.
+
+</details>
 
 ## Final challenge
 
