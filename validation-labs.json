@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 10:20:31",
+  "genere_le": "2027-01-01 11:30:17",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1041,7 +1041,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 82.3,
+      "duree_s": 57.6,
       "traces": [],
       "pourquoi": "",
       "date": "2027-01-01"
@@ -1089,10 +1089,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 32.8,
+      "duree_s": 48.1,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-fichiers-lineinfile": {
       "id": "modules-fichiers-lineinfile",
