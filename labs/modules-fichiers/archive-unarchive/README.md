@@ -12,7 +12,7 @@
 
 ## Reminder
 
-[**Ansible fetch, archive, unarchive**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/) (in French)
+[**Ansible fetch, archive, unarchive**](https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
 
 `community.general.archive` creates an archive (`tar.gz`, `tar.bz2`, `tar.xz`,
 `zip`) on the managed node, from one or more paths of that same managed node.

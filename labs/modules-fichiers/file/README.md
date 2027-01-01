@@ -14,7 +14,7 @@
 
 ## 🧠 Recap
 
-🔗 [**Ansible copy and file modules**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-copy/) (in French)
+🔗 [**Ansible copy and file modules**](https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-copy/)
 
 `ansible.builtin.file:` is the **Swiss army knife of file metadata**. Unlike
 `copy:`, it transfers **no content**: it acts only on the **existence**, the

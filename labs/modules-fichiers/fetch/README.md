@@ -13,7 +13,7 @@
 
 ## Reminder
 
-[**Ansible fetch module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
+[**Ansible fetch module**](https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
 
 `ansible.builtin.fetch` goes the opposite way of `copy`: it reads a file on a
 managed node and writes it on the control node, the machine that runs
