@@ -60,20 +60,13 @@ the last one unblocks you.
 
 ### 🧪 Automated validation
 
-> ⏱️ **One test reboots db1** (about 90 s). It is marked `slow`, and it is there
-> on purpose: persistence after a reboot is the trap that fails RHCSA and RHCE
-> candidates, and reading the configuration file proves nothing about it. While
-> you experiment, you can leave it out:
->
-> ```bash
-> pytest -m 'not slow' labs/modules-rhel/mount/challenge/tests/
-> ```
->
-> Run the full suite at least once before calling the challenge done.
-
 ```bash
-pytest -v labs/modules-rhel/mount/challenge/tests/
+dsoxlab check modules-rhel-mount
 ```
+
+> ⏱️ **The validation reboots db1** (about 90 s). Persistence after a reboot
+> is the trap that fails RHCSA and RHCE candidates, and reading the
+> configuration file proves nothing about it.
 
 ### 🧹 Reset
 

@@ -192,8 +192,10 @@ Jouez. Lisez le message d'erreur, et corrigez la tâche.
 
 </details>
 
-La sortie d'un job part par mail à l'adresse de `MAILTO`. Ajoutez une seconde
-tâche, qui pose cette variable dans le même fichier :
+La sortie d'un job part par mail à l'adresse de `MAILTO`, à condition qu'un
+serveur de messagerie soit installé. Sans lui, cron la range dans le journal,
+sur une ligne `CMDOUT` (`journalctl -t CROND`). Ajoutez une seconde tâche, qui
+pose cette variable dans le même fichier :
 
 ```yaml
     - name: Destinataire des messages

@@ -32,8 +32,8 @@ question différente :
 ## Préparation
 
 `dsoxlab run modules-services-systemd` joue le `setup.yaml` du lab sur
-**web1.lab**. Le cours travaille sur Apache (`httpd`) et sur une petite page
-d'état servie par Python. Le challenge portera sur d'autres services.
+**web1.lab**. Le cours travaille sur Apache (`httpd`) et sur un petit tableau
+de bord servi par Python. Le challenge portera sur d'autres services.
 
 Écrivez vos playbooks dans `labs/modules-services/systemd/lab.yml`. Deux
 commandes lisent l'état d'un service :
@@ -97,16 +97,8 @@ non. systemd le dit dans la propriété `CanReload` :
 ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p CanReload httpd tuned"
 ```
 
-Remplacez la tâche de démarrage par une tâche qui recharge Apache :
-
-```yaml
-    - name: Recharger httpd
-      ansible.builtin.systemd_service:
-        name: httpd
-        state: reloaded
-```
-
-Notez le PID d'Apache, jouez deux fois, puis relisez-le :
+Écrivez un play qui recharge Apache avec `state: reloaded`. Notez le PID
+d'Apache, jouez deux fois, puis relisez-le :
 
 ```bash
 ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p MainPID httpd"
@@ -121,8 +113,9 @@ idempotent.
 
 </details>
 
-Mettez maintenant `name: tuned` dans la même tâche et jouez. Puis remettez
-`httpd` avec `state: restarted`, et relisez le PID.
+Visez maintenant tuned avec la même tâche, et jouez. Prédisez d'abord le
+résultat, d'après `CanReload`. Puis revenez à httpd avec `state: restarted`,
+et relisez le PID.
 
 <details><summary>Réponse</summary>
 
@@ -137,44 +130,26 @@ handlers, pas dans des tâches.
 
 ## Exercice 3 : votre propre unité
 
-Une unité se dépose comme n'importe quel fichier. Celle-ci sert un dossier en
-HTTP sur le port 8090, pour la machine seule :
+Une unité se dépose comme n'importe quel fichier. Voici le contenu d'une
+unité `tableau`, qui sert le dossier `/srv/tableau` en HTTP sur le port 8095,
+pour la machine seule :
 
-```yaml
----
-- name: Page d'état
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Dossier servi
-      ansible.builtin.file:
-        path: /srv/page-etat
-        state: directory
-        mode: "0755"
+```ini
+[Unit]
+Description=Tableau de bord interne
 
-    - name: Unité page-etat
-      ansible.builtin.copy:
-        dest: /etc/systemd/system/page-etat.service
-        mode: "0644"
-        content: |
-          [Unit]
-          Description=Page d'état interne
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8095 --bind 127.0.0.1 --directory /srv/tableau
+DynamicUser=yes
 
-          [Service]
-          ExecStart=/usr/bin/python3 -m http.server 8090 --bind 127.0.0.1 --directory /srv/page-etat
-          DynamicUser=yes
-
-          [Install]
-          WantedBy=multi-user.target
-
-    - name: Démarrer et activer page-etat
-      ansible.builtin.systemd_service:
-        name: page-etat
-        state: started
-        enabled: true
+[Install]
+WantedBy=multi-user.target
 ```
 
-Jouez deux fois, puis lisez les ports ouverts :
+Écrivez un play en trois tâches : créer le dossier `/srv/tableau`, déposer ce
+fichier dans `/etc/systemd/system/tableau.service` avec `copy` et `content:`,
+puis démarrer et activer `tableau`. Jouez deux fois, puis lisez les ports
+ouverts :
 
 ```bash
 ansible web1.lab -b -m ansible.builtin.command -a "ss -ltn"
@@ -182,33 +157,35 @@ ansible web1.lab -b -m ansible.builtin.command -a "ss -ltn"
 
 <details><summary>Réponse</summary>
 
-Le premier passage répond `changed=3`, le second `changed=0`. La page écoute
-sur `127.0.0.1:8090`. Une unité toute neuve est trouvée sans `daemon_reload` :
-systemd la charge quand on la demande.
+Le premier passage répond `changed=3`, le second `changed=0`. Le tableau
+écoute sur `127.0.0.1:8095`. Une unité toute neuve est trouvée sans
+`daemon_reload` : systemd la charge quand on la demande.
 
 </details>
 
-Changez le port en `8091` dans le fichier d'unité, puis jouez. Lisez les
+Changez le port en `8096` dans le fichier d'unité, puis jouez. Avant de lire
+les ports, prédisez : sur quel port le tableau écoute-t-il ? Lisez ensuite les
 ports, et ce que systemd sait du fichier :
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p NeedDaemonReload page-etat"
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p NeedDaemonReload tableau"
 ```
 
 <details><summary>Réponse</summary>
 
-La copie répond `changed`, mais la page écoute toujours sur 8090.
-`NeedDaemonReload=yes` : le fichier a changé sur le disque, et systemd garde
-l'ancienne version en mémoire.
+Toujours sur 8095. La copie répond `changed`, mais rien n'a relancé le
+service. `NeedDaemonReload=yes` : le fichier a changé sur le disque, et
+systemd garde l'ancienne version en mémoire.
 
 </details>
 
-Ajoutez `daemon_reload: true` à la tâche de démarrage, puis jouez encore.
+Ajoutez `daemon_reload: true` à la tâche de démarrage. Prédisez encore le port,
+puis jouez et relisez.
 
 <details><summary>Réponse</summary>
 
-Le passage répond `changed=0`, `NeedDaemonReload` passe à `no`, et la page
-écoute **toujours** sur 8090. systemd a relu le fichier, mais le processus en
+Le passage répond `changed=0`, `NeedDaemonReload` passe à `no`, et le tableau
+écoute **toujours** sur 8095. systemd a relu le fichier, mais le processus en
 marche garde l'ancienne commande. `state: started` ne fait rien sur un service
 déjà démarré. Il faut le redémarrer.
 
@@ -217,29 +194,33 @@ déjà démarré. Il faut le redémarrer.
 ## Exercice 4 : relancer seulement quand le fichier change
 
 Le redémarrage ne doit avoir lieu que si le fichier d'unité a changé. C'est le
-rôle d'un handler. Ajoutez `notify:` à la tâche de copie, retirez
-`daemon_reload` de la tâche de démarrage, et ajoutez le handler à la fin du
-play :
+rôle d'un handler. Transformez votre play :
+
+- retirez `daemon_reload` de la tâche de démarrage ;
+- la tâche de copie notifie un handler `Relancer tableau` ;
+- écrivez ce handler : il doit faire relire le fichier à systemd **et**
+  redémarrer `tableau`, dans une seule tâche.
+
+Passez le port à `8097`, puis jouez deux fois. Lisez les ports après le
+premier passage.
+
+<details><summary>Réponse</summary>
+
+Le handler :
 
 ```yaml
-      notify: Relancer page-etat
-
   handlers:
-    - name: Relancer page-etat
+    - name: Relancer tableau
       ansible.builtin.systemd_service:
-        name: page-etat
+        name: tableau
         state: restarted
         daemon_reload: true
 ```
 
-Passez le port à `8092`, puis jouez deux fois.
-
-<details><summary>Réponse</summary>
-
-Au premier passage, la copie répond `changed` et le handler tourne : la page
-écoute sur 8092. Au second passage, rien ne change et le handler ne tourne
-pas : `changed=0`. Le handler fait les deux gestes dans l'ordre : relire le
-fichier, puis relancer le service.
+Au premier passage, la copie répond `changed` et le handler tourne
+(`changed=2`) : le tableau écoute sur 8097. Au second passage, rien ne change
+et le handler ne tourne pas : `changed=0`. Le module relit d'abord les
+fichiers, puis relance le service.
 
 </details>
 
@@ -286,42 +267,46 @@ démasqué, Apache retrouve l'état d'avant.
 
 ## Exercice 6 : retirer une unité
 
-```yaml
----
-- name: Nettoyer
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Arrêter et désactiver page-etat
-      ansible.builtin.systemd_service:
-        name: page-etat
-        state: stopped
-        enabled: false
+Écrivez un play de nettoyage en quatre tâches :
 
-    - name: Retirer l'unité
-      ansible.builtin.file:
-        path: /etc/systemd/system/page-etat.service
-        state: absent
+1. arrêter et désactiver `tableau` ;
+2. supprimer `/etc/systemd/system/tableau.service` avec `file` et
+   `state: absent` ;
+3. faire relire les unités à systemd (`daemon_reload: true`, sans `name:`) ;
+4. arrêter et désactiver `httpd`.
 
-    - name: Faire relire les unités à systemd
-      ansible.builtin.systemd_service:
-        daemon_reload: true
-
-    - name: Arrêter et désactiver httpd
-      ansible.builtin.systemd_service:
-        name: httpd
-        state: stopped
-        enabled: false
-```
-
-Jouez une fois, puis une seconde fois.
+Jouez-le une fois. Avant le second passage, prédisez : que fera la première
+tâche sur une unité qui n'existe plus ? Jouez une seconde fois.
 
 <details><summary>Réponse</summary>
 
 Le premier passage réussit. Le second échoue sur la première tâche :
-`Could not find the requested service page-etat: host`. On ne peut pas arrêter
-une unité qui n'existe plus. Ce playbook se joue une fois ; pour le rendre
-rejouable, il faudrait vérifier d'abord que l'unité existe.
+`Could not find the requested service tableau: host`. On ne peut pas arrêter
+une unité que systemd ne connaît plus.
+
+</details>
+
+Rendez le nettoyage rejouable. Remettez d'abord le tableau en place avec votre
+play de l'exercice 4. Puis ajoutez en tête du nettoyage une tâche
+`ansible.builtin.service_facts`, et ne lancez la première tâche que si
+`'tableau.service'` figure dans `ansible_facts['services']`. Jouez deux fois.
+
+<details><summary>Réponse</summary>
+
+```yaml
+    - name: Relever les services
+      ansible.builtin.service_facts:
+
+    - name: Arrêter et désactiver tableau
+      ansible.builtin.systemd_service:
+        name: tableau
+        state: stopped
+        enabled: false
+      when: "'tableau.service' in ansible_facts['services']"
+```
+
+Le premier passage réussit. Au second, la tâche est `skipping` et le play
+répond `changed=0` : le nettoyage se rejoue sans erreur.
 
 </details>
 
@@ -372,10 +357,10 @@ dsoxlab challenge modules-services-systemd
 ```
 
 Le challenge demande d'écrire `challenge/solution.yml` à partir d'un fichier
-vide, sur d'autres services. Validation :
+vide, sur d'autres services. Une fois la solution jouée, validez :
 
 ```bash
-pytest -v labs/modules-services/systemd/challenge/tests/
+dsoxlab check modules-services-systemd
 ```
 
 ## Pour aller plus loin

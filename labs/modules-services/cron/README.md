@@ -193,8 +193,10 @@ Run it. Read the error message, and fix the task.
 
 </details>
 
-A job's output is mailed to the `MAILTO` address. Add a second task, which sets
-that variable in the same file:
+A job's output is mailed to the `MAILTO` address, provided a mail server is
+installed. Without one, cron writes it to the journal, on a `CMDOUT` line
+(`journalctl -t CROND`). Add a second task, which sets that variable in the
+same file:
 
 ```yaml
     - name: Message recipient

@@ -32,7 +32,7 @@ By the end of this lab, you will know how to:
 ## Preparation
 
 `dsoxlab run modules-services-systemd` plays the lab's `setup.yaml` on
-**web1.lab**. The course works on Apache (`httpd`) and on a small status page
+**web1.lab**. The course works on Apache (`httpd`) and on a small dashboard
 served by Python. The challenge will be about other services.
 
 Write your playbooks in `labs/modules-services/systemd/lab.yml`. Two commands
@@ -97,16 +97,8 @@ systemd says so in the `CanReload` property:
 ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p CanReload httpd tuned"
 ```
 
-Replace the start task with a task that reloads Apache:
-
-```yaml
-    - name: Reload httpd
-      ansible.builtin.systemd_service:
-        name: httpd
-        state: reloaded
-```
-
-Note Apache's PID, run twice, then read it again:
+Write a play that reloads Apache with `state: reloaded`. Note Apache's PID,
+run twice, then read it again:
 
 ```bash
 ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p MainPID httpd"
@@ -120,15 +112,16 @@ a reload is an action, not a state, so it is not idempotent.
 
 </details>
 
-Now put `name: tuned` in the same task and run. Then put `httpd` back with
-`state: restarted`, and read the PID again.
+Now target tuned with the same task, and run. Predict the result first, from
+`CanReload`. Then go back to httpd with `state: restarted`, and read the PID
+again.
 
 <details><summary>Answer</summary>
 
 On tuned, the task fails:
 `Unable to reload service tuned: Failed to reload tuned.service: Job type reload is not applicable for unit tuned.service.`
 A service whose `CanReload` is `no` cannot be reloaded. With `restarted`,
-Apache gets a new PID: it was stopped then started again. `restarted` also
+Apache has a new PID: it was stopped then started again. `restarted` also
 reports `changed` on every run. That is why both states live in handlers, not
 in tasks.
 
@@ -136,44 +129,25 @@ in tasks.
 
 ## Exercise 3: your own unit
 
-A unit is dropped like any other file. This one serves a folder over HTTP on
-port 8090, for the machine itself only:
+A unit is dropped like any other file. Here is the content of a `tableau`
+unit, which serves the `/srv/tableau` folder over HTTP on port 8095, for the
+machine only:
 
-```yaml
----
-- name: Status page
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Served folder
-      ansible.builtin.file:
-        path: /srv/page-etat
-        state: directory
-        mode: "0755"
+```ini
+[Unit]
+Description=Tableau de bord interne
 
-    - name: page-etat unit
-      ansible.builtin.copy:
-        dest: /etc/systemd/system/page-etat.service
-        mode: "0644"
-        content: |
-          [Unit]
-          Description=Internal status page
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8095 --bind 127.0.0.1 --directory /srv/tableau
+DynamicUser=yes
 
-          [Service]
-          ExecStart=/usr/bin/python3 -m http.server 8090 --bind 127.0.0.1 --directory /srv/page-etat
-          DynamicUser=yes
-
-          [Install]
-          WantedBy=multi-user.target
-
-    - name: Start and enable page-etat
-      ansible.builtin.systemd_service:
-        name: page-etat
-        state: started
-        enabled: true
+[Install]
+WantedBy=multi-user.target
 ```
 
-Run twice, then read the open ports:
+Write a play with three tasks: create the `/srv/tableau` folder, drop this
+file in `/etc/systemd/system/tableau.service` with `copy` and `content:`, then
+start and enable `tableau`. Run twice, then read the open ports:
 
 ```bash
 ansible web1.lab -b -m ansible.builtin.command -a "ss -ltn"
@@ -181,63 +155,69 @@ ansible web1.lab -b -m ansible.builtin.command -a "ss -ltn"
 
 <details><summary>Answer</summary>
 
-The first run reports `changed=3`, the second `changed=0`. The page listens on
-`127.0.0.1:8090`. A brand new unit is found without `daemon_reload`: systemd
-loads it when it is asked for.
+The first run reports `changed=3`, the second `changed=0`. The dashboard
+listens on `127.0.0.1:8095`. A brand new unit is found without
+`daemon_reload`: systemd loads it when it is asked for.
 
 </details>
 
-Change the port to `8091` in the unit file, then run. Read the ports, and what
+Change the port to `8096` in the unit file, then run. Before reading the ports,
+predict: which port does the dashboard listen on? Then read the ports, and what
 systemd knows about the file:
 
 ```bash
-ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p NeedDaemonReload page-etat"
+ansible web1.lab -b -m ansible.builtin.command -a "systemctl show -p NeedDaemonReload tableau"
 ```
 
 <details><summary>Answer</summary>
 
-The copy reports `changed`, but the page still listens on 8090.
+Still 8095. The copy reports `changed`, but nothing restarted the service.
 `NeedDaemonReload=yes`: the file changed on disk, and systemd keeps the old
 version in memory.
 
 </details>
 
-Add `daemon_reload: true` to the start task, then run again.
+Add `daemon_reload: true` to the start task. Predict the port again, then run
+and read it.
 
 <details><summary>Answer</summary>
 
-The run reports `changed=0`, `NeedDaemonReload` goes to `no`, and the page
-**still** listens on 8090. systemd reread the file, but the running process
-keeps the old command. `state: started` does nothing on a service that is
-already started. It has to be restarted.
+The run reports `changed=0`, `NeedDaemonReload` goes to `no`, and the
+dashboard **still** listens on 8095. systemd reread the file, but the running
+process keeps the old command. `state: started` does nothing on a service that
+is already running. It must be restarted.
 
 </details>
 
 ## Exercise 4: restart only when the file changes
 
-The restart must only happen if the unit file changed. That is a handler's job.
-Add `notify:` to the copy task, remove `daemon_reload` from the start task, and
-add the handler at the end of the play:
+The restart must happen only if the unit file changed. That is what a handler
+is for. Change your play:
+
+- remove `daemon_reload` from the start task;
+- the copy task notifies a `Relancer tableau` handler;
+- write this handler: it must make systemd reread the file **and** restart
+  `tableau`, in a single task.
+
+Set the port to `8097`, then run twice. Read the ports after the first run.
+
+<details><summary>Answer</summary>
+
+The handler:
 
 ```yaml
-      notify: Restart page-etat
-
   handlers:
-    - name: Restart page-etat
+    - name: Relancer tableau
       ansible.builtin.systemd_service:
-        name: page-etat
+        name: tableau
         state: restarted
         daemon_reload: true
 ```
 
-Set the port to `8092`, then run twice.
-
-<details><summary>Answer</summary>
-
-On the first run, the copy reports `changed` and the handler runs: the page
-listens on 8092. On the second run, nothing changes and the handler does not
-run: `changed=0`. The handler does both steps in order: reread the file, then
-restart the service.
+On the first run, the copy reports `changed` and the handler runs
+(`changed=2`): the dashboard listens on 8097. On the second run, nothing
+changes and the handler does not run: `changed=0`. The module rereads the files
+first, then restarts the service.
 
 </details>
 
@@ -284,42 +264,46 @@ unmasked, Apache is back to its previous state.
 
 ## Exercise 6: remove a unit
 
-```yaml
----
-- name: Clean up
-  hosts: web1.lab
-  become: true
-  tasks:
-    - name: Stop and disable page-etat
-      ansible.builtin.systemd_service:
-        name: page-etat
-        state: stopped
-        enabled: false
+Write a cleanup play with four tasks:
 
-    - name: Remove the unit
-      ansible.builtin.file:
-        path: /etc/systemd/system/page-etat.service
-        state: absent
+1. stop and disable `tableau`;
+2. delete `/etc/systemd/system/tableau.service` with `file` and
+   `state: absent`;
+3. make systemd reread the units (`daemon_reload: true`, without `name:`);
+4. stop and disable `httpd`.
 
-    - name: Make systemd reread the units
-      ansible.builtin.systemd_service:
-        daemon_reload: true
-
-    - name: Stop and disable httpd
-      ansible.builtin.systemd_service:
-        name: httpd
-        state: stopped
-        enabled: false
-```
-
-Run once, then a second time.
+Run it once. Before the second run, predict: what will the first task do on a
+unit that no longer exists? Run a second time.
 
 <details><summary>Answer</summary>
 
 The first run succeeds. The second fails on the first task:
-`Could not find the requested service page-etat: host`. A unit that no longer
-exists cannot be stopped. This playbook runs once; to make it replayable, it
-would have to check first that the unit exists.
+`Could not find the requested service tableau: host`. You cannot stop a unit
+that systemd no longer knows.
+
+</details>
+
+Make the cleanup replayable. First put the dashboard back with your play from
+exercise 4. Then add an `ansible.builtin.service_facts` task at the top of the
+cleanup, and run the first task only if `'tableau.service'` is in
+`ansible_facts['services']`. Run twice.
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Read the services
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable tableau
+      ansible.builtin.systemd_service:
+        name: tableau
+        state: stopped
+        enabled: false
+      when: "'tableau.service' in ansible_facts['services']"
+```
+
+The first run succeeds. On the second, the task is `skipping` and the play
+reports `changed=0`: the cleanup can be replayed without an error.
 
 </details>
 
@@ -369,11 +353,11 @@ uninstalls Apache, then gives chronyd and rpcbind back, started and enabled.
 dsoxlab challenge modules-services-systemd
 ```
 
-The challenge asks you to write `challenge/solution.yml` from an empty file, on
-other services. Validation:
+The challenge asks you to write `challenge/solution.yml` from an empty file,
+on other services. Once the solution has run, validate:
 
 ```bash
-pytest -v labs/modules-services/systemd/challenge/tests/
+dsoxlab check modules-services-systemd
 ```
 
 ## Going further

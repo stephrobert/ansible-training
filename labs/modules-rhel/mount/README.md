@@ -206,6 +206,10 @@ Python program that watches it. Stop both with `ansible.builtin.command` and
 
 ## Exercise 7: a line that would block the boot
 
+> ⚠️ **Do not reboot db1 during this exercise.** The line you are about to
+> write points to a missing disk. Without the `nofail` option, it would send
+> db1 to rescue mode at the next boot.
+
 Add this task to the playbook. The `/dev/vdz` disk does not exist on db1.
 
 ```yaml
@@ -219,21 +223,22 @@ Add this task to the playbook. The `/dev/vdz` disk does not exist on db1.
 
 Play the playbook. Then switch this task to `state: mounted` and play it again.
 For each run, write down the task's answer and the content of the `/srv/perdu`
-line in fstab.
+line in fstab. Also check whether the `/srv/perdu` folder exists.
 
 <details><summary>Answer</summary>
 
 With `present`, the task answers `changed`, without an error: the module writes
-the line without checking that the disk exists. With `mounted`, the task fails,
-because the mount is impossible. The line stays in fstab.
+the line without checking that the disk exists. With `mounted`, the task fails:
+`special device /dev/vdz1 does not exist`. The line stays in fstab. The
+`/srv/perdu` folder does not exist: the module stopped before creating it.
 
 </details>
 
-Do not reboot db1. At boot, systemd waits 90 seconds for each fstab volume. If
-one of them does not show up and its line lacks the `nofail` option, the
-machine stops in rescue mode (`emergency mode`): services do not start, and you
-need a console to repair it. With `nofail`, it boots anyway, after waiting the
-90 seconds.
+At boot, systemd waits 90 seconds for each fstab volume. If one of them does
+not show up and its line lacks the `nofail` option, the machine stops in rescue
+mode (`emergency mode`): services do not start, and you need a console to
+repair it. With `nofail`, the boot goes on without waiting for that volume.
+systemd keeps looking for it for 90 seconds in the background, then gives up.
 
 This command spots the line before a reboot does:
 
@@ -242,9 +247,12 @@ ansible db1.lab -b -m ansible.builtin.command -a "findmnt --verify"
 ```
 
 It reports `/srv/perdu` with `[E] unreachable on boot required target` and
-`[W] unreachable source: /dev/vdz1`, and answers `FAILED`. Switch the
-`/srv/perdu` task to `state: absent`, play the playbook, then run
-`findmnt --verify` again: the error is gone.
+`[W] unreachable source: /dev/vdz1`, and answers `FAILED`. The `[E]` error
+comes from the missing folder. If `/srv/perdu` existed, only the `[W]` warnings
+would remain, and the command would answer without an error. So read its
+output, not only its return code. Switch the `/srv/perdu` task to
+`state: absent`, play the playbook, then run `findmnt --verify` again: the line
+is gone, and so are the error and the warnings.
 
 ## Cleanup
 
@@ -268,7 +276,7 @@ wipes `/dev/vdb`.
   answers `ok`: check with `findmnt`.
 - `present` accepts a disk that does not exist. Without `nofail`, that line
   sends the machine to rescue mode at the next boot. `findmnt --verify` spots
-  it beforehand.
+  it beforehand: read its output, not only its return code.
 
 ## Reflection questions
 
@@ -293,7 +301,7 @@ The challenge asks you to write `challenge/solution.yml` from an empty file.
 Validation:
 
 ```bash
-pytest -v labs/modules-rhel/mount/challenge/tests/
+dsoxlab check modules-rhel-mount
 ```
 
 ## Going further

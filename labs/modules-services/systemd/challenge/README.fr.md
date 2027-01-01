@@ -59,7 +59,7 @@ en version 1, et `rpcbind` est démarré et activé. Écrivez
 6. Un second passage du playbook répond `changed: 0`.
 
 > 🎯 **Pas de squelette ici, volontairement.** Vous partez d'un fichier vide.
-> Le cours a fait les mêmes gestes sur Apache et sur une page d'état : ici,
+> Le cours a fait les mêmes gestes sur Apache et sur un tableau de bord : ici,
 > c'est à vous de les écrire.
 
 `lab-marker` est de type `oneshot` avec `RemainAfterExit=yes` : il lance sa
@@ -86,20 +86,13 @@ dernier débloque.
 
 ### 🧪 Validation automatisée
 
-> ⏱️ **Un test redémarre web1** (environ 90 s). Il est marqué `slow`. Lire
-> `is-enabled` ne prouve pas qu'un service revient au démarrage : seul le
-> redémarrage le prouve. Le temps de vos essais, vous pouvez l'écarter :
->
-> ```bash
-> pytest -m 'not slow' labs/modules-services/systemd/challenge/tests/
-> ```
->
-> Lancez la suite complète au moins une fois avant de considérer le
-> challenge terminé.
-
 ```bash
-pytest -v labs/modules-services/systemd/challenge/tests/
+dsoxlab check modules-services-systemd
 ```
+
+> ⏱️ **La validation redémarre web1** (environ 90 s). Lire `is-enabled` ne
+> prouve pas qu'un service revient au démarrage : seul le redémarrage le
+> prouve.
 
 ### 🧹 Reset
 

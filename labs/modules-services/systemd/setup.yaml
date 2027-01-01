@@ -7,7 +7,7 @@
 # - lab-marker en version 1, active et activée : la mission la remplace par la
 #   version 2, et c'est tout le piège de l'unité modifiée ;
 # - rpcbind actif et activé (la mission le masque) ;
-# - rien du cours : ni httpd, ni page-etat.
+# - rien du cours : ni httpd, ni tableau.
 - name: Setup systemd lab (lab_web1)
   hosts: lab_web1
   become: true
@@ -19,7 +19,7 @@
         state: stopped
         enabled: false
       loop:
-        - page-etat
+        - tableau
         - lab-marker
       failed_when: false
 
@@ -28,9 +28,9 @@
         path: "{{ item }}"
         state: absent
       loop:
-        - /etc/systemd/system/page-etat.service
+        - /etc/systemd/system/tableau.service
         - /etc/systemd/system/lab-marker.service
-        - /srv/page-etat
+        - /srv/tableau
         - /run/lab-marker.flag
         - /run/lab-marker-v1.flag
 
