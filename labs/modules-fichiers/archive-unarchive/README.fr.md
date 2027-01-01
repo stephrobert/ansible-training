@@ -122,8 +122,10 @@ c.txt
 
 Au second passage, les deux tâches répondent `ok` et le récapitulatif affiche
 `changed=0`. `archive` recrée pourtant le fichier à chaque passage : sa date de
-modification change. Il compare ensuite son contenu avec celui de l'ancienne
-archive, et répond `ok` si les sources n'ont pas changé. `unarchive` compare le contenu de l'archive avec les fichiers déjà
+modification change. Pour répondre, il compare les noms des fichiers et une
+somme de contrôle de leurs en-têtes tar (taille, date, droits), pas leur
+contenu. Un `ok` de `archive` ne prouve donc pas que rien n'a changé.
+`unarchive` compare le contenu de l'archive avec les fichiers déjà
 extraits, et n'extrait rien s'ils sont identiques. Aucune option n'est
 nécessaire pour que cette restauration converge.
 

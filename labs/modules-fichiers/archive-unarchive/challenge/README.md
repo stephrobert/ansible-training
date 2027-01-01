@@ -7,7 +7,7 @@ disaster recovery plan says the restore procedure is "documented". Nobody has
 ever run it. Your manager wants the full chain demonstrated end to end before
 the audit: produce an archive, restore it elsewhere, and show both sides match.
 The whole thing has to run from **control-node.lab** as a playbook a cron job
-could replay every night without churning the disk.
+could replay every night.
 
 Your mission:
 

@@ -122,8 +122,9 @@ c.txt
 
 On the second run, both tasks answer `ok` and the recap shows `changed=0`.
 `archive` still recreates the file on every run: its modification time changes.
-It then compares its content with the old archive, and answers `ok` when the
-sources have not changed. `unarchive` compares the content of the archive with the files already
+To answer, it compares the file names and a checksum of their tar headers
+(size, date, permissions), not their content. An `ok` from `archive` therefore
+does not prove that nothing changed. `unarchive` compares the content of the archive with the files already
 extracted, and extracts nothing when they are identical. No option is needed for
 this restore to converge.
 

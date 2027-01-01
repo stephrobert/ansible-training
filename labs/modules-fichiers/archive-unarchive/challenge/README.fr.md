@@ -7,8 +7,7 @@ plan de reprise affirme que la procédure de restauration est « documentée ».
 Personne ne l'a jamais exécutée. Votre responsable veut la chaîne complète
 démontrée de bout en bout avant l'audit : produire une archive, la restaurer
 ailleurs, et montrer que les deux côtés concordent. Le tout doit tourner depuis
-**control-node.lab**, en playbook qu'un cron pourrait rejouer chaque nuit sans
-malmener le disque.
+**control-node.lab**, en playbook qu'un cron pourrait rejouer chaque nuit.
 
 Votre mission :
 
