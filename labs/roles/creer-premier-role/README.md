@@ -37,6 +37,16 @@ Check that web1 answers:
 ansible web1.lab -m ansible.builtin.ping
 ```
 
+If a previous lab or my video on roles left Apache on web1, it holds port 80
+and nginx will not start in exercise 1. Stop it:
+
+```bash
+ansible web1.lab -b -m ansible.builtin.systemd_service -a "name=httpd state=stopped"
+```
+
+If web1 has no Apache, the command answers `Could not find the requested
+service httpd`: there is nothing to stop, move on.
+
 ## 📚 Exercise 1: run a provided role
 
 The lab ships a `webserver` role and a playbook that calls it. List the
