@@ -99,7 +99,8 @@ dsoxlab clean modules-rhel-firewalld
   `state: present`, in permanent only, then a reload.
   `ansible.posix.firewalld_info` only reads the state of zones.
 - `rich_rule:` filters by source address or limits the rate.
-- `source:` puts a subnet in a zone (`source: 10.10.20.0/24`).
+- `source:` puts a subnet in a zone (`source: 192.0.2.0/24`). A source bound to
+  a zone without `ssh` can no longer open an SSH connection.
 - Lint:
 
   ```bash

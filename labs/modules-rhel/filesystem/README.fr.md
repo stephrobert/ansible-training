@@ -16,8 +16,13 @@
 
 `community.general.filesystem` crée un système de fichiers (`ext4`, `xfs`,
 `btrfs`, `swap`…) sur une partition, un volume logique ou un simple fichier. Il
-vient après le partitionnement et avant le montage. Il ne détruit jamais un
-système de fichiers existant, sauf si on lui donne `force: true`.
+vient après le partitionnement et avant le montage. Avant d'écrire, il lit le
+type rendu par `blkid` : si le périphérique porte déjà un autre système de
+fichiers, il refuse sans `force: true`. Il ne voit rien d'autre. Un disque
+entier découpé en partitions n'a pas de type à lui : `filesystem` avec
+`dev: /dev/vdb` efface sa table de partitions, et tout ce que contenaient les
+partitions, même sans `force`. Visez toujours la partition (`/dev/vdb1`), jamais
+le disque.
 
 Un système de fichiers créé ne sert à rien tant qu'il n'est pas monté. Le
 montage se fait avec `ansible.posix.mount`, qui écrit aussi la ligne de
@@ -119,7 +124,7 @@ ne le fait que sur demande explicite.
 
 Ajoutez `force: true` à la tâche, jouez le playbook, puis relancez `blkid` :
 `TYPE="xfs"`. Avant de rejouer le même playbook, notez ce qu'il va afficher
-pour la tâche `Passer en xfs`, et si l'UUID va changer.
+pour la seconde tâche, et si l'UUID va changer.
 
 <details><summary>Réponse</summary>
 
