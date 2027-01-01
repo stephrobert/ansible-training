@@ -128,11 +128,14 @@ Jouez le playbook deux fois. Le second passage doit répondre `ok`. La colonne
 
 </details>
 
-## Exercice 4 : les drapeaux d'une partition EFI
+## Exercice 4 : une partition EFI de 256 MiB
 
-Ajoutez une partition 3, de 3 GiB à la fin du disque (`100%`), nommée `efi-test`,
-avec `flags: [esp]`. Avant de jouer le playbook, notez ce que la colonne
-`Flags` affichera pour elle.
+Ajoutez une partition 3 nommée `efi-test`, avec `flags: [esp]`. Elle commence
+là où finit la partition 2 (`part_start: 3GiB`) et mesure 256 MiB, donc
+`part_end: 3328MiB`. Écrivez bien `MiB` : pour `parted`, `MB` vaut
+1 000 000 octets et `MiB` 1 048 576 octets, et `3328MB` ne tombe pas au même
+endroit. Avant de jouer le playbook, notez ce que la colonne `Flags` affichera
+pour cette partition. Lisez ensuite la table avec `unit MiB print`.
 
 <details><summary>Réponse</summary>
 
@@ -144,9 +147,38 @@ change donc rien, et la tâche répond `ok`.
 Sur une table `msdos`, c'est différent : `boot` marque la partition active et
 `esp` n'existe pas sous ce nom.
 
+La colonne `Size` affiche `256MiB`.
+
 </details>
 
-## Exercice 5 : inspecter sans modifier
+## Exercice 5 : le reste du disque pour LVM
+
+Ajoutez une partition 4 qui commence là où finit la partition 3, va jusqu'au
+bout du disque et porte le drapeau `lvm`. Le même playbook doit fonctionner
+sur ce disque de 5 GiB comme sur un disque de 50 GiB : n'écrivez aucune taille
+de disque. Jouez le playbook deux fois, puis lisez la table.
+
+<details><summary>Une solution</summary>
+
+```yaml
+    - name: Partition 4, le reste du disque, pour LVM
+      community.general.parted:
+        device: /dev/vdb
+        number: 4
+        state: present
+        label: gpt
+        part_start: 3328MiB
+        part_end: "100%"
+        flags: [lvm]
+```
+
+Le second passage répond `ok`. La partition 4 finit à la dernière position
+utilisable du disque, un peu avant sa taille totale : GPT garde une copie de
+la table à la fin.
+
+</details>
+
+## Exercice 6 : inspecter sans modifier
 
 Sans `state:`, le module se contente de lire la table. Complétez la tâche
 `debug` pour n'afficher que le numéro et les drapeaux de chaque partition.
@@ -177,7 +209,7 @@ aussi.
 
 </details>
 
-## Exercice 6 : retirer un drapeau
+## Exercice 7 : retirer un drapeau
 
 Vous voulez retirer le drapeau `lvm` de la partition 2. Vous remplacez
 `flags: [lvm]` par `flags: []`. Avant de jouer le playbook, notez le résultat
@@ -210,8 +242,11 @@ Le nettoyage efface la table de partitions de `/dev/vdb`.
   remplacée par une table `msdos` vide.
 - Une partition suivante commence là où finit la précédente (`part_start:`
   égal au `part_end:` d'avant), et `100%` prend le reste du disque.
+- Les tailles s'écrivent en `MiB` ou `GiB`. Pour `parted`, `MB` et `GB` sont
+  des puissances de 10 et ne tombent pas au même endroit.
 - `flags:` est une liste. Sur GPT, `boot` et `esp` sont le même drapeau.
-- Le module ajoute des drapeaux, il n'en retire pas avec une liste vide.
+- Une liste `flags:` non vide est la liste complète : les drapeaux qu'elle ne
+  cite pas sont retirés. Une liste vide ou absente ne change rien.
 - Sans `state:`, le module lit la table et la rend dans `partitions`.
 
 ## Questions de réflexion
@@ -228,8 +263,15 @@ Le nettoyage efface la table de partitions de `/dev/vdb`.
 dsoxlab challenge modules-rhel-parted
 ```
 
-Le challenge demande d'écrire `challenge/solution.yml` à partir d'un fichier
-vide. Validation :
+Le challenge part d'un disque vierge. Remettez d'abord `/dev/vdb` à blanc :
+
+```bash
+dsoxlab reset modules-rhel-parted
+```
+
+La remise à zéro rejoue la préparation, qui efface les partitions des
+exercices. Le challenge demande ensuite d'écrire `challenge/solution.yml` à
+partir d'un fichier vide. Validation :
 
 ```bash
 pytest -v labs/modules-rhel/parted/challenge/tests/
@@ -237,9 +279,12 @@ pytest -v labs/modules-rhel/parted/challenge/tests/
 
 ## Pour aller plus loin
 
-- `check_mode: true` avec `--diff` montre ce que le module ferait sans rien
-  appliquer.
+- `--check -v` montre, dans le champ `script`, les commandes `parted` que le
+  module jouerait, sans rien appliquer. Sans `-v`, `--check` n'affiche que
+  `changed`.
 - `resize: true` agrandit une partition existante quand `part_end:` augmente.
+  Pour réduire, `parted` demande une confirmation : la tâche échoue et la
+  partition reste intacte.
 
 ## Linter avec `ansible-lint`
 

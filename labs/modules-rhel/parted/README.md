@@ -127,11 +127,14 @@ Run the playbook twice. The second run must report `ok`. The `Flags` column of
 
 </details>
 
-## Exercise 4: the flags of an EFI partition
+## Exercise 4: a 256 MiB EFI partition
 
-Add a partition 3, from 3 GiB to the end of the disk (`100%`), named
-`efi-test`, with `flags: [esp]`. Before running the playbook, write down what
-the `Flags` column will show for it.
+Add a partition 3 named `efi-test`, with `flags: [esp]`. It starts where
+partition 2 ends (`part_start: 3GiB`) and is 256 MiB long, so
+`part_end: 3328MiB`. Write `MiB`: for `parted`, `MB` is 1,000,000 bytes and
+`MiB` is 1,048,576 bytes, so `3328MB` does not land at the same place. Before
+running the playbook, write down what the `Flags` column will show for this
+partition. Then read the table with `unit MiB print`.
 
 <details><summary>Answer</summary>
 
@@ -143,9 +146,38 @@ and the task reports `ok`.
 On an `msdos` table it is different: `boot` marks the active partition and
 there is no flag called `esp`.
 
+The `Size` column shows `256MiB`.
+
 </details>
 
-## Exercise 5: inspect without changing anything
+## Exercise 5: the rest of the disk for LVM
+
+Add a partition 4 that starts where partition 3 ends, runs to the end of the
+disk and carries the `lvm` flag. The same playbook must work on this 5 GiB
+disk and on a 50 GiB disk: do not write any disk size. Run the playbook twice,
+then read the table.
+
+<details><summary>A solution</summary>
+
+```yaml
+    - name: Partition 4, the rest of the disk, for LVM
+      community.general.parted:
+        device: /dev/vdb
+        number: 4
+        state: present
+        label: gpt
+        part_start: 3328MiB
+        part_end: "100%"
+        flags: [lvm]
+```
+
+The second run reports `ok`. Partition 4 ends at the last usable position of
+the disk, a little before its full size: GPT keeps a copy of the table at the
+end.
+
+</details>
+
+## Exercise 6: inspect without changing anything
 
 Without `state:`, the module only reads the table. Complete the `debug` task
 so that it shows only the number and the flags of each partition.
@@ -175,7 +207,7 @@ A loop over `vdb_info.partitions` with `item.num` and `item.flags` works too.
 
 </details>
 
-## Exercise 6: removing a flag
+## Exercise 7: removing a flag
 
 You want to remove the `lvm` flag from partition 2. You replace `flags: [lvm]`
 with `flags: []`. Before running the playbook, write down the result you
@@ -207,8 +239,11 @@ The cleanup wipes the partition table of `/dev/vdb`.
   replaced by an empty `msdos` table.
 - The next partition starts where the previous one ends (`part_start:` equal
   to the previous `part_end:`), and `100%` takes the rest of the disk.
+- Write sizes in `MiB` or `GiB`. For `parted`, `MB` and `GB` are powers of
+  10 and do not land at the same place.
 - `flags:` is a list. On GPT, `boot` and `esp` are the same flag.
-- The module adds flags, it does not remove them with an empty list.
+- A non-empty `flags:` list is the complete list: the flags it does not name
+  are removed. An empty or missing list changes nothing.
 - Without `state:`, the module reads the table and returns it in `partitions`.
 
 ## Questions to think about
@@ -224,8 +259,15 @@ The cleanup wipes the partition table of `/dev/vdb`.
 dsoxlab challenge modules-rhel-parted
 ```
 
-The challenge asks you to write `challenge/solution.yml` from an empty file.
-Validation:
+The challenge starts from a blank disk. Wipe `/dev/vdb` first:
+
+```bash
+dsoxlab reset modules-rhel-parted
+```
+
+The reset replays the setup, which removes the partitions of the exercises.
+The challenge then asks you to write `challenge/solution.yml` from an empty
+file. Validation:
 
 ```bash
 pytest -v labs/modules-rhel/parted/challenge/tests/
@@ -233,9 +275,12 @@ pytest -v labs/modules-rhel/parted/challenge/tests/
 
 ## Going further
 
-- `check_mode: true` with `--diff` shows what the module would do without
-  applying anything.
-- `resize: true` grows an existing partition when `part_end:` increases.
+- `--check -v` shows, in the `script` field, the `parted` commands the module
+  would run, without applying anything. Without `-v`, `--check` only shows
+  `changed`.
+- `resize: true` grows an existing partition when `part_end:` increases. To
+  shrink one, `parted` asks for a confirmation: the task fails and the
+  partition stays intact.
 
 ## Lint with `ansible-lint`
 
