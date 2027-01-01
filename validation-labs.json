@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 19:13:43",
+  "genere_le": "2027-01-01 20:02:17",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1005,10 +1005,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "7/7",
-      "duree_s": 26.2,
+      "duree_s": 31.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-23"
+      "date": "2027-01-01"
     },
     "modules-diagnostic-stat": {
       "id": "modules-diagnostic-stat",
@@ -1418,10 +1418,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 68.7,
+      "duree_s": 74.9,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-31"
+      "date": "2027-01-01"
     },
     "premiers-pas-ansible-vault": {
       "id": "premiers-pas-ansible-vault",
