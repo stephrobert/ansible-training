@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 16:04:15",
+  "genere_le": "2027-01-01 16:55:47",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1209,10 +1209,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 73.4,
+      "duree_s": 73.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-rhel-mount": {
       "id": "modules-rhel-mount",
@@ -1221,10 +1221,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 69.1,
+      "duree_s": 66.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-rhel-parted": {
       "id": "modules-rhel-parted",
