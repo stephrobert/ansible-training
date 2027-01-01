@@ -5,6 +5,7 @@ description: "Read an ansible-lint finding, tell what --fix corrects from what i
 section: premiers-pas
 level: l1
 difficulty: beginner
+estimated_time: "60m"
 lab_type: lab
 skills:
   - ansible-lint

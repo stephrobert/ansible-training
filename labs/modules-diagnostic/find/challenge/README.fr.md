@@ -22,7 +22,7 @@ Votre mission :
 4. Prouver le résultat : les petits logs survivent, les gros ont disparu.
 
 La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/diagnostic/module-find/
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/diagnostic/module-stat/
 
 ## 🎯 Challenge — `find:` + cleanup automatique
 
