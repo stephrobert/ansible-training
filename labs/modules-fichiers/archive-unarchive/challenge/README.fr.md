@@ -20,7 +20,7 @@ Votre mission :
    doit afficher `changed=0` partout.
 
 La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/archive-unarchive/
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/
 
 ## Challenge : `archive` + `unarchive` (sauvegarder et restaurer)
 
