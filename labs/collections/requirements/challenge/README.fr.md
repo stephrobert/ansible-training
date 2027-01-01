@@ -23,7 +23,7 @@ Votre mission, depuis votre poste :
    prouver sur **db1.lab** ce qui a réellement été installé.
 
 La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/collections/requirements-yml/
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/installer-roles-galaxy/
 
 ## 🎯 Challenge : `requirements.yml` sans Galaxy
 

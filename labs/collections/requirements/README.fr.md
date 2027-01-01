@@ -13,7 +13,7 @@
 
 ## 🧠 Rappel
 
-🔗 [**`requirements.yml` complet**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/collections/requirements-yml/)
+🔗 [**`requirements.yml` complet**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/roles/installer-roles-galaxy/)
 
 Un projet Ansible déclare ses collections dans un fichier `requirements.yml`.
 Pour chaque collection, il dit **d'où elle vient** (le champ `type`) et **quelle
