@@ -88,11 +88,14 @@ Jouez le playbook, lisez la table, puis trouvez la cause.
 
 <details><summary>Réponse</summary>
 
-La table est devenue `msdos` et ne contient plus que la partition 2 : la
-partition `data` a disparu. La tâche n'a pas de `label:`, et le module prend
-alors `msdos` par défaut. Comme le disque est en GPT, il pose une nouvelle table
-`msdos`, ce qui efface les partitions existantes. La tâche répond `changed`,
-sans erreur ni avertissement.
+La table est devenue `msdos` et ne contient plus qu'une partition, de 1 GiB à
+3 GiB, que `parted` a numérotée 1 : la partition `data` a disparu. La tâche n'a
+pas de `label:`, et le module prend alors `msdos` par défaut. Comme le disque
+est en GPT, il pose une nouvelle table `msdos`, ce qui efface les partitions
+existantes. Sur une table vide, `parted` donne le numéro 1 à la partition qu'il
+crée, quel que soit le `number:` demandé. La tâche répond `changed`, sans
+erreur. Avec la version de `community.general` du dépôt, elle n'affiche pas non
+plus d'avertissement.
 
 Ajoutez `label: gpt` à cette tâche, puis rejouez tout le playbook : le module
 recrée une table GPT, la partition 1 puis la partition 2. Sur un vrai serveur,
@@ -201,11 +204,14 @@ Chaque élément de `vdb_info.partitions` porte notamment `num`, `begin`, `end`,
 <details><summary>Une solution</summary>
 
 ```yaml
-        msg: "{{ vdb_info.partitions | items2dict(key_name='num', value_name='flags') }}"
+    - name: Numéros et drapeaux
+      ansible.builtin.debug:
+        msg: "Partition {{ item.num }} : {{ item.flags }}"
+      loop: "{{ vdb_info.partitions }}"
 ```
 
-Une boucle sur `vdb_info.partitions` avec `item.num` et `item.flags` convient
-aussi.
+La boucle affiche une ligne par partition, par exemple
+`Partition 2 : ['lvm']`.
 
 </details>
 
@@ -256,6 +262,19 @@ Le nettoyage efface la table de partitions de `/dev/vdb`.
    différentes ?
 2. Une tâche `ansible.builtin.command: parted -s /dev/vdb mkpart ...` fait le
    même travail au premier passage. Que se passe-t-il au second ?
+
+<details><summary>Réponses</summary>
+
+1. `100%` désigne la fin du disque, quelle que soit sa taille. Une taille
+   fixe écrite pour un disque de 50 GiB dépasse la fin d'un disque de 5 GiB, et
+   laisse de l'espace perdu sur un disque de 500 GiB.
+2. La commande ne sait pas que la partition existe déjà. Au second passage,
+   `parted` refuse de créer une partition qui chevauche la première : la tâche
+   échoue avec `rc=1`, et la table ne change pas. Au premier passage comme au
+   second, `command` ne lit pas l'état avant d'agir. Le module, lui, compare la
+   table à ce que vous demandez, et répond `ok`.
+
+</details>
 
 ## Challenge final
 
