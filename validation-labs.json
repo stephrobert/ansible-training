@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 20:12:44",
+  "genere_le": "2027-01-02 00:33:41",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1502,10 +1502,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "9/9",
-      "duree_s": 87.6,
+      "duree_s": 55.6,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-27"
+      "date": "2027-01-02"
     },
     "roles-dependencies": {
       "id": "roles-dependencies",
