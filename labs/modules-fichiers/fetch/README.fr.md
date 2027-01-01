@@ -137,8 +137,10 @@ Jouez deux fois. Le second passage doit répondre `ok`.
         dest: "recolte/{{ inventory_hostname_short }}-hostname.txt"
 ```
 
-Les guillemets sont obligatoires : une valeur YAML qui commence par `{{` doit
-être entre guillemets.
+Ici la valeur commence par `recolte/`, donc les guillemets ne sont pas
+obligatoires, mais ils restent conseillés. Ils deviennent obligatoires dès que
+`{{` ouvre la valeur : sans eux, Ansible refuse le playbook avec
+`YAML parsing failed`.
 
 </details>
 

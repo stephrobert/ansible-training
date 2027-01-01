@@ -137,7 +137,9 @@ Run it twice. The second run must answer `ok`.
         dest: "recolte/{{ inventory_hostname_short }}-hostname.txt"
 ```
 
-The quotes are required: a YAML value that starts with `{{` must be quoted.
+Here the value starts with `recolte/`, so the quotes are not required, but
+they are still recommended. They become required as soon as `{{` opens the
+value: without them, Ansible rejects the playbook with `YAML parsing failed`.
 
 </details>
 
