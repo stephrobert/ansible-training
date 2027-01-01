@@ -22,7 +22,7 @@ Your mission:
    must show `changed=0` everywhere.
 
 The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/ (in French)
+https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/
 
 ## 🎯 Challenge — Collect `os-release` with `fetch:`
 

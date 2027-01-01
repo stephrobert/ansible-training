@@ -19,7 +19,7 @@ Your mission:
 3. Keep both tasks **idempotent**: a second run must report zero changes.
 
 The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-copy/ (in French)
+https://www.stephane-robert.info/en/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-copy/
 
 ## 🎯 Challenge — `copy:` module (deploy an SSH banner)
 
