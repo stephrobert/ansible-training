@@ -1,4 +1,4 @@
 ---
 id: modules-rhel-mount
 title: "Module mount : gérer fstab et les montages"
-description: "Gérer les 5 états de mount, monter un loop device, poser des options noatime/nodev/nosuid et faire survivre un montage au reboot."
+description: "Gérer les états de mount, désigner un volume par son UUID, diagnostiquer un volume occupé et une ligne fstab qui bloquerait le démarrage, puis monter un fichier image qui survit au redémarrage."

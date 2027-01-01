@@ -1,324 +1,315 @@
-# Lab 47 — Module `mount:` (manage fstab and mounts)
+# Lab: the `mount` module (fstab and mounts)
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
-> ```
->
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
+> **Standalone lab.** Prerequisite: `ansible-galaxy collection install -r requirements.yml --no-deps`
+> (from the repository root). The secondary disk **`/dev/vdb`** (5 GiB) of
+> **db1.lab** is provisioned by the lab infrastructure.
 
-## 🧠 Recap
+## Reminder
 
-🔗 [**Ansible mount module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-mount/) (in French)
+[**Ansible mount module**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-mount/) (in French)
 
-`ansible.posix.mount:` manages **Linux mount points**: add a line
-in `/etc/fstab`, mount immediately, unmount, manage the mount options.
-It is the #1 RHCE 2026 module for **persistent disks**: NFS volumes,
-dedicated data disks, swap files.
+`ansible.posix.mount` handles two things at once: the line of a mount point in
+`/etc/fstab`, and the live mount, the one `findmnt` shows. The `state:` option
+decides which of the two the task touches. The main options are `path:` (the
+mount point), `src:` (the device or file), `fstype:` (`xfs`, `ext4`…),
+`opts:` (the mount options) and `state:`.
 
-Module from the **`ansible.posix`** collection. Critical options: **`path:`** (mount
-point), **`src:`** (device or source), **`fstype:`** (`xfs`, `ext4`, `nfs`),
-**`opts:`** (mount options), **`state:`** (`mounted`, `unmounted`, `present`,
-`absent`, `remounted`).
+## Objectives
 
-## 🎯 Objectives
+By the end of this lab, you will be able to:
 
-By the end of this lab, you will know how to:
+1. Say what `present`, `mounted`, `unmounted` and `absent` do to fstab and to
+   the live mount.
+2. Name a volume by its UUID.
+3. Change the options of a mounted volume, and know when the change applies.
+4. Diagnose a busy volume that refuses to unmount.
+5. Spot and remove an fstab line that would block the next boot.
 
-1. **Understand** the **5 values of `state:`**: `mounted`, `unmounted`,
-   `present`, `absent`, `remounted`.
-2. **Distinguish** an **fstab-only** entry from an **active mount** + fstab.
-3. **Mount** a loop device (image file) to simulate a dedicated disk.
-4. **Configure** classic mount options: `noatime`, `nodev`, `nosuid`.
-5. **Diagnose** a mount that does not survive the reboot.
+## Setup
 
-## 🔧 Preparation
+`dsoxlab run modules-rhel-mount` plays the lab's `setup.yaml`. It formats
+`/dev/vdb` as xfs and removes from `/etc/fstab` the lines left by a previous
+run. Check:
 
 ```bash
-cd $ANSIBLE_TRAINING
-ansible-galaxy collection install -r requirements.yml --no-deps
-ansible db1.lab -m ping
-
-# Clean up any previous lab
-ansible db1.lab -b -m shell -a "umount /mnt/lab-data 2>/dev/null; rm -rf /mnt/lab-data /opt/lab-disk.img; sed -i '/lab-data/d' /etc/fstab; true"
+ansible db1.lab -b -m ansible.builtin.command -a "lsblk -f /dev/vdb"
 ```
 
-## 📚 Exercise 1 — Understand the 5 values of `state:`
+Write your playbooks in `labs/modules-rhel/mount/lab.yml`. Three commands come
+back in every exercise: they read the fstab line, the live mount and the
+directory.
 
-| `state:` | Effect on `/etc/fstab` | Runtime effect |
-|---|---|---|
-| `mounted` | Adds/updates the line | **Mounts** the filesystem now |
-| `unmounted` | **Does not touch** fstab | **Unmounts** now |
-| `present` | Adds/updates the line | **Does not mount** (fstab entry only) |
-| `absent` | **Removes** the line | **Unmounts** if mounted |
-| `remounted` | Does not touch fstab | **Remounts** (useful after an options change) |
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "grep archives /etc/fstab"
+ansible db1.lab -b -m ansible.builtin.command -a "findmnt /srv/archives"
+ansible db1.lab -b -m ansible.builtin.command -a "ls -ld /srv/archives"
+```
 
-🔍 **Use cases**:
+A command that finds nothing answers `FAILED` with `rc=1` or `rc=2`: that is an
+answer, not a failure.
 
-- `mounted` (the most common): configure a permanent volume with immediate mount.
-- `present`: prepare fstab **before** a reboot (deferred mount).
-- `unmounted`: unmount without touching fstab (debug, maintenance).
-- `absent`: complete removal (unmount + remove from fstab).
-- `remounted`: apply an options change without fully unmounting.
-
-## 📚 Exercise 2 — Create a loop device to simulate a disk
-
-On a lab without a secondary disk, you can **create an image file** and expose it
-as a block device via `losetup`. This is the universal trick to test `mount:`,
-LVM, parted, etc.
+## Exercise 1: write to fstab without mounting
 
 ```yaml
 ---
-- name: Demo mount avec loop device
+- name: Mount the archives disk
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Creer un fichier image de 100M
-      ansible.builtin.command:
-        cmd: dd if=/dev/zero of=/opt/lab-disk.img bs=1M count=100
-        creates: /opt/lab-disk.img
-
-    - name: Formater en ext4
-      community.general.filesystem:
-        fstype: ext4
-        dev: /opt/lab-disk.img
-
-    - name: Creer le point de montage
-      ansible.builtin.file:
-        path: /mnt/lab-data
-        state: directory
-        mode: "0755"
+    - name: Archives volume
+      ansible.posix.mount:
+        path: /srv/archives
+        src: /dev/vdb
+        fstype: xfs
+        state: present
 ```
 
-🔍 **Observation**:
+Before playing the playbook, write down what the three setup commands will
+answer. Play it, then check.
 
-- **`creates:`** makes `dd` idempotent (skip if the file exists).
-- The file `/opt/lab-disk.img` can be mounted **directly** via `mount`
-  with the `loop` option (or `losetup`).
-- **`community.general.filesystem:`** creates the filesystem on the file, covered
-  in detail in lab 48.
+<details><summary>Answer</summary>
 
-## 📚 Exercise 3 — Mount with `state: mounted`
+The line `/dev/vdb /srv/archives xfs defaults 0 0` is in fstab. Without
+`opts:`, the module writes `defaults`. Nothing is mounted, and the
+`/srv/archives` directory does not exist: `present` only touches fstab.
 
-```yaml
-- name: Monter le loop device sur /mnt/lab-data
-  ansible.posix.mount:
-    path: /mnt/lab-data
-    src: /opt/lab-disk.img
-    fstype: ext4
-    opts: loop,defaults,noatime
-    state: mounted
-```
+</details>
 
-**Run it**:
+## Exercise 2: mount
+
+Replace `present` with `mounted`. Write down what will change for the three
+commands, then play the playbook twice.
+
+<details><summary>Answer</summary>
+
+The first run answers `changed`. The module creates the `/srv/archives`
+directory and mounts the volume: `findmnt` shows `/dev/vdb` as `xfs`. The fstab
+line does not change. The second run answers `ok`.
+
+</details>
+
+## Exercise 3: name the volume by its UUID
+
+A name like `/dev/vdb` depends on the order in which the kernel discovers the
+disks: add a disk, and it may point to another volume at the next boot. The
+UUID is written inside the filesystem itself. Read it:
 
 ```bash
-ansible-playbook labs/modules-rhel/mount/lab.yml
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'df -h /mnt/lab-data && grep lab-data /etc/fstab'
+ansible db1.lab -b -m ansible.builtin.command -a "blkid /dev/vdb"
 ```
 
-🔍 **Observation**:
+Replace `src: /dev/vdb` with `src: UUID=` followed by the value you read.
+Before playing the playbook, write down how many `/srv/archives` lines fstab
+will hold, then check.
 
-- `df -h` shows `/mnt/lab-data` mounted with ~95M available.
-- `/etc/fstab` contains the line:
+<details><summary>Answer</summary>
 
-  ```text
-  /opt/lab-disk.img  /mnt/lab-data  ext4  loop,defaults,noatime  0  0
-  ```
+Just one. The task answers `changed`: the module replaces the `/srv/archives`
+line instead of adding one. It recognises a line by its mount point, not by its
+source. The volume stays mounted, and `findmnt` still shows `/dev/vdb`, the name
+the UUID points to.
 
-- 2nd run → `changed=0` (idempotent: entry already present, already mounted).
+Watch out: if `src:` pointed to another volume this time, the module would
+rewrite the line without unmounting the old one. `findmnt` would still show the
+old volume until the next boot.
 
-Common **`opts:`**:
+</details>
 
-| Option | Effect |
-|---|---|
-| `defaults` | Default combination (`rw,suid,dev,exec,auto,nouser,async`) |
-| `noatime` | No access-time update → fewer writes (perf) |
-| `nodev` | No special files (devices), security |
-| `nosuid` | Ignores setuid bits, security |
-| `noexec` | No binary execution, security (`/tmp`, `/var/log`) |
-| `loop` | For image files (auto `losetup` association) |
-| `_netdev` | Network filesystem (NFS, SMB), wait for the network at boot |
+## Exercise 4: add an option to a mounted volume
 
-## 📚 Exercise 4 — `state: present` vs `state: mounted`
-
-```yaml
-- name: Ajouter dans fstab SANS monter maintenant
-  ansible.posix.mount:
-    path: /mnt/lab-data
-    src: /opt/lab-disk.img
-    fstype: ext4
-    opts: loop,defaults
-    state: present
-```
-
-🔍 **Observation**:
-
-- **`/etc/fstab`** is updated.
-- **But the filesystem is NOT mounted** now.
-- At the next reboot (or `mount -a`), the filesystem will be mounted automatically.
-
-**Use cases**:
-
-- Prepare the config in advance, mount manually afterwards.
-- Network configs (`_netdev`) that cannot be mounted until the network is up.
-
-**Check**:
+Add `opts: defaults,noatime` to the task. `noatime` avoids writing the last
+access date on every read. Will the option be active right away, or only at the
+next boot? Play the playbook, then read the active options:
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'mount -a && df -h /mnt/lab-data'
+ansible db1.lab -b -m ansible.builtin.command -a "findmnt -no OPTIONS /srv/archives"
 ```
 
-## 📚 Exercise 5 — Unmount and removal
+<details><summary>Answer</summary>
 
-```yaml
-# Unmount without touching fstab
-- name: Demonter pour maintenance
-  ansible.posix.mount:
-    path: /mnt/lab-data
-    state: unmounted
+Right away. With `mounted`, when the fstab line changes, the module remounts
+the volume with the new options: `findmnt` shows `noatime` instead of
+`relatime`. It does so without unmounting, so without disturbing the files open
+on the volume.
 
-# Complete removal (unmount + remove from fstab)
-- name: Retrait complet
-  ansible.posix.mount:
-    path: /mnt/lab-data
-    state: absent
-```
+</details>
 
-🔍 **Observation**:
+Now remove `noatime` (`opts: defaults`) and play the playbook. Read the active
+options again.
 
-- **`state: unmounted`**: `umount /mnt/lab-data` but the fstab entry stays. At
-  the next reboot, it remounts.
-- **`state: absent`**: `umount` + removal of the fstab line. For a permanent
-  removal.
+<details><summary>Answer</summary>
 
-**Trap**: if a process is using the filesystem (`lsof | grep /mnt/lab-data`),
-the unmount fails with `device is busy`. Solution: kill the processes or
-force with `force: true` (dangerous, risk of corruption).
+The task answers `changed` and the fstab line only carries `defaults`. But
+`findmnt` still shows `noatime`. Remounting with `defaults` does not cancel an
+option that is already active: the volume only gets `relatime` back on a real
+mount, after an unmount or at the next boot. Exercise 5 does that.
 
-## 📚 Exercise 6 — NFS pattern (network filesystem)
+</details>
 
-```yaml
-- name: Monter un partage NFS
-  ansible.posix.mount:
-    path: /mnt/shared
-    src: nfs-server.lab:/exports/shared
-    fstype: nfs
-    opts: rw,sync,hard,intr,_netdev
-    state: mounted
-```
+## Exercise 5: unmount without touching fstab
 
-**Critical NFS options**:
+Switch the task to `state: unmounted`. Write down what the three commands will
+answer, then play the playbook.
 
-- **`_netdev`**: tells systemd to wait for the network before mounting
-  (otherwise failure at boot).
-- **`hard`**: retry indefinitely on a network outage (`soft` = failure after
-  timeout, risk of corruption).
-- **`intr`**: lets you interrupt blocked operations with `Ctrl+C`.
-- **`rsize=`** / **`wsize=`**: buffer size (defaults usually OK).
+<details><summary>Answer</summary>
 
-**Security**: for NFS exposed on the Internet (not recommended), add `nosuid,nodev`.
+The volume is no longer mounted, but its fstab line is still there, and so is
+the directory. `unmounted` only touches the live mount: at the next boot, the
+volume would come back.
 
-## 📚 Exercise 7 — The trap: broken fstab entry
+</details>
 
-If you add an **invalid** fstab line, the **next reboot fails** with
-a systemd drop-shell (`emergency mode`). The server is **unreachable over SSH**.
+Switch the task back to `state: mounted` and play it. Read the active options:
+they come from the fstab line, and `noatime` is gone.
 
-**Mitigation**:
+## Exercise 6: a busy volume
 
-```yaml
-- name: Ajouter une entree (testable avant reboot)
-  ansible.posix.mount:
-    path: /mnt/critical
-    src: /dev/critical-disk
-    fstype: xfs
-    opts: defaults
-    state: present   # NOT mounted
-
-- name: Tester avec mount -a (simule un reboot)
-  ansible.builtin.command: mount -a
-  changed_when: false
-```
-
-`mount -a` reads `/etc/fstab` and tries to mount everything. If an entry is
-broken, you see the error **now**, not after a reboot.
-
-**`backup: true`** on the module makes a backup of fstab before modification:
-
-```yaml
-- ansible.posix.mount:
-    path: /mnt/lab-data
-    src: /opt/lab-disk.img
-    fstype: ext4
-    state: mounted
-    backup: true
-```
-
-→ Backup `/etc/fstab.<timestamp>~` created before modification.
-
-## 🔍 Observations to note
-
-- **5 values of `state:`**: `mounted`, `unmounted`, `present`, `absent`, `remounted`.
-- **`mounted`** = mount now + fstab (the most common).
-- **`present`** = fstab only, no mount (preparation).
-- **`opts:`**: `noatime`, `nodev`, `nosuid` for security; `loop` for image files;
-  `_netdev` for network.
-- **NFS**: `hard,intr,_netdev` is the minimum.
-- **Test `mount -a`** before a reboot to validate fstab.
-- **`backup: true`** = free safety net on fstab.
-
-## 🤔 Reflection questions
-
-1. You want to mount a disk **only at boot** (not immediately). Which
-   `state:`? How do you **test** that it will work at reboot without rebooting?
-
-2. Difference between the module's `mount` and the shell command `mount`. Why
-   does the **command** not modify `/etc/fstab` automatically?
-
-3. You mount `/var/log` with `noexec`. What is the **impact** on the services
-   that write into `/var/log/`?
-
-## 🚀 Final challenge
-
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
-
-## 💡 Going further
-
-- **`bind` mount**: mount a directory onto another (`mount --bind /src /dst`).
-  Useful to expose a subtree in a chroot or a container.
-- **`tmpfs`**: filesystem in RAM (`fstype: tmpfs`). Ideal for a fast `/tmp`
-  or volatile caches.
-- **`/proc/mounts`** vs **`/etc/mtab`**: `/proc/mounts` is the current kernel state
-  (authoritative). The module can read either one.
-- **systemd `.mount` units**: modern alternative to fstab. Not handled by
-  `mount:` but by `template:` on `/etc/systemd/system/<directory>.mount`.
-- **Lab 48 (lvm-storage)**: create a PV/VG/LV on this lab's loop device, for
-  extensible storage.
-
-## 🔍 Linting with `ansible-lint`
-
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+A program works in `/srv/archives`. This command simulates it: it starts, in
+the background on db1, a ten-minute `sleep` whose working directory is
+`/srv/archives`.
 
 ```bash
-# Lint your lab file (guided tutorial)
+ansible db1.lab -b -B 600 -P 0 -m ansible.builtin.command -a "chdir=/srv/archives sleep 600"
+```
+
+Switch the task to `state: absent`. Play the playbook once, then a second time.
+After each run, launch the three commands.
+
+<details><summary>Answer</summary>
+
+The first run fails: `umount` answers `target is busy`. Yet the fstab line is
+gone: the module removed it before trying to unmount. The volume itself is
+still mounted.
+
+The second run answers `ok`, and the volume is still mounted. For the module,
+the `absent` state is read in fstab, and the line is no longer there. An `ok`
+does not prove that the volume is unmounted: only `findmnt` tells.
+
+</details>
+
+Find out who keeps the volume busy:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "fuser -vm /srv/archives"
+```
+
+`fuser` writes the process numbers on one side and their names on the other:
+Ansible first shows the numbers, on the line that starts with `kernel`, then the
+table of names. You will find two processes: the `sleep`, and the Ansible
+Python program that watches it. Stop both with `ansible.builtin.command` and
+`kill`, followed by the numbers you read. Finally switch the task to
+`state: unmounted` and play it: the unmount goes through.
+
+> Never use `fuser -km` on a directory that is not mounted: it would then aim
+> at the root filesystem, and kill every process on the machine.
+
+## Exercise 7: a line that would block the boot
+
+Add this task to the playbook. The `/dev/vdz` disk does not exist on db1.
+
+```yaml
+    - name: Volume of a disk not delivered yet
+      ansible.posix.mount:
+        path: /srv/perdu
+        src: /dev/vdz1
+        fstype: xfs
+        state: present
+```
+
+Play the playbook. Then switch this task to `state: mounted` and play it again.
+For each run, write down the task's answer and the content of the `/srv/perdu`
+line in fstab.
+
+<details><summary>Answer</summary>
+
+With `present`, the task answers `changed`, without an error: the module writes
+the line without checking that the disk exists. With `mounted`, the task fails,
+because the mount is impossible. The line stays in fstab.
+
+</details>
+
+Do not reboot db1. At boot, systemd waits 90 seconds for each fstab volume. If
+one of them does not show up and its line lacks the `nofail` option, the
+machine stops in rescue mode (`emergency mode`): services do not start, and you
+need a console to repair it. With `nofail`, it boots anyway, after waiting the
+90 seconds.
+
+This command spots the line before a reboot does:
+
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "findmnt --verify"
+```
+
+It reports `/srv/perdu` with `[E] unreachable on boot required target` and
+`[W] unreachable source: /dev/vdz1`, and answers `FAILED`. Switch the
+`/srv/perdu` task to `state: absent`, play the playbook, then run
+`findmnt --verify` again: the error is gone.
+
+## Cleanup
+
+```bash
+dsoxlab clean modules-rhel-mount
+```
+
+The cleanup unmounts the lab volumes, removes their lines from `/etc/fstab` and
+wipes `/dev/vdb`.
+
+## Key takeaways
+
+- `present` writes the fstab line, `mounted` writes it and mounts,
+  `unmounted` unmounts without touching fstab, `absent` unmounts and removes
+  the line.
+- The module recognises a line by its mount point (`path:`). Changing `src:`
+  rewrites the line, without unmounting the old volume.
+- With `mounted`, an added option applies right away. A removed option stays
+  active until the next real mount.
+- `absent` on a busy volume fails, but still removes the line. The next run
+  answers `ok`: check with `findmnt`.
+- `present` accepts a disk that does not exist. Without `nofail`, that line
+  sends the machine to rescue mode at the next boot. `findmnt --verify` spots
+  it beforehand.
+
+## Reflection questions
+
+1. You prepare the fstab of a server before its data disk is plugged in. Which
+   `state:` and which option do you choose, and why?
+2. Why is an `ok` from `state: absent` not enough to prove that a volume is
+   unmounted?
+
+## Final challenge
+
+```bash
+dsoxlab challenge modules-rhel-mount
+```
+
+First bring db1 back to its starting state:
+
+```bash
+dsoxlab reset modules-rhel-mount
+```
+
+The challenge asks you to write `challenge/solution.yml` from an empty file.
+Validation:
+
+```bash
+pytest -v labs/modules-rhel/mount/challenge/tests/
+```
+
+## Going further
+
+- `state: ephemeral` mounts without ever writing to fstab: the mount is gone
+  at the next boot.
+- `state: remounted` remounts a volume with the options in `opts:`, without
+  touching fstab. It answers `changed` on every run.
+- `backup: true` keeps a dated copy of `/etc/fstab` before each change.
+
+## Lint with `ansible-lint`
+
+```bash
 ansible-lint labs/modules-rhel/mount/lab.yml
-
-# Lint your challenge solution
-ansible-lint labs/modules-rhel/mount/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
 ansible-lint --profile production labs/modules-rhel/mount/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task,
-file modes as strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+If `ansible-lint` answers `Passed: 0 failure(s), 0 warning(s)`, the file
+follows the rules of the chosen profile.
