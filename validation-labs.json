@@ -1,5 +1,5 @@
 {
-  "genere_le": "2027-01-01 16:55:47",
+  "genere_le": "2027-01-01 19:13:43",
   "ansible-core": "ansible [core 2.21.7]",
   "dsoxlab": "dsoxlab 0.13.16",
   "labs": {
@@ -1221,7 +1221,7 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 66.7,
+      "duree_s": 68.8,
       "traces": [],
       "pourquoi": "",
       "date": "2027-01-01"
@@ -1269,10 +1269,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "6/6",
-      "duree_s": 30.5,
+      "duree_s": 37.7,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-services-systemd": {
       "id": "modules-services-systemd",
@@ -1280,11 +1280,11 @@
       "verdict": "VALIDE",
       "score_avant": 0,
       "score_apres": 100,
-      "tests": "6/6",
-      "duree_s": 57.5,
+      "tests": "7/7",
+      "duree_s": 89.2,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-utilisateurs-authorized-key": {
       "id": "modules-utilisateurs-authorized-key",
@@ -1305,10 +1305,10 @@
       "score_avant": 0,
       "score_apres": 100,
       "tests": "5/5",
-      "duree_s": 29.4,
+      "duree_s": 28.5,
       "traces": [],
       "pourquoi": "",
-      "date": "2026-12-25"
+      "date": "2027-01-01"
     },
     "modules-utilisateurs-sudoers": {
       "id": "modules-utilisateurs-sudoers",
