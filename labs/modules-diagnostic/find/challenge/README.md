@@ -20,7 +20,7 @@ Your mission:
 4. Prove the outcome: the small logs survive, the big ones are gone.
 
 The full method is in the companion guide:
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/diagnostic/module-find/ (in French)
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/diagnostic/module-stat/ (in French)
 
 ## 🎯 Challenge — `find:` + automatic cleanup
 
