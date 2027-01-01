@@ -5,7 +5,7 @@
 L'application de **db1.lab** écrit ses données directement sur le système de
 fichiers racine, et un log parti en vrille a déjà rempli le disque et arrêté le
 système. Il lui faut son espace à elle, isolé, mais le disque physique n'arrivera
-pas avant plusieurs semaines. Un fichier image monté en loop device achète
+pas avant plusieurs semaines. Un fichier image monté comme un volume achète
 l'isolation tout de suite, sans attendre le matériel. La vraie exigence est celle
 que tout le monde oublie : un volume monté à la main disparaît au reboot suivant,
 et l'application se remet à écrire sur la racine sans prévenir.
@@ -14,127 +14,50 @@ Votre mission :
 
 1. Sur **db1.lab**, créer le **fichier image de 100 Mo** de façon qu'un second
    passage ne le recrée pas, puis le **formater en ext4**.
-2. Créer le point de montage, puis **monter l'image et l'inscrire dans
-   `/etc/fstab`** en une seule étape : l'état que vous choisissez décide si le
-   montage survit au reboot.
-3. Passer l'option qui transforme le fichier image en device utilisable, et
-   durcir le volume pour qu'il ne puisse porter **ni nœuds de périphériques ni
-   binaires setuid**.
-4. Prouver la persistance : l'entrée fstab est présente et le volume est monté
-   maintenant.
+2. **Monter l'image et l'inscrire dans `/etc/fstab`** en une seule étape.
+3. Durcir le volume : il ne doit porter **ni fichiers de périphérique ni
+   binaires setuid**, et ne pas écrire la date d'accès à chaque lecture.
+4. Prouver la persistance : le volume revient après un redémarrage.
 
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/module-mount/
 
-## 🎯 Challenge — Monter un loop device persistant
+## Challenge : un volume image qui survit au redémarrage
 
-### ✅ Objectif
+### Énoncé
 
-Sur **db1.lab**, créer un fichier image `100M`, le formater en `ext4`, et le
-**monter** sur `/mnt/lab-data` avec une **entrée `/etc/fstab`** (persistant
-au reboot). Le montage doit **obligatoirement** porter les options
-`loop,defaults,noatime,nodev,nosuid` : `loop` transforme l'image en device
-loop (c'est ce qui survit au reboot), `noatime` n'enregistre pas les access
-times, et `nodev,nosuid` sont les options de durcissement (pas de device node,
-pas de setuid sur ce système de fichiers).
+Écrivez `challenge/solution.yml`, qui amène **db1.lab** dans cet état :
 
-### 🧩 Étapes
+1. `/opt/lab-disk.img` est un fichier d'environ 100 Mo qui porte un système de
+   fichiers ext4.
+2. Ce fichier est monté sur `/mnt/lab-data`. Dans `/etc/fstab`, la ligne de
+   `/mnt/lab-data` désigne le fichier lui-même, avec le type ext4.
+3. Sur ce volume, les fichiers de périphérique sont sans effet, les bits
+   setuid sont ignorés, et la date d'accès n'est pas écrite à chaque lecture.
+   Ces trois réglages sont actifs maintenant, et écrits dans la ligne fstab.
+4. Après un redémarrage de db1, le volume est de nouveau monté, avec les mêmes
+   réglages.
+5. Un second passage du playbook répond `changed: 0`.
 
-1. Créer le fichier image **`/opt/lab-disk.img`** de 100 Mo (utilisez `dd` avec
-   `creates:` pour idempotence).
-2. **Formater** en `ext4` via `community.general.filesystem`.
-3. Créer le **point de montage** `/mnt/lab-data` (mode 0755).
-4. **Monter** + écrire dans **fstab** via `ansible.posix.mount` avec
-   `state: mounted` et `opts: loop,defaults,noatime,nodev,nosuid`.
+> 🎯 **Pas de squelette ici, volontairement.** Vous partez d'un fichier vide,
+> comme à l'EX294. Le cours vous a montré le module `mount` sur un autre
+> volume : ici, c'est à vous de trouver les options.
 
-### 🧩 Modules clés
+### Critères de réussite
 
-| Module | Rôle |
-| --- | --- |
-| `ansible.builtin.command` (avec `creates:`) | Créer l'image idempotemment |
-| `community.general.filesystem` | Formater (ext4, xfs, …) |
-| `ansible.builtin.file` | Créer le point de montage |
-| `ansible.posix.mount` | Monter + gérer fstab |
+- `findmnt /mnt/lab-data` montre le volume en ext4, avec ses trois réglages.
+- La ligne `/mnt/lab-data` de `/etc/fstab` désigne `/opt/lab-disk.img`.
+- Après un redémarrage, `findmnt` montre la même chose.
+- Le second passage répond `changed: 0`.
 
-### 🧩 Sémantique de `state:` du module mount
-
-| `state:` | Effet |
-| --- | --- |
-| `present` | Écrit dans fstab, **ne monte pas** |
-| `mounted` | Écrit dans fstab **ET** monte maintenant — c'est ce qu'on veut |
-| `unmounted` | Démonte, **garde** la ligne fstab |
-| `absent` | Démonte **et** supprime de fstab |
-
-### 🧩 Options de mount
-
-Ce challenge **impose** `opts: loop,defaults,noatime,nodev,nosuid` (séparées
-par virgule). Chacune :
-
-- `loop` — **obligatoire**, pour un fichier image (transforme `/opt/lab-disk.img`
-  en device loop, et c'est ce qui fait survivre le montage à un reboot).
-- `defaults` — set d'options par défaut.
-- `noatime` — **obligatoire**, n'enregistre pas les access times (perf).
-- `nodev,nosuid` — durcissement **obligatoire** (interdit les devices et setuid sur ce FS).
-
-Les tests vérifient que `noatime`, `nodev` et `nosuid` sont actives sur le
-montage (via `findmnt`) et toujours présentes après un reboot : les omettre
-fait échouer le lab.
-
-### 🧩 Squelette
-
-```yaml
----
-- name: Challenge - mount loop device persistant
-  hosts: db1.lab
-  become: true
-
-  tasks:
-    - name: Créer le fichier image 100M
-      ansible.builtin.command:
-        cmd: ???
-        creates: ???
-
-    - name: Formater l'image en ext4
-      community.general.filesystem:
-        fstype: ???
-        dev: ???
-
-    - name: Créer le point de montage
-      ansible.builtin.file:
-        path: ???
-        state: directory
-        mode: "0755"
-
-    - name: Monter + entrée fstab
-      ansible.posix.mount:
-        path: ???
-        src: ???
-        fstype: ???
-        opts: ???
-        state: ???
-```
-
-> 💡 **Pièges** :
->
-> - **`state:`** : `mounted` = `fstab` + montage maintenant ; `present` =
->   fstab seul (pas de montage) ; `absent` = démonte + retire fstab.
->   Pour la prod, **`mounted`** est l'option standard.
-> - **`opts:`** = options fstab (champ 4). Liste séparée par virgules, ici
->   `loop,defaults,noatime,nodev,nosuid`. Sans `loop`, l'image n'est pas
->   transformée en device loop et le montage ne survit pas au reboot.
-> - **`fstype: nfs`** nécessite `nfs-utils` côté managed node. Sinon
->   échec "filesystem type not supported".
-> - **`backup: true`** sur `mount:` : sauvegarde `fstab` avant
->   modification — précieux en prod.
-
-### 🚀 Lancement
+### 🧩 Bloqué ?
 
 ```bash
-ansible-playbook labs/modules-rhel/mount/challenge/solution.yml
-ansible db1.lab -m ansible.builtin.command -a "df -h /mnt/lab-data"
-ansible db1.lab -m ansible.builtin.command -a "grep lab-data /etc/fstab"
-ansible db1.lab -m ansible.builtin.command -a "mount | grep lab-data"
+dsoxlab hint modules-rhel-mount
 ```
+
+Les indices sont progressifs et **coûtent des points** : le premier oriente, le
+dernier débloque.
 
 ### 🧪 Validation automatisée
 
@@ -159,16 +82,3 @@ pytest -v labs/modules-rhel/mount/challenge/tests/
 ```bash
 dsoxlab clean modules-rhel-mount
 ```
-
-### 💡 Pour aller plus loin
-
-- **`state: present`** seul : on inscrit dans fstab sans monter (utile pour
-  pré-configurer un host avant un disque physique branché plus tard).
-- **`backup: true`** : sauvegarde `/etc/fstab` en `.bak` avant modification.
-- **Pattern image-based** : utile en dev pour simuler un disque sans
-  matériel. En prod, on monte plutôt un device LVM (lab 48).
-- **Lint** :
-
-   ```bash
-   ansible-lint labs/modules-rhel/mount/challenge/solution.yml
-   ```

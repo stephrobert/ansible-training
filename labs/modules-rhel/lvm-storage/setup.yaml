@@ -47,8 +47,11 @@
             pvremove -ff -y "$pv" 2>/dev/null || true
         done
         swapoff /dev/vdb1 2>/dev/null || true
+        # /srv/notes et vg_cours : le volume des exercices du cours.
         sed -i -e '\|/mnt/lvm-data|d' -e '\|/mnt/data|d' \
-               -e '\|lab_vg|d' -e '\|/dev/vdb|d' /etc/fstab 2>/dev/null || true
+               -e '\|lab_vg|d' -e '\|/dev/vdb|d' \
+               -e '\|/srv/notes|d' -e '\|vg_cours|d' /etc/fstab 2>/dev/null || true
+        systemctl daemon-reload || true
         # Pile LVM : ordre inverse de la création (LV, puis VG, puis PV).
         # dmsetup en premier : un mapping device-mapper survit à vgremove et
         # laisse le disque busy pour le lab suivant (les 3 labs de stockage
@@ -62,7 +65,7 @@
         # Reliquats de la version precedente du lab, qui fabriquait un loop device
         losetup -d /dev/loop10 2>/dev/null || true
         rm -f /opt/lab-lvm.img
-        rmdir /mnt/lvm-data 2>/dev/null || true
+        rmdir /mnt/lvm-data /srv/notes 2>/dev/null || true
         # Disque rendu vierge : ni partition, ni signature de système de fichiers
         for p in /dev/vdb[0-9]*; do test -b "$p" && wipefs -af "$p" || true; done
         wipefs -af /dev/vdb || true
@@ -70,7 +73,7 @@
         # vgremove laisse derrière lui le répertoire /dev/lab_vg vide, et
         # vgcreate refuse alors de repartir : /dev/lab_vg already exists
         # in filesystem. Le lab ne repartait pas sans ce nettoyage.
-        rm -rf /dev/lab_vg || true
+        rm -rf /dev/lab_vg /dev/vg_cours || true
         partprobe /dev/vdb || true
       changed_when: false
       failed_when: false

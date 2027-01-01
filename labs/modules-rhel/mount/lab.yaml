@@ -1,7 +1,7 @@
 ---
 id: modules-rhel-mount
 title: "mount module: manage fstab and mount points"
-description: "Handle the 5 mount states, mount a loop device, set noatime/nodev/nosuid options, and make a mount survive a reboot."
+description: "Handle the mount states, name a volume by UUID, diagnose a busy volume and an fstab line that would block the next boot, then mount an image file that survives a reboot."
 section: modules-rhel
 level: l2
 difficulty: intermediate
@@ -30,4 +30,4 @@ runtime:
 validation:
   functional: true
   security: false
-  persistence_after_reboot: false
+  persistence_after_reboot: true

@@ -30,4 +30,4 @@ runtime:
 validation:
   functional: true
   security: false
-  persistence_after_reboot: false
+  persistence_after_reboot: true

@@ -1,20 +1,98 @@
 ---
-# Mise en place du lab mount : état de départ propre, puis brief.
+# Mise en place du lab mount : etat de depart propre, puis brief.
 # Rejouable : l'apprenant doit pouvoir recommencer autant qu'il veut.
+# Le cours travaille sur le disque secondaire /dev/vdb (5 GiB), formate ici en
+# xfs ; le challenge sur un fichier image. Les deux partent de zero.
 - name: Setup mount lab (lab_db1)
   hosts: lab_db1
   become: true
   gather_facts: false
   tasks:
-    - name: Reset path, state (mount)
-      ansible.posix.mount:
-        path: "/mnt/lab-data"
-        state: "absent"
     - name: Reset state (mount)
       ansible.builtin.shell: |
-        rm -f /opt/lab-disk.img; rmdir /mnt/lab-data 2>/dev/null; true
+        # Les points de montage du cours et du challenge, occupes ou non.
+        # fuser -km libere un volume qu'un exercice a laisse occupe. Jamais
+        # sur un dossier qui n'est pas monte : il viserait alors la racine,
+        # et tuerait tous les processus de la machine.
+        for mp in /srv/archives /srv/perdu /mnt/critical /mnt/lab-data; do
+            mountpoint -q "$mp" && fuser -km "$mp" 2>/dev/null
+            umount "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null || true
+        done
+        # Lignes fstab du cours (dont /mnt/critical, laissee par une ancienne
+        # version du cours, sans nofail : elle bloque le demarrage suivant) et
+        # du challenge.
+        sed -i -e '\|/srv/archives|d' -e '\|/srv/perdu|d' \
+               -e '\|/mnt/critical|d' -e '\|/mnt/lab-data|d' \
+               -e '\|lab-disk.img|d' /etc/fstab
+        systemctl daemon-reload || true
+        rm -f /opt/lab-disk.img
+        rmdir /srv/archives /srv/perdu /mnt/critical /mnt/lab-data 2>/dev/null || true
+        # Reprend /dev/vdb à qui le détient : les 3 labs de stockage
+        # (parted, filesystem, lvm-storage) partagent ce disque, et celui qui
+        # passe après lvm-storage trouve un PV qui tient le device.
+        umount -l /mnt/lvm-data 2>/dev/null || true
+        umount -l /mnt/data 2>/dev/null || true
+        # /dev/vdb est PARTAGE par les 3 labs de stockage et par le capstone
+        # RHCE. Chacun le nettoyait sous SON nom de VG en dur (lab_vg ici,
+        # vg_lab pour le capstone) : le voisin ne liberait rien, et le lab
+        # suivant echouait sur "Can not open /dev/vdb exclusively".
+        #
+        # On part du DISQUE et non des noms : lsblk dit ce qui est reellement
+        # empile dessus, y compris les mappings device-mapper qui SURVIVENT a
+        # vgremove et gardent le disque occupe.
+        # (Sans accent ni apostrophe : ce bloc part dans un shell Ansible.)
+        for mp in $(lsblk -nlo MOUNTPOINT /dev/vdb 2>/dev/null | grep -v "^$"); do
+            umount "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null || true
+        done
+        for sw in $(lsblk -nlo NAME,FSTYPE /dev/vdb 2>/dev/null | awk "\$2==\"swap\" {print \$1}"); do
+            swapoff "/dev/$sw" 2>/dev/null || true
+        done
+        for vg in $(pvs --noheadings -o vg_name /dev/vdb* 2>/dev/null | tr -d " " | sort -u); do
+            [ -n "$vg" ] || continue
+            vgchange -an "$vg" 2>/dev/null || true
+            vgremove -ff -y "$vg" 2>/dev/null || true
+            rm -rf "/dev/$vg" || true
+        done
+        # Mappings dm restants, reperes par le disque qui les porte : ils
+        # survivent a la disparition des metadonnees de leur propre VG.
+        for dm in $(lsblk -nlo NAME,TYPE /dev/vdb 2>/dev/null | awk "\$2==\"lvm\" {print \$1}"); do
+            dmsetup remove -f "$dm" 2>/dev/null || true
+        done
+        # Les PV peuvent etre poses sur les PARTITIONS, pas sur le disque nu.
+        for pv in $(pvs --noheadings -o pv_name 2>/dev/null | tr -d " " | grep "^/dev/vdb" || true); do
+            pvremove -ff -y "$pv" 2>/dev/null || true
+        done
+        swapoff /dev/vdb1 2>/dev/null || true
+        sed -i -e '\|/mnt/lvm-data|d' -e '\|/mnt/data|d' \
+               -e '\|lab_vg|d' -e '\|/dev/vdb|d' /etc/fstab 2>/dev/null || true
+        # dmsetup avant vgremove : le mapping survit sinon, et garde le disque
+        dmsetup remove /dev/mapper/lab_vg-lab_lv 2>/dev/null || true
+        dmsetup remove lab_vg-lab_lv 2>/dev/null || true
+        lvremove -f /dev/lab_vg/lab_lv 2>/dev/null || true
+        vgchange -an lab_vg 2>/dev/null || true
+        vgremove -f lab_vg 2>/dev/null || true
+        pvremove -ff -y /dev/vdb 2>/dev/null || true
+        # vgremove laisse le repertoire /dev/lab_vg, et vgcreate refuse alors
+        # de repartir : le lab suivant ne demarrait pas.
+        rm -rf /dev/lab_vg || true
+        # Disque vierge : ni partition, ni signature de systeme de fichiers
+        for p in /dev/vdb[0-9]*; do test -b "$p" && wipefs -af "$p" || true; done
+        wipefs -af /dev/vdb || true
+        # Vide aussi le contenu : sans cela, parted affiche le système de
+        # fichiers du lab précédent sur une partition neuve (mesuré : xfs).
+        blkdiscard -f /dev/vdb || true
+        sgdisk --zap-all /dev/vdb || true
+        partprobe /dev/vdb || true
       changed_when: false
       failed_when: false
+
+    - name: Formater /dev/vdb en xfs pour le cours
+      ansible.builtin.command: mkfs.xfs -f /dev/vdb
+      changed_when: true
+
+    - name: Attendre que udev ait lu le nouveau systeme de fichiers
+      ansible.builtin.command: udevadm settle
+      changed_when: false
 
 - name: Brief the learner (mount)
   hosts: lab_db1
@@ -23,5 +101,5 @@
     - name: What this lab expects from you
       ansible.builtin.debug:
         msg: >-
-          Handle the 5 mount states, mount a loop device, set noatime/nodev/nosuid options, and make a mount survive a reboot
+          Handle the mount states, write fstab without locking the next boot, and mount an image file that comes back after a reboot
       run_once: true

@@ -62,34 +62,46 @@ def test_mountpoint_is_mounted(host):
     )
 
 
+def _ligne_fstab(host):
+    """La ligne de /etc/fstab dont le point de montage est POINT, découpée."""
+    for ligne in host.file("/etc/fstab").content_string.splitlines():
+        champs = ligne.split()
+        if len(champs) >= 4 and not champs[0].startswith("#") and champs[1] == POINT:
+            return champs
+    return None
+
+
 def test_fstab_contains_entry(host):
-    content = host.file("/etc/fstab").content_string
-    assert "lab-disk.img" in content, message(
-        en="/etc/fstab does not mention the image. Mount the FILE, not a "
-           "/dev/loopN: a loop association made by losetup disappears at "
-           "reboot, and that is exactly what this lab is about.",
-        fr="/etc/fstab ne mentionne pas l'image. Monte le FICHIER, pas un "
-           "/dev/loopN : une association loop faite par losetup disparaît au "
-           "redémarrage, et c'est précisément le sujet de ce lab.",
-    )
-    assert POINT in content, message(
+    champs = _ligne_fstab(host)
+    assert champs is not None, message(
         en=f"/etc/fstab has no entry for {POINT}.",
         fr=f"/etc/fstab n'a aucune entrée pour {POINT}.",
     )
-    assert "ext4" in content, message(
-        en="The fstab entry does not state the ext4 type. The module's fstype: "
-           "option writes it.",
-        fr="L'entrée fstab n'annonce pas le type ext4. C'est l'option fstype: "
-           "du module qui l'écrit.",
+    assert champs[0] == IMAGE, message(
+        en=f"The {POINT} entry mounts '{champs[0]}', expected {IMAGE}. Mount "
+           f"the FILE, not a /dev/loopN: a loop association made by losetup "
+           f"disappears at reboot, and that is exactly what this lab is about.",
+        fr=f"L'entrée de {POINT} monte '{champs[0]}', attendu {IMAGE}. Monte "
+           f"le FICHIER, pas un /dev/loopN : une association loop faite par "
+           f"losetup disparaît au redémarrage, et c'est précisément le sujet "
+           f"de ce lab.",
     )
-    assert "noatime" in content, message(
-        en="The fstab entry carries none of the required options. All of them "
-           "go into a single opts:, comma-separated: "
-           "loop,defaults,noatime,nodev,nosuid.",
-        fr="L'entrée fstab ne porte aucune des options demandées. Elles vont "
-           "toutes dans un seul opts:, séparées par des virgules : "
-           "loop,defaults,noatime,nodev,nosuid.",
+    assert champs[2] == "ext4", message(
+        en=f"The {POINT} entry states the '{champs[2]}' type, expected ext4. "
+           f"The module's fstype: option writes it.",
+        fr=f"L'entrée de {POINT} annonce le type '{champs[2]}', attendu ext4. "
+           f"C'est l'option fstype: du module qui l'écrit.",
     )
+    options = champs[3].split(",")
+    for option in DURCISSEMENT:
+        assert option in options, message(
+            en=f"The {POINT} entry lacks the {option} option (seen: "
+               f"'{champs[3]}'). All options go into a single opts:, "
+               f"comma-separated.",
+            fr=f"L'entrée de {POINT} n'a pas l'option {option} (vu : "
+               f"'{champs[3]}'). Toutes les options vont dans un seul opts:, "
+               f"séparées par des virgules.",
+        )
 
 
 def test_mount_options_active(host):
@@ -119,11 +131,12 @@ def test_mount_options_active(host):
 def test_loop_device_survit_vraiment_au_reboot():
     """Prouve la persistance en REDÉMARRANT db1, au lieu de lire /etc/fstab.
 
-    Le titre du lab est « monter un loop device PERSISTANT ». C'est le cas le
-    plus piégeux : un `losetup /dev/loop0 fichier` puis un montage de /dev/loop0
-    donne un runtime correct et ne survit PAS au reboot (l'association loop
-    disparaît). La forme persistante monte le FICHIER avec l'option `loop`, et
-    c'est systemd qui recrée le loop au démarrage. Seul un reboot le distingue.
+    C'est le cas le plus piégeux : un `losetup /dev/loop0 fichier` puis un
+    montage de /dev/loop0 donne un runtime correct et ne survit PAS au reboot
+    (l'association loop disparaît). La forme persistante inscrit le FICHIER
+    dans fstab : au démarrage, mount lui associe un loop device tout seul, avec
+    ou sans l'option `loop` (mesuré sur AlmaLinux 9.9, util-linux 2.37.4).
+    Seul un reboot distingue les deux formes.
 
     Marqué `slow` (redémarrage ~90 s), désélectionnable avec `pytest -m 'not slow'`.
     """
@@ -133,12 +146,12 @@ def test_loop_device_survit_vraiment_au_reboot():
     assert mp.exists, message(
         en=f"After reboot, {POINT} is NOT mounted again. A loop device mounted "
            f"through losetup + /dev/loopN does not survive: the loop "
-           f"association is lost. Mount the FILE with the loop option in "
-           f"fstab, and systemd takes care of the rest.",
+           f"association is lost. Write the FILE itself in fstab: at boot, "
+           f"mount attaches a loop device to it on its own.",
         fr=f"Après reboot, {POINT} n'est PAS remonté. Un loop device monté via "
            f"losetup + /dev/loopN ne survit pas : l'association loop est "
-           f"perdue. Il faut monter le FICHIER avec l'option loop dans fstab, "
-           f"systemd s'occupe du reste.",
+           f"perdue. Inscrivez le FICHIER lui-même dans fstab : au démarrage, "
+           f"mount lui associe tout seul un loop device.",
     )
     options = host.check_output(f"findmnt -no OPTIONS {POINT}")
     for opt in DURCISSEMENT:

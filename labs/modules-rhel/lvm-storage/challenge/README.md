@@ -24,87 +24,48 @@ Your mission:
 The full method is in the companion guide:
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/lvm-storage/ (in French)
 
-## 🎯 Challenge — Complete LVM pipeline (PV → VG → LV → FS → mount)
+## Challenge: a complete LVM chain, mounted at boot
 
-### ✅ Objective
+### Task
 
-On **db1.lab**, the secondary disk **`/dev/vdb`** (5 GiB) is blank: the
-lab setup made it so, with no label or partition. Write `solution.yml`
-that brings the machine into this state:
+On **db1.lab**, the spare disk **`/dev/vdb`** (5 GiB) is blank. Write
+`challenge/solution.yml`, which brings the machine to this state:
 
-1. `/dev/vdb` is initialized as a **Physical Volume** and attached to the **Volume
-   Group `lab_vg`**.
-2. A **Logical Volume `lab_lv`** of **1 GiB** is carved out of `lab_vg`.
+1. The whole of `/dev/vdb`, with no partition, is a physical volume of the
+   **`lab_vg`** volume group.
+2. The **`lab_lv`** logical volume is **1 GiB** in `lab_vg`. The rest of the
+   group stays free.
 3. `lab_lv` carries an **xfs** filesystem.
-4. The volume is **mounted on `/mnt/lvm-data`** with the options
-   `defaults,noatime`, and the corresponding entry is in `/etc/fstab`:
-   the mount must come back on its own after a reboot.
-5. A 2nd run of the playbook changes nothing (idempotent).
+4. `lab_lv` is mounted on **`/mnt/lvm-data`**, without writing the access
+   time on every read. This setting is active now, and written in the
+   volume's `/etc/fstab` line.
+5. After a reboot of db1, the volume is mounted again, with the same setting.
+6. A second run of the playbook reports `changed: 0`.
 
-> The PV is placed **directly on the whole disk**, with no prior partition:
-> LVM does not need one, and it is the most common pipeline
-> for a dedicated disk.
+> 🎯 **No skeleton here, on purpose.** You start from an empty file, as in the
+> EX294. The lesson built the same chain with other names and another
+> filesystem: here, you write it yourself.
 
-### 🧩 Skeleton to complete
+### Success criteria
 
-```yaml
----
-- name: Challenge — pipeline LVM complet sur db1
-  hosts: ???
-  become: ???
-  tasks:
-    - name: Créer le VG sur le disque secondaire
-      community.general.lvg:
-        vg: ???                              # see the objective
-        pvs: ???                             # the whole disk
-        state: present
+- `pvs` shows `/dev/vdb` in `lab_vg`, and `lvs lab_vg` shows `lab_lv` at
+  1 GiB.
+- `findmnt /mnt/lvm-data` shows `lab_lv` as xfs, with `noatime`.
+- The `/mnt/lvm-data` line of `/etc/fstab` points at `lab_lv`, as xfs, with
+  `noatime`.
+- After a reboot, `findmnt` shows the same thing.
+- The second run reports `changed: 0`.
 
-    - name: Créer le LV (cf. objectif pour la taille)
-      community.general.lvol:
-        vg: ???
-        lv: ???
-        size: ???
-
-    - name: Formater le LV
-      community.general.filesystem:
-        fstype: ???
-        dev: ???                             # /dev/<vg>/<lv>
-
-    - name: Monter le LV (entrée fstab + actif maintenant)
-      ansible.posix.mount:
-        path: ???
-        src: ???
-        fstype: ???
-        opts: ???                            # 2 options separated by comma
-        state: ???                           # mounts AND writes into fstab
-```
-
-> 💡 **Traps**:
->
-> - **The module that manages the VG also initializes the PV**: `pvcreate` then
->   `vgcreate` in one task. No need for a separate `command:`.
-> - **`state: mounted`** vs `state: present`: only `mounted` modifies
->   `/etc/fstab` **and** mounts right away. `present` only writes the fstab
->   line (nothing mounted before the next reboot).
-> - **`noatime`**: fstab option that removes writing the access time.
->   The tests look for it in `findmnt -no OPTIONS` **and** in
->   `/etc/fstab`: an option passed only by hand at mount time would not
->   survive the reboot.
-> - **The mount point**: `state: mounted` creates the directory if it is
->   missing, a dedicated `file:` task is superfluous.
-
-### 🚀 Run
-
-Once `solution.yml` is complete, run it against `db1.lab`:
+### 🧩 Stuck?
 
 ```bash
-ansible-playbook labs/modules-rhel/lvm-storage/challenge/solution.yml
+dsoxlab hint modules-rhel-lvm-storage
 ```
 
-The `PLAY RECAP` must show `failed=0`. Run it a second time: a
-`changed=0` confirms idempotence.
+Hints are progressive and **cost points**: the first one points you in a
+direction, the last one unblocks you.
 
-### 🧪 Validation
+### 🧪 Automated validation
 
 > ⏱️ **One test reboots db1** (about 90 s). It is marked `slow`, and it is
 > there on purpose: persistence after a restart is the trap that fails RHCSA
@@ -121,40 +82,11 @@ The `PLAY RECAP` must show `failed=0`. Run it a second time: a
 pytest -v labs/modules-rhel/lvm-storage/challenge/tests/
 ```
 
-The tests check on db1:
-
-- `/dev/vdb` is a PV, member of the VG `lab_vg`.
-- `lab_lv` exists in `lab_vg` and is about 1 GiB.
-- `/dev/lab_vg/lab_lv` is formatted as xfs.
-- `/mnt/lvm-data` is mounted on the LV, as xfs, with `noatime`.
-- `/etc/fstab` carries the mount entry (type, device and `noatime`).
-- The 2nd run of the playbook reports no more `changed`.
-
 ### 🧹 Reset
-
-To replay the challenge from a neutral state:
 
 ```bash
 dsoxlab clean modules-rhel-lvm-storage
 ```
 
-The cleanup unmounts, removes the fstab entry, deletes LV, VG and PV, then makes
-`/dev/vdb` blank: you can rerun the solution from scratch.
-
-### 💡 Going further
-
-- **`ansible-lint --profile production`**: validate the quality of your solution.
-
-  ```bash
-  ansible-lint --profile production labs/modules-rhel/lvm-storage/challenge/solution.yml
-  ```
-
-  Expected output: `Passed: 0 failure(s), 0 warning(s)`.
-
-- **Extend the volume**: the VG keeps 4 GiB free. Bump `lab_lv` to 2 GiB
-  with `resizefs: true` and watch `df -h /mnt/lvm-data` without unmounting.
-
-- **Edge cases**: think about the error scenarios (host unavailable,
-  missing dependency, invalid value) that your solution could
-  hit in production. How do you handle them (`block/rescue`,
-  `failed_when`, `assert`)?
+Cleanup unmounts, removes the fstab line, deletes the logical volume, group and
+physical volume, then leaves `/dev/vdb` blank.

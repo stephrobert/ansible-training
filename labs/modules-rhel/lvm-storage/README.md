@@ -1,337 +1,303 @@
-# Lab 48 — LVM storage: `lvg:` + `lvol:` + `filesystem:` + `mount:`
+# Lab: LVM with `lvg`, `lvol`, `filesystem` and `mount`
 
-> 💡 **Landing directly on this lab without having done the previous ones?**
-> Every lab in this repo is **self-contained**. Single prerequisite: the 4 lab
-> VMs must respond to the Ansible ping.
->
-> ```bash
-> cd $ANSIBLE_TRAINING
-> ansible all -m ansible.builtin.ping   # → 4 "pong" expected
-> ```
->
-> If it fails, run `mise install && dsoxlab provision` at the repo root (see
-> [root README](../../../README.md#installation) for the details).
+> **Standalone lab.** Prerequisite: `ansible-galaxy collection install -r requirements.yml --no-deps`
+> (from the repository root). The secondary disk **`/dev/vdb`** (5 GiB) of
+> **db1.lab** is provisioned by the lab infrastructure.
 
-## 🧠 Recap
+## Reminder
 
-🔗 [**LVM with Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/lvm-storage/) (in French)
+[**LVM with Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/lvm-storage/) (in French)
 
-LVM (Logical Volume Manager) abstracts physical disks into **resizable logical
-volumes**. Classic pipeline:
+LVM stacks three levels. The physical volume (PV) is a disk or partition
+prepared for LVM. The volume group (VG) pools one or more PVs into a reserve of
+space. The logical volume (LV) is carved out of that reserve: it is the one you
+format and mount, and it can grow as long as the group has room.
 
-1. **PV** (Physical Volume): disk or partition initialized for LVM.
-2. **VG** (Volume Group): pool of combined PVs.
-3. **LV** (Logical Volume): volume carved out of the VG (the usable "virtual
-   disk").
+Four modules cover the chain:
 
-Ansible modules:
+- `community.general.lvg` creates the group, and prepares the disks listed in
+  `pvs:` as physical volumes along the way;
+- `community.general.lvol` creates, grows or removes a logical volume;
+- `community.general.filesystem` formats the volume, and can grow the
+  filesystem;
+- `ansible.posix.mount` mounts it and writes its line in `/etc/fstab`.
 
-- **`community.general.lvg:`**: manage Volume Groups (create/delete,
-  add PVs).
-- **`community.general.lvol:`**: manage Logical Volumes (create, extend,
-  delete).
-- **`community.general.filesystem:`**: format an LV or a disk.
-- **`ansible.posix.mount:`**: mount and persist in fstab (lab 47).
-
-On RHCE 2026, these 4 modules form the **complete storage pipeline**.
-
-## 🎯 Objectives
+## Objectives
 
 By the end of this lab, you will know how to:
 
-1. **Recognize** the secondary disk dedicated to the storage labs.
-2. **Build a PV → VG → LV** chain with the 3 dedicated modules.
-3. **Format** an LV as `xfs` or `ext4` with idempotence.
-4. **Mount** the LV via `/dev/<vg>/<lv>` in fstab.
-5. **Extend** an LV live with `lvol: resizefs: true`.
+1. Build a volume group and a logical volume on a blank disk.
+2. Format and mount that volume.
+3. Grow the volume and its filesystem without unmounting.
+4. Write a size that stays idempotent.
+5. Understand why shrinking or removing is refused, and take the chain apart
+   in the right order.
 
-## 🔧 Preparation
+## Setup
+
+`dsoxlab run modules-rhel-lvm-storage` runs the lab's `setup.yaml`, which
+leaves `/dev/vdb` blank. Check:
 
 ```bash
-cd $ANSIBLE_TRAINING
-ansible-galaxy collection install -r requirements.yml --no-deps
-ansible db1.lab -m ping
-
-# Check the secondary disk dedicated to the storage labs
-ansible db1.lab -b -m shell -a "lsblk /dev/vdb"
+ansible db1.lab -b -m ansible.builtin.command -a "lsblk -f /dev/vdb"
 ```
 
-`dsoxlab run` runs the lab's `setup.yaml`, which makes `/dev/vdb` blank (no
-partition, no LVM signature, no leftover fstab entry). If you chain
-from the `parted` or `filesystem` labs, it is the one that resets the disk.
+Write your playbooks in `labs/modules-rhel/lvm-storage/lab.yml`. Three commands
+read the state, at each level of the chain:
 
-## 📚 Exercise 1 — Spot the working disk
+```bash
+ansible db1.lab -b -m ansible.builtin.command -a "vgs vg_cours"
+ansible db1.lab -b -m ansible.builtin.command -a "lvs vg_cours"
+ansible db1.lab -b -m ansible.builtin.command -a "df -h /srv/notes"
+```
 
-**db1.lab** has a **real secondary disk** of 5 GiB, `/dev/vdb`,
-provisioned by the lab infra (`extra_disk_gb` in the repo's `meta.yml`).
-That is the one you hand to LVM, not the system disk.
+## Exercise 1: the volume group
 
 ```yaml
 ---
-- name: Inspecter le disque secondaire
+- name: Notes volume
   hosts: db1.lab
   become: true
+  gather_facts: false
   tasks:
-    - name: Lire la géométrie du disque
-      ansible.builtin.command: lsblk /dev/vdb
-      register: disk_info
-      changed_when: false
-
-    - name: Afficher
-      ansible.builtin.debug:
-        var: disk_info.stdout_lines
+    - name: Volume group
+      community.general.lvg:
+        vg: vg_cours
+        pvs: /dev/vdb
 ```
 
-🔍 **Observation**: `/dev/vdb` is a 5 GiB block device with no partition. LVM
-can work **directly on the whole disk**: unlike a classic
-partition, there is no need to go through `parted` first.
+Run the playbook twice, then read `vgs vg_cours` and `pvs`.
 
-## 📚 Exercise 2 — Create the PV + VG (`lvg:`)
+<details><summary>Answer</summary>
+
+The first run reports `changed`, the second `ok`. `pvs` shows `/dev/vdb` in
+`vg_cours`: the module prepared the disk as a physical volume, then created the
+group. `vgs` shows a group of about 5 GiB, all of it free (the `VFree` column).
+
+</details>
+
+## Exercise 2: a 512 MiB logical volume
+
+Add a `community.general.lvol` task that creates the `lv_notes` volume in
+`vg_cours`. Fill in the size:
 
 ```yaml
-- name: Creer le Volume Group lab_vg sur le disque secondaire
-  community.general.lvg:
-    vg: lab_vg
-    pvs: /dev/vdb
-    state: present
+    - name: Logical volume
+      community.general.lvol:
+        vg: vg_cours
+        lv: lv_notes
+        size: ???
 ```
 
-🔍 **Observation**: the module does **2 things**:
+Before running the playbook twice, write down what the second run will report.
+Then read `lvs vg_cours`.
 
-1. **`pvcreate /dev/vdb`**: initializes the PV.
-2. **`vgcreate lab_vg /dev/vdb`**: creates the VG on this PV.
+<details><summary>Answer</summary>
 
-**Idempotent**: 2nd run → `changed=0`.
+`size: 512m`. The second run reports `ok`: the requested size is the size of
+the volume. `lvs` shows `512.00m`, and `vgs` a free reserve reduced by as much.
 
-**Check**:
+</details>
+
+## Exercise 3: format and mount
+
+Add two tasks: `community.general.filesystem`, which formats
+`/dev/vg_cours/lv_notes` as ext4, and `ansible.posix.mount`, which mounts it on
+`/srv/notes` with `state: mounted`. Run the playbook twice, then read
+`df -h /srv/notes`.
+
+<details><summary>Answer</summary>
+
+```yaml
+    - name: Filesystem
+      community.general.filesystem:
+        dev: /dev/vg_cours/lv_notes
+        fstype: ext4
+
+    - name: Mount
+      ansible.posix.mount:
+        path: /srv/notes
+        src: /dev/vg_cours/lv_notes
+        fstype: ext4
+        state: mounted
+```
+
+`df` shows about 488 MB: ext4 keeps part of the 512 MiB for its own
+structures. The second run reports `ok` on all four tasks.
+
+</details>
+
+## Exercise 4: growing the volume
+
+The volume is too small. Change `size:` to `1g` and run the playbook. Before
+reading the state, write down what `lvs` and `df` will show.
+
+<details><summary>Answer</summary>
+
+`lvs` shows `1024.00m`, but `df` still shows about 488 MB. `lvol` grew the
+logical volume, not the filesystem it carries: the added space exists, but ext4
+does not see it.
+
+</details>
+
+Add `resizefs: true` to the `lvol` task, without changing the size, and run the
+playbook. Read `df`.
+
+<details><summary>Answer</summary>
+
+Nothing changes: the task reports `ok`, and `df` still shows about 488 MB.
+`lvol` only grows the filesystem at the moment it grows the volume. Here, the
+volume already has the right size, so it has nothing to do.
+
+</details>
+
+To catch up a filesystem that stayed small, use `community.general.filesystem`.
+Add `resizefs: true` to its task, run the playbook twice and read `df`. The
+first run reports `changed` on that task, the second `ok`. `df` shows about
+991 MB, and the volume stayed mounted during the operation.
+
+## Exercise 5: a relative size
+
+`lvol` also accepts a relative size. Change `size:` to `+256m`, with
+`resizefs: true`. Before running the playbook twice, write down the size `lvs`
+will show after each run.
+
+<details><summary>Answer</summary>
+
+`1280.00m` after the first run, `1536.00m` after the second: each run adds
+256 MiB, and reports `changed`. A relative size is not idempotent. In a
+playbook you run again, write the final size.
+
+</details>
+
+Change `size:` to `2g`, still with `resizefs: true`, and run the playbook
+twice: `changed`, then `ok`. `df` shows about 2 GB.
+
+## Exercise 6: shrinking
+
+Change `size:` to `1g` and run the playbook. Write down the message, then read
+`lvs`.
+
+<details><summary>Answer</summary>
+
+The task fails with `Sorry, no shrinking of lv_notes without force=true.`, and
+the volume keeps its 2 GiB. The module refuses to shrink without
+`force: true`, because a filesystem larger than its volume loses data. Do not
+force it: xfs cannot shrink at all, and ext4 only shrinks unmounted. Set
+`size: 2g` back.
+
+</details>
+
+## Exercise 7: taking the chain apart
+
+Replace all the tasks with a single one, which removes the logical volume:
+
+```yaml
+    - name: Logical volume removed
+      community.general.lvol:
+        vg: vg_cours
+        lv: lv_notes
+        state: absent
+```
+
+Run the playbook. Add `force: true` and run it again. Write down both messages.
+
+<details><summary>Answer</summary>
+
+Without `force:`, the module answers `Sorry, no removal of logical volume
+lv_notes without force=true.` With `force: true`, LVM refuses in turn:
+`Logical volume vg_cours/lv_notes contains a filesystem in use.` The volume is
+still mounted, and LVM does not remove a volume in use.
+
+</details>
+
+Take the chain apart in the reverse order of the build: unmount and remove the
+fstab line (`ansible.posix.mount`, `state: absent`), remove the volume
+(`lvol`, `state: absent`, `force: true`), then the group (`lvg`,
+`state: absent`). Run the playbook twice: `changed` on all three tasks, then
+`ok`. Finally read `pvs`: `/dev/vdb` is still a physical volume, with no group.
+Removing the group does not touch the disk. The `community.general.lvm_pv`
+module, with `device: /dev/vdb` and `state: absent`, removes its LVM label.
+
+## Cleanup
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo vgdisplay lab_vg | head -10'
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo pvs'
+dsoxlab clean modules-rhel-lvm-storage
 ```
 
-**Extend the VG** later with a new disk:
+Cleanup unmounts, removes the lab's fstab lines, deletes volumes, groups and
+physical volume, then leaves `/dev/vdb` blank.
 
-```yaml
-- community.general.lvg:
-    vg: lab_vg
-    pvs: /dev/vdb,/dev/vdc   # Adding the 2nd disk
-    state: present
-```
+## Key points
 
-## 📚 Exercise 3 — Create the LV (`lvol:`)
+- `lvg` with `pvs:` prepares the disks as physical volumes and creates the
+  group, in one task. On a disk that already carries a filesystem, it
+  overwrites it without warning.
+- `lvol` grows the volume. The filesystem only follows if `resizefs: true` is
+  there at the moment of growth. Otherwise, `filesystem` with `resizefs: true`
+  catches it up.
+- An absolute size (`2g`) is idempotent. A relative size (`+256m`) adds on
+  every run.
+- Shrinking or removing a volume requires `force: true`, and LVM still refuses
+  to remove a mounted volume.
+- You take things apart in reverse order: mount, volume, group, then physical
+  volume.
 
-```yaml
-- name: Creer le Logical Volume lab_lv (1G)
-  community.general.lvol:
-    vg: lab_vg
-    lv: lab_lv
-    size: 1G
-    state: present
-```
+## Questions to think about
 
-**Format of `size:`**:
+1. Why leave free space in the group, instead of giving the whole disk to the
+   first volume?
+2. A playbook builds the whole chain on a new disk. Why does `--check` fail on
+   the `lvol` task, when the real run succeeds?
 
-- **`100M`**: fixed size.
-- **`50%FREE`**: 50% of the VG's free space.
-- **`+10G`**: extension by 10 GB (relative).
+<details><summary>Answers</summary>
 
-🔍 **Observation**: the LV is created at `/dev/lab_vg/lab_lv` (or
-`/dev/mapper/lab_vg-lab_lv`). Visible in `lsblk`:
+1. The free space of the group is the room to grow. A volume that runs out of
+   space grows online in one task, as long as the group has room. If the first
+   volume took everything, you must add a disk to the group before you can
+   grow anything.
+2. In `--check`, `lvg` reports `changed` but does not create the group. The
+   `lvol` task then looks for a group that does not exist, and fails with
+   `Volume group vg_cours does not exist.` On the real run, the group exists
+   when `lvol` runs.
+
+</details>
+
+## Final challenge
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'sudo lsblk /dev/vdb'
-# vdb               252:16   0     5G  0 disk
-# └─lab_vg-lab_lv   253:1    0     1G  0 lvm
+dsoxlab challenge modules-rhel-lvm-storage
 ```
 
-## 📚 Exercise 4 — Format the LV (`filesystem:`)
-
-```yaml
-- name: Formater le LV en xfs
-  community.general.filesystem:
-    fstype: xfs
-    dev: /dev/lab_vg/lab_lv
-```
-
-🔍 **Observation**:
-
-- **Idempotent**: if the filesystem is already of the right type, `changed=0`.
-- **`force: true`** forces reformatting if another filesystem exists (DANGER:
-  data loss).
-
-**Supported filesystems**: `ext2`, `ext3`, `ext4`, `xfs`, `btrfs`, `f2fs`, etc.
-
-**RHCE convention**: **xfs** is the RHEL 7+ default (performant for large
-files, snapshots, quotas). **ext4** is still used for `/boot`.
-
-## 📚 Exercise 5 — Mount the LV (`mount:`)
-
-```yaml
-- name: Creer le point de montage
-  ansible.builtin.file:
-    path: /mnt/lvm-data
-    state: directory
-    mode: "0755"
-
-- name: Monter le LV (via /dev/lab_vg/lab_lv)
-  ansible.posix.mount:
-    path: /mnt/lvm-data
-    src: /dev/lab_vg/lab_lv
-    fstype: xfs
-    opts: defaults,noatime
-    state: mounted
-```
-
-🔍 **Observation**:
-
-- `/etc/fstab` now contains a line pointing to `/dev/lab_vg/lab_lv`.
-- **Better than using `/dev/vdb`**: LVM manages the **logical alias**, so even
-  if the disk changes physical position (`vdb` becomes `vdc` after adding
-  hardware), the `/dev/<vg>/<lv>` stays stable.
-
-**Preferred pattern for fstab**: use **`UUID=...`** rather than `/dev/...`:
-
-```yaml
-- ansible.posix.mount:
-    path: /mnt/lvm-data
-    src: "UUID={{ ansible_lvm.lvs.lab_lv.uuid | default('inconnu') }}"
-    fstype: xfs
-    state: mounted
-```
-
-The UUID survives renames, even more stable than LVM.
-
-## 📚 Exercise 6 — Extend an LV live (`resizefs: true`)
-
-Real case: your `/var/log/` is full. You extend the LV **without unmounting**.
-
-```yaml
-- name: Etendre lab_lv a 2G (avec resizefs)
-  community.general.lvol:
-    vg: lab_vg
-    lv: lab_lv
-    size: 2G
-    resizefs: true   # Also extends the filesystem
-    state: present
-```
-
-🔍 **Observation**:
-
-- **`lvextend`** extends the LV to 2 GiB (the VG has 5, the space is there).
-- **`resizefs: true`** runs `xfs_growfs` (or `resize2fs` for ext4) to extend
-  the filesystem **without unmounting**.
-
-**Check**:
+First reset `/dev/vdb` to blank:
 
 ```bash
-ssh -F ~/.cache/dsoxlab/ansible-training/ssh_config db1.lab 'df -h /mnt/lvm-data'
-# /dev/mapper/lab_vg-lab_lv  2.0G ...
+dsoxlab reset modules-rhel-lvm-storage
 ```
 
-**XFS limitation**: `xfs_growfs` can **extend** but not **shrink**. To
-shrink, you need `ext4` or unmount + reformat.
-
-## 📚 Exercise 7 — The trap: `vgremove` without cleaning up the LVs
-
-```yaml
-# ❌ DANGER: vgremove fails if LVs still exist
-- community.general.lvg:
-    vg: lab_vg
-    state: absent
-```
-
-Correct order for the **teardown**:
-
-```yaml
-- name: 1. Demonter et retirer fstab
-  ansible.posix.mount:
-    path: /mnt/lvm-data
-    state: absent
-
-- name: 2. Supprimer le LV
-  community.general.lvol:
-    vg: lab_vg
-    lv: lab_lv
-    state: absent
-
-- name: 3. Supprimer le VG
-  community.general.lvg:
-    vg: lab_vg
-    state: absent
-
-- name: 4. Liberer le PV
-  ansible.builtin.command: pvremove -ff -y /dev/vdb
-  changed_when: true
-
-- name: 5. Effacer les signatures LVM du disque
-  ansible.builtin.command: wipefs -af /dev/vdb
-  changed_when: true
-```
-
-🔍 **Observation**: order **exactly the reverse** of the creation. Skipping a
-step = failure or LVM orphans. This is exactly what the lab's `cleanup.yaml`
-does (`dsoxlab clean modules-rhel-lvm-storage`).
-
-## 🔍 Observations to note
-
-- **LVM pipeline**: PV (`pvcreate`) → VG (`lvg:`) → LV (`lvol:`) → FS
-  (`filesystem:`) → mount (`mount:`).
-- **`size:` accepts**: absolute values (`100M`), percentages (`50%FREE`),
-  relative (`+10G`).
-- **`xfs` is the RHEL 7+ default**; `ext4` for `/boot` or when you need to shrink.
-- **`resizefs: true`** extends the filesystem live (without unmounting).
-- **`UUID=`** in fstab > `/dev/...`, more stable.
-- **Teardown order** = reverse of the creation.
-
-## 🤔 Reflection questions
-
-1. You have `lab_vg` with 1 PV of 5 GiB. You want to add 10 GiB via a 2nd
-   disk. What is the complete pipeline (modules + order)?
-
-2. Why is LVM preferred over classic partitions for `/var/log/` or
-   `/var/lib/postgresql/`? (hint: extensibility, snapshots).
-
-3. `xfs` cannot shrink. You have a 100 GB LV in xfs with 30 GB used.
-   How do you go down to 50 GB? (hint: backup, recreate, restore).
-
-## 🚀 Final challenge
-
-See [`challenge/README.md`](challenge/README.md) for the pytest+testinfra validation.
-
-## 💡 Going further
-
-- **LVM snapshots**: `lvol: snapshot:` to create a point-in-time snapshot.
-  Ideal before a risky upgrade (rollback by restoring the snapshot).
-- **Stripping**: `lvol: stripes: 2` to spread an LV over several PVs
-  (logical RAID 0 performance).
-- **Thin provisioning**: `lvol: thinpool:` to over-provision a VG:
-  the LVs grow on demand.
-- **`community.general.lvol_size:` with `100%VG`**: create an LV that takes
-  the whole VG (single-LV-per-VG case).
-- **`parted` and `filesystem` labs**: if LVM is overkill for the case, a
-  classic partition formatted then mounted is enough. They work on the same
-  `/dev/vdb`, and their `setup.yaml` resets the disk.
-
-## 🔍 Linting with `ansible-lint`
-
-Before running pytest, validate the quality of your `lab.yml` and your
-`challenge/solution.yml` with **`ansible-lint`**:
+The challenge asks you to write `challenge/solution.yml` from an empty file.
+Validation:
 
 ```bash
-# Lint your lab file (guided tutorial)
+pytest -v labs/modules-rhel/lvm-storage/challenge/tests/
+```
+
+## Going further
+
+- `size: 100%FREE` gives the volume all the free space of the group. On the
+  next run, the free space is zero, and the task fails with `Sorry, no
+  shrinking of lv_notes to 0 permitted.` Prefer an absolute size, or
+  `100%VG`, which reports `ok` on the next run.
+- `lvg` accepts several disks in `pvs:`. Removing a disk from the list takes it
+  out of the group, but only if it holds no data: otherwise `vgreduce` refuses
+  with `still in use`.
+
+## Lint with `ansible-lint`
+
+```bash
 ansible-lint labs/modules-rhel/lvm-storage/lab.yml
-
-# Lint your challenge solution
-ansible-lint labs/modules-rhel/lvm-storage/challenge/solution.yml
-
-# Production profile (the strictest, RHCE 2026 target)
 ansible-lint --profile production labs/modules-rhel/lvm-storage/challenge/solution.yml
 ```
 
-If `ansible-lint` returns `Passed: 0 failure(s), 0 warning(s)`, your code
-follows best practices: explicit FQCN, `name:` on every task,
-file modes as strings, idempotence respected, deprecated modules avoided.
-
-> 💡 **CI tip**: integrate `ansible-lint --profile production` into a
-> pre-commit hook to block any commit that would introduce anti-patterns.
+If `ansible-lint` answers `Passed: 0 failure(s), 0 warning(s)`, the file follows
+the rules of the chosen profile.
