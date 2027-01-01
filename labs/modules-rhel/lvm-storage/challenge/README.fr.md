@@ -25,87 +25,49 @@ Votre mission :
 La méthode complète est dans le guide compagnon :
 https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/systeme/lvm-storage/
 
-## 🎯 Challenge — Pipeline LVM complet (PV → VG → LV → FS → mount)
+## Challenge : une chaîne LVM complète, montée au démarrage
 
-### ✅ Objectif
+### Énoncé
 
-Sur **db1.lab**, le disque secondaire **`/dev/vdb`** (5 GiB) est vierge : le
-setup du lab l'a rendu tel, sans label ni partition. Écrivez `solution.yml`
-qui amène la machine dans cet état :
+Sur **db1.lab**, le disque secondaire **`/dev/vdb`** (5 GiB) est vierge.
+Écrivez `challenge/solution.yml`, qui amène la machine dans cet état :
 
-1. `/dev/vdb` est initialisé en **Physical Volume** et rattaché au **Volume
-   Group `lab_vg`**.
-2. Un **Logical Volume `lab_lv`** de **1 GiB** est découpé dans `lab_vg`.
+1. `/dev/vdb` entier, sans partition, est un volume physique du groupe de
+   volumes **`lab_vg`**.
+2. Le volume logique **`lab_lv`** fait **1 GiB** dans `lab_vg`. Le reste du
+   groupe reste libre.
 3. `lab_lv` porte un système de fichiers **xfs**.
-4. Le volume est **monté sur `/mnt/lvm-data`** avec les options
-   `defaults,noatime`, et l'entrée correspondante est dans `/etc/fstab` :
-   le montage doit revenir tout seul après un reboot.
-5. Un 2e run du playbook ne change rien (idempotent).
+4. `lab_lv` est monté sur **`/mnt/lvm-data`**, sans écrire la date d'accès à
+   chaque lecture. Ce réglage est actif maintenant, et écrit dans la ligne
+   `/etc/fstab` du volume.
+5. Après un redémarrage de db1, le volume est de nouveau monté, avec le même
+   réglage.
+6. Un second passage du playbook répond `changed: 0`.
 
-> Le PV est posé **directement sur le disque entier**, sans partition
-> préalable : LVM n'en a pas besoin, et c'est le pipeline le plus courant
-> pour un disque dédié.
+> 🎯 **Pas de squelette ici, volontairement.** Vous partez d'un fichier vide,
+> comme à l'EX294. Le cours a construit la même chaîne sur d'autres noms et
+> un autre système de fichiers : ici, c'est à vous de l'écrire.
 
-### 🧩 Squelette à compléter
+### Critères de réussite
 
-```yaml
----
-- name: Challenge — pipeline LVM complet sur db1
-  hosts: ???
-  become: ???
-  tasks:
-    - name: Créer le VG sur le disque secondaire
-      community.general.lvg:
-        vg: ???                              # cf. objectif
-        pvs: ???                             # le disque entier
-        state: present
+- `pvs` montre `/dev/vdb` dans `lab_vg`, et `lvs lab_vg` montre `lab_lv` à
+  1 GiB.
+- `findmnt /mnt/lvm-data` montre `lab_lv` en xfs, avec `noatime`.
+- La ligne `/mnt/lvm-data` de `/etc/fstab` désigne `lab_lv`, en xfs, avec
+  `noatime`.
+- Après un redémarrage, `findmnt` montre la même chose.
+- Le second passage répond `changed: 0`.
 
-    - name: Créer le LV (cf. objectif pour la taille)
-      community.general.lvol:
-        vg: ???
-        lv: ???
-        size: ???
-
-    - name: Formater le LV
-      community.general.filesystem:
-        fstype: ???
-        dev: ???                             # /dev/<vg>/<lv>
-
-    - name: Monter le LV (entrée fstab + actif maintenant)
-      ansible.posix.mount:
-        path: ???
-        src: ???
-        fstype: ???
-        opts: ???                            # 2 options séparées par virgule
-        state: ???                           # monte ET écrit dans fstab
-```
-
-> 💡 **Pièges** :
->
-> - **Le module qui gère le VG initialise aussi le PV** : `pvcreate` puis
->   `vgcreate` en une tâche. Pas besoin d'une `command:` séparée.
-> - **`state: mounted`** vs `state: present` : seul `mounted` modifie
->   `/etc/fstab` **et** monte tout de suite. `present` n'écrit que la ligne
->   fstab (rien de monté avant le prochain reboot).
-> - **`noatime`** : option fstab qui supprime l'écriture du temps d'accès.
->   Les tests la cherchent dans `findmnt -no OPTIONS` **et** dans
->   `/etc/fstab` : une option passée seulement à la main au montage ne
->   survivrait pas au reboot.
-> - **Le point de montage** : `state: mounted` crée le répertoire s'il
->   manque, une tâche `file:` dédiée est superflue.
-
-### 🚀 Lancement
-
-Une fois `solution.yml` complété, lancez-le contre `db1.lab` :
+### 🧩 Bloqué ?
 
 ```bash
-ansible-playbook labs/modules-rhel/lvm-storage/challenge/solution.yml
+dsoxlab hint modules-rhel-lvm-storage
 ```
 
-Le `PLAY RECAP` doit afficher `failed=0`. Relancez une seconde fois : un
-`changed=0` confirme l'idempotence.
+Les indices sont progressifs et **coûtent des points** : le premier oriente, le
+dernier débloque.
 
-### 🧪 Validation
+### 🧪 Validation automatisée
 
 > ⏱️ **Un test redémarre db1** (environ 90 s). Il est marqué `slow`, et il est
 > là volontairement : la persistance après redémarrage est le piège qui fait
@@ -123,40 +85,11 @@ Le `PLAY RECAP` doit afficher `failed=0`. Relancez une seconde fois : un
 pytest -v labs/modules-rhel/lvm-storage/challenge/tests/
 ```
 
-Les tests vérifient sur db1 :
-
-- `/dev/vdb` est un PV, membre du VG `lab_vg`.
-- `lab_lv` existe dans `lab_vg` et fait environ 1 GiB.
-- `/dev/lab_vg/lab_lv` est formaté en xfs.
-- `/mnt/lvm-data` est monté sur le LV, en xfs, avec `noatime`.
-- `/etc/fstab` porte l'entrée du montage (type, device et `noatime`).
-- Le 2e run du playbook n'annonce plus aucun `changed`.
-
 ### 🧹 Reset
-
-Pour rejouer le challenge dans un état neutre :
 
 ```bash
 dsoxlab clean modules-rhel-lvm-storage
 ```
 
-Le cleanup démonte, retire l'entrée fstab, supprime LV, VG et PV, puis rend
-`/dev/vdb` vierge : vous pouvez relancer la solution from scratch.
-
-### 💡 Pour aller plus loin
-
-- **`ansible-lint --profile production`** : validez la qualité de votre solution.
-
-  ```bash
-  ansible-lint --profile production labs/modules-rhel/lvm-storage/challenge/solution.yml
-  ```
-
-  Sortie attendue : `Passed: 0 failure(s), 0 warning(s)`.
-
-- **Étendre le volume** : le VG garde 4 GiB libres. Passez `lab_lv` à 2 GiB
-  avec `resizefs: true` et observez `df -h /mnt/lvm-data` sans démonter.
-
-- **Cas limites** : pensez aux scénarios d'erreur (host indisponible,
-  dépendance manquante, valeur invalide) que votre solution pourrait
-  rencontrer en production. Comment les gérer (`block/rescue`,
-  `failed_when`, `assert`) ?
+Le nettoyage démonte, retire la ligne fstab, supprime volume logique, groupe et
+volume physique, puis rend `/dev/vdb` vierge.

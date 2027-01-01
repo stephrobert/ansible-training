@@ -256,6 +256,19 @@ groupes et volume physique, puis rend `/dev/vdb` vierge.
    `--check` échoue-t-il sur la tâche `lvol`, alors que le vrai passage
    réussit ?
 
+<details><summary>Réponses</summary>
+
+1. La place libre du groupe, c'est la marge de croissance. Un volume qui
+   manque de place grandit à chaud en une tâche, tant que le groupe en a. Si
+   le premier volume a tout pris, il faut ajouter un disque au groupe avant
+   de pouvoir agrandir quoi que ce soit.
+2. En `--check`, `lvg` annonce `changed` mais ne crée pas le groupe. La tâche
+   `lvol` cherche ensuite un groupe qui n'existe pas, et échoue avec
+   `Volume group vg_cours does not exist.` Au vrai passage, le groupe existe
+   quand `lvol` s'exécute.
+
+</details>
+
 ## Challenge final
 
 ```bash
@@ -278,8 +291,9 @@ pytest -v labs/modules-rhel/lvm-storage/challenge/tests/
 ## Pour aller plus loin
 
 - `size: 100%FREE` donne au volume toute la place libre du groupe. Au passage
-  suivant, la place libre vaut zéro, et la tâche échoue en voulant réduire le
-  volume à zéro. Préférez une taille absolue, ou `100%VG`.
+  suivant, la place libre vaut zéro, et la tâche échoue avec `Sorry, no
+  shrinking of lv_notes to 0 permitted.` Préférez une taille absolue, ou
+  `100%VG`, qui répond `ok` au passage suivant.
 - `lvg` accepte plusieurs disques dans `pvs:`. Retirer un disque de la liste
   le sort du groupe, mais seulement s'il ne porte aucune donnée : sinon
   `vgreduce` refuse avec `still in use`.
