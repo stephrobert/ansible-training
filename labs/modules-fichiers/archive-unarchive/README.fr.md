@@ -13,7 +13,7 @@
 
 ## Rappel
 
-[**Modules archive et unarchive Ansible**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/archive-unarchive/)
+[**Ansible fetch, archive, unarchive**](https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-fetch/)
 
 `community.general.archive` crée une archive (`tar.gz`, `tar.bz2`, `tar.xz`,
 `zip`) sur le managed node, à partir d'un ou plusieurs chemins de ce même

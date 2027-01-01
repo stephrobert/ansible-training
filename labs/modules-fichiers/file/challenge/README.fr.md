@@ -20,7 +20,7 @@ Votre mission :
    **`/var/log/myapp-init.timestamp`** (mode `0644`).
 
 La méthode complète est dans le guide compagnon :
-https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-file/
+https://www.stephane-robert.info/docs/infra-as-code/gestion-de-configuration/ansible/modules/fichiers/module-copy/
 
 ## 🎯 Challenge — Module `file:` (arborescence de release)
 
