@@ -296,7 +296,7 @@ Premiers contacts : déclaratif vs impératif, installation, CLI, configuration.
 Premier playbook, premier passage d'ansible-lint, premiers secrets vault.
 
 - [`premiers-pas-premier-playbook`](./labs/premiers-pas/premier-playbook/) : Premier playbook : servir une page web
-- [`premiers-pas-ansible-lint`](./labs/premiers-pas/ansible-lint/) : ansible-lint : corriger un playbook avant de le lancer
+- [`premiers-pas-ansible-lint`](./labs/premiers-pas/ansible-lint/) : ansible-lint : corriger un playbook avant de le lancer ([vidéo](https://youtu.be/rPbz4kZ8hD0))
 - [`premiers-pas-ansible-vault`](./labs/premiers-pas/ansible-vault/) : Premiers pas avec ansible-vault
 
 ### Écrire du code Ansible
